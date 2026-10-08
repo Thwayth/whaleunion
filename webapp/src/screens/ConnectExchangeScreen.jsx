@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { IconAlert, IconCheck, IconChevron, IconExternal, IconEye, IconEyeOff, IconKey, IconLock, IconShield } from "../components/Icons";
-import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui";
+import { Button, Field, Notice, ScreenHeader } from "../components/ui";
 import { haptic, hapticSuccess, openExternal } from "../lib/telegram";
 import { EXCHANGES, useConnections } from "../state/connection";
 
-// Инструкции: как выпустить ключ БЕЗ права вывода
+// Инструкции: как выпустить ключ БЕЗ права вывода.
+// Названия пунктов на сайтах бирж меняются — формулировки общие, без привязки к точным кнопкам.
 const GUIDES = {
   binance: {
     link: "https://www.binance.com/ru/my/settings/api-management",
+    linkLabel: "Открыть управление API",
     testnetLink: "https://testnet.binancefuture.com",
     keyLabel: "API Key",
     secretLabel: "Secret Key",
@@ -22,6 +24,7 @@ const GUIDES = {
   },
   bybit: {
     link: "https://www.bybit.com/app/user/api-management",
+    linkLabel: "Открыть управление API",
     testnetLink: "https://testnet.bybit.com/app/user/api-management",
     keyLabel: "API Key",
     secretLabel: "API Secret",
@@ -32,6 +35,49 @@ const GUIDES = {
       "Отметьте: Контракты / Единый торговый аккаунт — «Ордера» и «Позиции»; Спот — «Торговля».",
       "Раздел «Кошелёк»: «Перевод» и «Вывод средств» — НЕ отмечайте.",
       "Подтвердите 2FA и скопируйте API Key и API Secret.",
+    ],
+  },
+  mexc: {
+    link: "https://www.mexc.com",
+    linkLabel: "Открыть сайт MEXC",
+    testnetLink: null,
+    keyLabel: "Access Key",
+    secretLabel: "Secret Key",
+    steps: [
+      "Войдите на mexc.com → Профиль → «Управление API» → создайте новый ключ.",
+      "Отметьте права: просмотр информации об аккаунте, торговля на споте, торговля фьючерсами.",
+      "Вывод средств — НЕ отмечайте.",
+      "Укажите заметку (например, WhaleUnion), при желании привяжите IP, подтвердите 2FA.",
+      "Скопируйте Access Key и Secret Key — секрет показывается один раз.",
+    ],
+    note: "У MEXC торговля фьючерсами через API может быть доступна не всем аккаунтам — проверим это при проверке ключа.",
+  },
+  bingx: {
+    link: "https://bingx.com",
+    linkLabel: "Открыть сайт BingX",
+    testnetLink: null,
+    keyLabel: "API Key",
+    secretLabel: "Secret Key",
+    steps: [
+      "Войдите на bingx.com → Профиль → «Управление API» → «Создать API».",
+      "Задайте название (например, WhaleUnion) и пройдите подтверждение безопасности.",
+      "Права: чтение, спот-торговля, торговля бессрочными фьючерсами.",
+      "Вывод средств — НЕ включайте.",
+      "Скопируйте API Key и Secret Key.",
+    ],
+  },
+  bitunix: {
+    link: "https://www.bitunix.com",
+    linkLabel: "Открыть сайт Bitunix",
+    testnetLink: null,
+    keyLabel: "API Key",
+    secretLabel: "Secret Key",
+    steps: [
+      "Войдите на bitunix.com → Профиль → раздел API → создайте новый ключ.",
+      "Задайте название (например, WhaleUnion) и подтвердите 2FA.",
+      "Права: чтение и торговля (фьючерсы / спот).",
+      "Вывод средств — НЕ включайте.",
+      "Скопируйте API Key и Secret Key — секрет показывается один раз.",
     ],
   },
 };
@@ -47,7 +93,7 @@ const PERMISSIONS = [
 function validateKey(value, label) {
   const v = value.trim();
   if (!v) return `Вставьте ${label}`;
-  if (!/^[A-Za-z0-9]+$/.test(v)) return "Только латинские буквы и цифры, без пробелов";
+  if (!/^[A-Za-z0-9_-]+$/.test(v)) return "Только латинские буквы, цифры, - и _, без пробелов";
   if (v.length < 16) return "Слишком короткий — проверьте, что скопировали целиком";
   if (v.length > 128) return "Слишком длинный";
   return null;
@@ -73,7 +119,7 @@ function Guide({ guide, testnet }) {
         <div className="border-t border-line/70 px-4 pb-4 pt-3">
           <ol className="space-y-2.5">
             {guide.steps.map((s, i) => {
-              const critical = /ВЫКЛЮЧЕННЫМ|НЕ отмечайте/.test(s);
+              const critical = /ВЫКЛЮЧЕННЫМ|НЕ отмечайте|НЕ включайте/.test(s);
               return (
                 <li key={i} className="flex gap-2.5 text-[13px] leading-relaxed">
                   <span
@@ -106,11 +152,13 @@ function Guide({ guide, testnet }) {
 
           <button
             type="button"
-            onClick={() => openExternal(testnet ? guide.testnetLink : guide.link)}
+            onClick={() => openExternal(testnet && guide.testnetLink ? guide.testnetLink : guide.link)}
             className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-accent-soft hover:text-white"
           >
-            Открыть управление API{testnet ? " (testnet)" : ""} <IconExternal size={13} />
+            {guide.linkLabel}
+            {testnet && guide.testnetLink ? " (testnet)" : ""} <IconExternal size={13} />
           </button>
+          {guide.note && <p className="mt-2 text-[11px] leading-relaxed text-amber-200/80">{guide.note}</p>}
           <p className="mt-2 text-[11px] text-slate-500">
             Названия пунктов могут немного отличаться в зависимости от версии сайта и языка.
           </p>
@@ -175,7 +223,7 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
       haptic("medium");
       return;
     }
-    connectExchange({ exchangeId, apiKey: apiKey.trim(), testnet });
+    connectExchange({ exchangeId, apiKey: apiKey.trim(), testnet: EXCHANGES[exchangeId].testnet && testnet });
     // Секрет не храним: сразу стираем из памяти компонента
     setSecret("");
     setApiKey("");
@@ -199,19 +247,28 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
           />
         ) : (
           <>
-            <div className="animate-fade-up">
-              <Segmented
-                size="lg"
-                value={exchangeId}
-                onChange={(v) => {
-                  haptic("light");
-                  setExchangeId(v);
-                }}
-                options={[
-                  { id: "binance", label: "Binance" },
-                  { id: "bybit", label: "Bybit" },
-                ]}
-              />
+            <div className="-mx-4 overflow-x-auto px-4 animate-fade-up [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex gap-2">
+                {Object.values(EXCHANGES).map((ex) => {
+                  const active = ex.id === exchangeId;
+                  return (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      onClick={() => {
+                        haptic("light");
+                        setExchangeId(ex.id);
+                        setTouched(false);
+                      }}
+                      className={`shrink-0 rounded-xl border px-4 py-2.5 text-sm font-semibold transition duration-200 active:scale-95 ${
+                        active ? "border-accent/60 bg-accent/15 text-white" : "border-line bg-card text-slate-400 hover:border-accent/30 hover:text-slate-200"
+                      }`}
+                    >
+                      {ex.name}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <Notice icon={IconShield} className="animate-fade-up">
@@ -219,7 +276,7 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
               выставлять ордера от вашего имени — вывести средства с ним невозможно.
             </Notice>
 
-            <Guide guide={guide} testnet={testnet} />
+            <Guide key={exchangeId} guide={guide} testnet={EXCHANGES[exchangeId].testnet && testnet} />
 
             {/* Форма ключа */}
             <section className="wu-card space-y-3.5 p-4 animate-fade-up" style={{ animationDelay: "120ms" }}>
@@ -257,7 +314,8 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
                 }
               />
 
-              {/* Testnet */}
+              {/* Testnet — только у бирж, где он есть */}
+              {EXCHANGES[exchangeId].testnet && (
               <button
                 type="button"
                 role="switch"
@@ -277,6 +335,7 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
                   />
                 </span>
               </button>
+              )}
 
               {/* Обязательное подтверждение */}
               <label

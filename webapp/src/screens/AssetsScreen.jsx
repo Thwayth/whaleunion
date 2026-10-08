@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { IconCoins, IconLink, IconShield, IconWallet } from "../components/Icons";
+import { IconCoins, IconKey, IconLink, IconShield, IconWallet } from "../components/Icons";
 import WalletCard from "../components/WalletCard";
-import { Button, DemoBadge, Notice, ScreenHeader, Segmented } from "../components/ui";
-import { DEMO_EXCHANGE_ASSETS } from "../data/markets";
-import { money } from "../lib/format";
+import { Button, Notice, ScreenHeader, Segmented } from "../components/ui";
 import { useConnections } from "../state/connection";
 
 /** Пустое состояние: ничего не подключено. */
@@ -33,60 +31,48 @@ function EmptyState({ openScreen }) {
   );
 }
 
-/** Активы на бирже (пока демо-данные — ключ ещё не проверяется сервером). */
-function ExchangeAssets({ exchange }) {
-  const total = DEMO_EXCHANGE_ASSETS.reduce((s, a) => s + a.usd, 0);
-
+/**
+ * Активы на бирже. Показываем ТОЛЬКО то, что реально пришло с биржи.
+ * Пока ключ не проверен сервером, данных нет — честно пишем об этом, без демо-списка монет.
+ */
+function ExchangeAssets({ exchange, openScreen }) {
   return (
-    <>
-      <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-slate-400">
+    <section className="wu-card p-5 animate-fade-up" style={{ animationDelay: "60ms" }}>
+      <div className="flex items-center gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-400/10 text-amber-300">
+          <IconKey size={20} />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[15px] font-semibold text-white">
             {exchange.name}
             {exchange.testnet ? " · testnet" : ""}
-          </span>
-          <DemoBadge />
+          </div>
+          <div className="text-[11px] text-slate-500">Ключ {exchange.keyMasked} · ожидает проверки</div>
         </div>
-        <div className="mt-1.5 flex items-baseline gap-2">
-          <span className="text-[30px] font-bold leading-none tracking-tight text-white">{money(total)}</span>
-          <span className="text-sm font-medium text-accent-soft">USDT</span>
-        </div>
-        <div className="mt-1 text-[11px] text-slate-500">Ключ {exchange.keyMasked}</div>
-      </section>
+      </div>
 
-      <section className="wu-card p-2 animate-fade-up" style={{ animationDelay: "120ms" }}>
-        <ul className="divide-y divide-line/60">
-          {DEMO_EXCHANGE_ASSETS.map((a, i) => {
-            const share = (a.usd / total) * 100;
-            return (
-              <li
-                key={a.symbol}
-                className="flex items-center gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-white/[0.03] animate-fade-up"
-                style={{ animationDelay: `${160 + i * 40}ms` }}
-              >
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-ink text-[11px] font-bold text-slate-300">
-                  {a.symbol.slice(0, 4)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-white">{a.symbol}</span>
-                    <span className="text-sm font-semibold text-white">{money(a.usd)} $</span>
-                  </div>
-                  <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span>{a.name}</span>
-                    <span>{a.amount.toLocaleString("ru-RU", { maximumFractionDigits: 6 })} {a.symbol}</span>
-                  </div>
-                  {/* доля в портфеле */}
-                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-ink">
-                    <div className="h-full rounded-full bg-accent/70" style={{ width: `${share}%` }} />
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    </>
+      <p className="mt-4 text-sm leading-relaxed text-slate-400">
+        Список монет появится здесь после проверки ключа на сервере — мы покажем ровно то, что лежит на вашем
+        аккаунте {exchange.name}. Никаких внутренних монет WhaleUnion.
+      </p>
+
+      <ul className="mt-4 space-y-2">
+        {[1, 2, 3].map((i) => (
+          <li key={i} className="flex items-center gap-3 rounded-xl px-1 py-1.5 opacity-60">
+            <span className="h-9 w-9 rounded-xl bg-ink" />
+            <span className="flex-1 space-y-1.5">
+              <span className="block h-2.5 w-20 rounded bg-ink" />
+              <span className="block h-2 w-32 rounded bg-ink" />
+            </span>
+            <span className="h-2.5 w-14 rounded bg-ink" />
+          </li>
+        ))}
+      </ul>
+
+      <Button variant="secondary" className="mt-4 w-full" onClick={() => openScreen("exchange")}>
+        Настройки подключения
+      </Button>
+    </section>
   );
 }
 
@@ -133,7 +119,7 @@ export default function AssetsScreen({ openScreen, notify }) {
         )}
 
         {!active && <EmptyState openScreen={openScreen} />}
-        {active === "exchange" && <ExchangeAssets exchange={exchange} />}
+        {active === "exchange" && <ExchangeAssets exchange={exchange} openScreen={openScreen} />}
         {active === "wallet" && <WalletAssets wallet={wallet} notify={notify} />}
 
         {/* Подключить недостающий источник */}
@@ -149,7 +135,7 @@ export default function AssetsScreen({ openScreen, notify }) {
         )}
 
         <Notice icon={IconShield} className="animate-fade-up">
-          WhaleUnion не принимает депозиты и не хранит средства. Активы всегда остаются на вашем
+          Без адресов пополнения и без обмена внутри приложения. WhaleUnion не принимает депозиты и не хранит средства. Активы всегда остаются на вашем
           аккаунте биржи или в вашем кошельке.
         </Notice>
       </main>

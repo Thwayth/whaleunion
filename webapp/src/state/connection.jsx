@@ -10,9 +10,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 
 const STORAGE_KEY = "wu.connections.v1";
 
+// Поддерживаемые биржи (testnet — есть ли у биржи тестовая среда для API)
 const EXCHANGES = {
-  binance: { id: "binance", name: "Binance", product: "Binance Futures" },
-  bybit: { id: "bybit", name: "Bybit", product: "Bybit Derivatives" },
+  binance: { id: "binance", name: "Binance", product: "Binance Futures", testnet: true },
+  bybit: { id: "bybit", name: "Bybit", product: "Bybit Derivatives", testnet: true },
+  mexc: { id: "mexc", name: "MEXC", product: "MEXC Futures", testnet: false },
+  bingx: { id: "bingx", name: "BingX", product: "BingX Perpetual", testnet: false },
+  bitunix: { id: "bitunix", name: "Bitunix", product: "Bitunix Futures", testnet: false },
 };
 
 function loadSaved() {

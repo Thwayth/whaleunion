@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { money, pct, signed, tone } from "../lib/format";
 import { IconArrowDown, IconArrowUp } from "./Icons";
+import { DemoBadge } from "./ui";
 
 /** Плавный «доезд» числа до нового значения (ease-out, ~0.8 c). */
 function useCountUp(target, duration = 800) {
@@ -44,7 +45,7 @@ function PnlCell({ label, value }) {
 }
 
 /** Главная карточка: общий баланс, изменение за 24ч, PNL. */
-export default function BalanceCard({ data, loading }) {
+export default function BalanceCard({ data, loading, demo = true }) {
   const animated = useCountUp(data.balance);
   const [whole, cents] = money(animated).split(",");
   const ch = data.change24h;
@@ -65,7 +66,11 @@ export default function BalanceCard({ data, loading }) {
       )}
 
       <div className="relative">
-        <div className="text-sm text-slate-400">Общий баланс</div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm text-slate-400">Общий баланс</span>
+          {/* Пока цифры не пришли с биржи — явно помечаем, что это пример */}
+          {demo && <DemoBadge>Демо — не реальный баланс</DemoBadge>}
+        </div>
 
         <div className="mt-1.5 flex items-baseline gap-2">
           <span className="text-[40px] font-bold leading-none tracking-tight text-white">

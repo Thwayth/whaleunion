@@ -17,7 +17,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const { exchange, wallet } = useConnections();
   const user = getTelegramUser();
 
-  const status = exchange ? { name: `${exchange.name} · ключ подключён${exchange.testnet ? " (testnet)" : ""}` } : null;
+  const status = exchange ? { name: `${exchange.name}${exchange.testnet ? " testnet" : ""} · ключ ожидает проверки` } : null;
 
   const handleRefresh = async () => {
     if (loading) return;
@@ -36,7 +36,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <Skeleton />
         ) : (
           <>
-            <BalanceCard data={data} loading={loading} />
+            <BalanceCard data={data} loading={loading} demo={!data.exchange} />
             <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
             <ActionGrid
               onRefresh={handleRefresh}
