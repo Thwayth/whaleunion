@@ -1,6 +1,6 @@
 from aiogram import Router
 
-from handlers import admin, start, support
+from handlers import admin, audit, start, support
 from handlers.errors import fallback_router
 
 
@@ -12,4 +12,4 @@ def get_routers() -> list[Router]:
       3. support  — диалог пользователя с поддержкой (FSM)
       4. fallback — всё, что не обработали выше
     """
-    return [admin.router, start.router, support.router, fallback_router]
+    return [audit.router, admin.router, start.router, support.router, fallback_router]
