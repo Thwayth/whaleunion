@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    @apply min-h-full bg-ink text-slate-100 antialiased;
+  }
+  body {
+    font-feature-settings: "tnum" 1, "cv11" 1; /* моноширинные цифры — суммы не «прыгают» */
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+}
+
+@layer components {
+  /* Базовая карточка терминала */
+  .wu-card {
+    @apply rounded-2xl border border-line/80 bg-card;
+  }
+  /* Мягкий hover/press для интерактивных карточек */
+  .wu-press {
+    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/40 active:translate-y-0 active:scale-[0.98];
+  }
+}
