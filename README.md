@@ -22,3 +22,13 @@ handlers/support.py  поддержка: сторона пользователя
 handlers/admin.py    поддержка: ответы админа (reply или кнопка)
 handlers/errors.py   обработчик ошибок + fallback
 ```
+
+## Деплой на Render
+Сервис типа Web Service (Python, регион Frankfurt):
+- Build: `pip install -r requirements.txt`
+- Start: `python bot.py`
+- Environment: `BOT_TOKEN`, `ADMIN_ID` (задаются в дашборде Render, не в коде)
+
+Бот поднимает health-сервер на `$PORT` (`/health`), без него Render не считает сервис живым.
+Пока `BOT_TOKEN` не задан, сервис работает в режиме ожидания и не падает.
+Внимание: файловая система Render стирается при редеплое, SQLite-база обнулится. Для постоянных данных — Render Postgres.
