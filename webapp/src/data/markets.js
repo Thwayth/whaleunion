@@ -73,7 +73,8 @@ export function makePair(base, kind) {
     group,
     price,
     change,
-    step: qtyStep(price),
+    // На споте шаг количества мельче (как у бирж: BTC — 0,00001)
+    step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
     maxLeverage: kind === "futures" ? MAX_LEVERAGE[base] ?? (group === "meme" ? 50 : 75) : 1,
   };
 }
