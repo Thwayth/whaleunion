@@ -3,8 +3,10 @@ Inline-клавиатуры WhaleUnion.
 Все callback'и построены на CallbackData-фабриках — без «магических строк».
 """
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from config import config
 
 
 class MenuCB(CallbackData, prefix="menu"):
@@ -21,6 +23,11 @@ class AdminCB(CallbackData, prefix="adm"):
 def main_menu_kb(bot_running: bool = False) -> InlineKeyboardMarkup:
     """Главная страница с балансом."""
     kb = InlineKeyboardBuilder()
+    sizes = []
+    # Кнопка Mini App — первой строкой, если адрес задан
+    if config.webapp_url:
+        kb.button(text="📱 Открыть терминал", web_app=WebAppInfo(url=config.webapp_url))
+        sizes.append(1)
     kb.button(text="🔄 Обновить баланс", callback_data=MenuCB(action="refresh"))
 
     if bot_running:
@@ -31,8 +38,8 @@ def main_menu_kb(bot_running: bool = False) -> InlineKeyboardMarkup:
     kb.button(text="📊 Мои стратегии", callback_data=MenuCB(action="strategies"))
     kb.button(text="⚙️ Настройки", callback_data=MenuCB(action="settings"))
     kb.button(text="💬 Связаться с поддержкой", callback_data=MenuCB(action="support"))
-    # Раскладка: 1 / 1 / 2 / 1
-    kb.adjust(1, 1, 2, 1)
+    # Раскладка: [терминал] / 1 / 1 / 2 / 1
+    kb.adjust(*sizes, 1, 1, 2, 1)
     return kb.as_markup()
 
 

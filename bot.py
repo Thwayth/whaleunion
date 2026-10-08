@@ -15,7 +15,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from config import config
 from database import db
@@ -50,6 +50,11 @@ async def set_commands(bot: Bot) -> None:
         BotCommand(command="start", description="🐋 Запустить WhaleUnion"),
         BotCommand(command="menu", description="💰 Главная и баланс"),
     ])
+    # Синяя кнопка слева от поля ввода открывает Mini App
+    if config.webapp_url:
+        await bot.set_chat_menu_button(
+            menu_button=MenuButtonWebApp(text="Терминал", web_app=WebAppInfo(url=config.webapp_url))
+        )
 
 
 async def on_startup(bot: Bot) -> None:

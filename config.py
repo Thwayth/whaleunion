@@ -35,6 +35,8 @@ class Config:
     bybit_api_secret: str
     # Стартовый демо-баланс для новых пользователей (USDT)
     demo_start_balance: float
+    # Адрес Telegram Mini App (https). Пусто — кнопка терминала не показывается
+    webapp_url: str
 
 
 config = Config(
@@ -46,6 +48,7 @@ config = Config(
     bybit_api_key=os.getenv("BYBIT_API_KEY", ""),
     bybit_api_secret=os.getenv("BYBIT_API_SECRET", ""),
     demo_start_balance=float(os.getenv("DEMO_START_BALANCE", "1000")),
+    webapp_url=os.getenv("WEBAPP_URL", "").strip(),
 )
 
 # Короткий алиас — так требовалось в ТЗ
