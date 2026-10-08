@@ -95,3 +95,80 @@ export function Logo({ size = 36 }) {
     </svg>
   );
 }
+
+// ---- Навигация и экраны этапа 2 ----
+
+export const IconHome = make(
+  <>
+    <path d="M3 10.5L12 3l9 7.5" />
+    <path d="M5 9.5V20h5v-6h4v6h5V9.5" />
+  </>
+);
+
+export const IconCoins = make(
+  <>
+    <ellipse cx="9" cy="7" rx="6" ry="3" />
+    <path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7" />
+    <path d="M9 18c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.6-2.4-2.9-5.5-3" />
+  </>
+);
+
+export const IconTrade = make(
+  <>
+    <path d="M7 4v16M7 4l-3 3M7 4l3 3" />
+    <path d="M17 20V4M17 20l-3-3M17 20l3-3" />
+  </>
+);
+
+export const IconBack = make(<path d="M15 6l-6 6 6 6" />);
+export const IconCopy = make(
+  <>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+  </>
+);
+export const IconCheck = make(<path d="M5 12.5l4.5 4.5L19 7.5" />);
+export const IconKey = make(
+  <>
+    <circle cx="8" cy="15" r="4" />
+    <path d="M11 12l8-8M16 7l2 2M14 9l2 2" />
+  </>
+);
+export const IconWallet = make(
+  <>
+    <path d="M4 7a2 2 0 0 1 2-2h12v4" />
+    <rect x="3" y="7" width="18" height="13" rx="2.5" />
+    <path d="M16 13.5h2" />
+  </>
+);
+export const IconLock = make(
+  <>
+    <rect x="4" y="11" width="16" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </>
+);
+export const IconAlert = make(
+  <>
+    <path d="M12 3l9.5 17h-19L12 3z" />
+    <path d="M12 10v4M12 17h.01" />
+  </>
+);
+export const IconEye = make(
+  <>
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </>
+);
+export const IconEyeOff = make(
+  <>
+    <path d="M3 3l18 18" />
+    <path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.1 4M6.2 6.2C3.6 8 2 12 2 12s3.5 7 10 7c1.7 0 3.2-.5 4.5-1.2" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </>
+);
+export const IconExternal = make(
+  <>
+    <path d="M14 4h6v6M20 4l-9 9" />
+    <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+  </>
+);

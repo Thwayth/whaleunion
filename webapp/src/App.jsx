@@ -1,21 +1,22 @@
-import { useCallback, useRef, useState } from "react";
-import ActionGrid from "./components/ActionGrid";
-import BalanceCard from "./components/BalanceCard";
-import Header from "./components/Header";
-import { IconShield } from "./components/Icons";
-import Skeleton from "./components/Skeleton";
-import StatCards from "./components/StatCards";
+import { useCallback, useEffect, useRef, useState } from "react";
+import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
-import TradeHistory from "./components/TradeHistory";
-import { useDashboard } from "./data/useDashboard";
-import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "./lib/telegram";
+import { haptic, showBackButton } from "./lib/telegram";
+import AssetsScreen from "./screens/AssetsScreen";
+import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
+import ConnectWalletScreen from "./screens/ConnectWalletScreen";
+import HomeScreen from "./screens/HomeScreen";
+import TradeScreen from "./screens/TradeScreen";
+import { ConnectionProvider } from "./state/connection";
 
-// Username бота для кнопки «Поддержка» (можно переопределить в VITE_BOT_USERNAME)
-const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
-
-export default function App() {
-  const { data, loading, updatedAt, refresh } = useDashboard();
-  const user = getTelegramUser();
+/**
+ * Простой роутер без зависимостей:
+ *   tab    — активный нижний таб (home | assets | trade)
+ *   screen — экран поверх табов (exchange | wallet), без нижней панели
+ */
+function Shell() {
+  const [tab, setTab] = useState("home");
+  const [screen, setScreen] = useState(null);
 
   // Тосты
   const [toast, setToast] = useState(null);
@@ -23,67 +24,55 @@ export default function App() {
   const notify = useCallback((text) => {
     clearTimeout(timer.current);
     setToast({ id: Date.now(), text });
-    timer.current = setTimeout(() => setToast(null), 2200);
+    timer.current = setTimeout(() => setToast(null), 2400);
   }, []);
 
-  const handleRefresh = async () => {
-    if (loading) return;
+  const openScreen = useCallback((name) => {
     haptic("light");
-    await refresh();
-    hapticSuccess();
-    notify("Данные обновлены");
-  };
+    setScreen(name);
+  }, []);
+  const closeScreen = useCallback(() => setScreen(null), []);
+  const goTab = useCallback((id) => {
+    setScreen(null);
+    setTab(id);
+  }, []);
 
-  const soon = (what) => () => {
-    haptic("light");
-    notify(`${what} — на следующем этапе`);
-  };
+  // Нативная кнопка «Назад» Telegram на вложенных экранах
+  useEffect(() => (screen ? showBackButton(closeScreen) : undefined), [screen, closeScreen]);
 
-  const handleSupport = () => {
-    haptic("light");
-    openTelegramLink(`https://t.me/${BOT_USERNAME}`);
-  };
+  // Каждый переход — наверх страницы
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [tab, screen]);
+
+  const nav = { notify, openScreen, closeScreen, goTab };
+
+  let content;
+  if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
+  else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
+  else if (tab === "assets") content = <AssetsScreen {...nav} />;
+  else if (tab === "trade") content = <TradeScreen {...nav} />;
+  else content = <HomeScreen {...nav} />;
 
   return (
-    <div className="mx-auto min-h-screen w-full max-w-md px-4 pb-[calc(env(safe-area-inset-bottom)+28px)] pt-4">
-      <Header user={user} exchange={data?.exchange} />
+    <div
+      className={`mx-auto min-h-screen w-full max-w-md px-4 pt-4 ${
+        screen ? "pb-[calc(env(safe-area-inset-bottom)+28px)]" : "pb-[calc(env(safe-area-inset-bottom)+96px)]"
+      }`}
+    >
+      {/* key — чтобы при смене экрана заново проигрывались анимации появления */}
+      <div key={screen || tab}>{content}</div>
 
-      <main className="mt-5 space-y-3">
-        {!data ? (
-          <Skeleton />
-        ) : (
-          <>
-            <BalanceCard data={data} loading={loading} />
-            <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
-            <ActionGrid
-              onRefresh={handleRefresh}
-              refreshing={loading}
-              onStrategies={soon("Стратегии")}
-              onConnect={soon("Подключение биржи")}
-              onSupport={handleSupport}
-              connected={Boolean(data.exchange)}
-            />
-            <TradeHistory trades={data.trades} demo={!data.exchange} />
-
-            {updatedAt && (
-              <p className="text-center text-[11px] text-slate-600">
-                Обновлено в {updatedAt.toLocaleTimeString("ru-RU")}
-              </p>
-            )}
-          </>
-        )}
-
-        {/* Принцип безопасности платформы */}
-        <div className="flex gap-2.5 rounded-2xl border border-line/60 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500">
-          <IconShield size={16} className="mt-0.5 shrink-0 text-accent-soft" />
-          <span>
-            Средства всегда остаются на твоём аккаунте биржи. WhaleUnion подключается по
-            API-ключу только с правами чтения и торговли — без права вывода.
-          </span>
-        </div>
-      </main>
-
-      <Toast message={toast} />
+      {!screen && <BottomNav active={tab} onChange={goTab} />}
+      <Toast message={toast} raised={!screen} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ConnectionProvider>
+      <Shell />
+    </ConnectionProvider>
   );
 }

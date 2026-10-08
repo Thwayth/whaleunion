@@ -3,5 +3,7 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
-  build: { outDir: "dist", sourcemap: false },
+  // WalletConnect ожидает Node-глобал `global` — подменяем на globalThis
+  define: { global: "globalThis" },
+  build: { outDir: "dist", sourcemap: false, chunkSizeWarningLimit: 1500 },
 });

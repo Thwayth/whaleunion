@@ -52,3 +52,38 @@ export function openTelegramLink(url) {
   if (tg?.openTelegramLink) tg.openTelegramLink(url);
   else window.open(url, "_blank", "noopener");
 }
+
+/** Открыть внешнюю ссылку (браузер / приложение кошелька). */
+export function openExternal(url) {
+  if (tg?.openLink) tg.openLink(url);
+  else window.open(url, "_blank", "noopener");
+}
+
+/** Нативная кнопка «Назад» Telegram (в шапке Mini App). */
+export function showBackButton(onBack) {
+  if (!tg?.BackButton) return () => {};
+  tg.BackButton.onClick(onBack);
+  tg.BackButton.show();
+  return () => {
+    tg.BackButton.offClick(onBack);
+    tg.BackButton.hide();
+  };
+}
+
+/** Копирование в буфер с фолбэком для старых WebView. */
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
