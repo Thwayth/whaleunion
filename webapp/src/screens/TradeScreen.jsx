@@ -10,6 +10,7 @@ import { usePaper } from "../paper/PaperContext";
 import { PaperPositions } from "../paper/lists";
 import { FUTURES_FEE, SPOT_FEE } from "../paper/services";
 import { PaperBanner, PaperStatusNotice, PaperTag, fmtAmount } from "../paper/ui";
+import { AddFundsSheet } from "../paper/sheets";
 import { useConnections } from "../state/connection";
 
 // ---------- Вспомогательное ----------
@@ -570,7 +571,8 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
 
 export default function TradeScreen({ openScreen, notify, goTab }) {
   const { exchange } = useConnections();
-  const { now, positions, status, statusMessage, refresh } = usePaper();
+  const { now, positions, status, statusMessage, refresh, holdings } = usePaper();
+  const [addOpen, setAddOpen] = useState(false);
   const [account, setAccount] = useState("paper"); // paper | exchange
   const [market, setMarket] = useState("futures");
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
@@ -615,6 +617,23 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
 
         {paper && <PaperBanner compact />}
         {paper && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
+        {paper && status === "ready" && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
+            <span className="text-xs text-slate-400">
+              Paper-баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                haptic("light");
+                setAddOpen(true);
+              }}
+              className="rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/25 active:scale-95"
+            >
+              + Пополнить
+            </button>
+          </div>
+        )}
 
         <div className="animate-fade-up">
           <Segmented
@@ -661,6 +680,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         )}
       </main>
 
+      <AddFundsSheet open={addOpen} onClose={() => setAddOpen(false)} initialAsset="USDT" />
       <PairSheet
         key={market}
         open={pickerOpen}

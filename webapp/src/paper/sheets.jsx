@@ -62,7 +62,7 @@ function ConfirmBlock({ title, lines, busy, onConfirm, onBack, confirmLabel }) {
   );
 }
 
-// ---------- Добавить виртуальные средства ----------
+// ---------- Пополнить Paper-баланс (виртуальные средства, только Paper Trading) ----------
 
 export function AddFundsSheet({ open, onClose, initialAsset = "USDT" }) {
   const { run, busy } = usePaper();
@@ -101,11 +101,12 @@ export function AddFundsSheet({ open, onClose, initialAsset = "USDT" }) {
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Добавить виртуальные средства" locked={busy}>
+    <Sheet open={open} onClose={onClose} title="Пополнить Paper-баланс" locked={busy}>
       {s.step === "form" && (
         <>
           <p className="text-xs leading-relaxed text-slate-400">
-            Средства добавляются только в тренировочный портфель. Это не пополнение и не перевод — реальных денег здесь нет.
+            Только Paper Trading: виртуальные средства для тренировочного портфеля. Реальных депозитов, переводов и
+            транзакций нет.
           </p>
           <AssetPicker assets={BASE_SYMBOLS} value={asset} onChange={(v) => { setAsset(v); setRaw(""); s.setError(null); }} />
           <Field
@@ -118,6 +119,22 @@ export function AddFundsSheet({ open, onClose, initialAsset = "USDT" }) {
             error={formError || undefined}
             hint={value ? `≈ ${fmtUsd(value)} USDT по демо-цене` : undefined}
           />
+          {asset === "USDT" && (
+            <div className="grid grid-cols-3 gap-1.5">
+              {["100", "1000", "10000"].map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => { haptic("light"); setRaw(v); s.setError(null); }}
+                  className={`rounded-lg py-2 text-xs font-semibold transition active:scale-95 ${
+                    raw === v ? "bg-accent/20 text-accent-soft" : "bg-ink text-slate-400 hover:text-white"
+                  }`}
+                >
+                  +{Number(v).toLocaleString("ru-RU")}
+                </button>
+              ))}
+            </div>
+          )}
           {canNext && (
             <div className="rounded-xl bg-ink/60 px-3 py-2.5 text-sm text-slate-300">
               В тренировочный портфель добавится: <b className="text-white">+{fmtAmount(asset, parsed.value)} {asset}</b>
@@ -131,17 +148,17 @@ export function AddFundsSheet({ open, onClose, initialAsset = "USDT" }) {
       )}
       {s.step === "confirm" && (
         <ConfirmBlock
-          title={`Добавить +${fmtAmount(asset, parsed.value)} ${asset}?`}
+          title={`Пополнить Paper-баланс на +${fmtAmount(asset, parsed.value)} ${asset}?`}
           lines={["Изменится только тренировочный портфель.", "Реальные средства не используются."]}
           busy={busy}
           onConfirm={confirm}
           onBack={() => s.setStep("form")}
-          confirmLabel="Добавить в тренировочный портфель"
+          confirmLabel="Пополнить Paper-баланс"
         />
       )}
       {s.step === "done" && s.result && (
         <SuccessView
-          title="Добавлено в тренировочный портфель"
+          title="Paper-баланс пополнен"
           lines={[`+${fmtAmount(s.result.asset, s.result.amount)} ${s.result.asset}`, "Только тренировочный портфель — реальные средства не затронуты"]}
           onDone={onClose}
         />

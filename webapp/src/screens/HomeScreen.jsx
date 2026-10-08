@@ -7,6 +7,8 @@ import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
+import { AddFundsSheet } from "../paper/sheets";
+import { useState } from "react";
 import { portfolioValue, initialState } from "../paper/services";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { shortAddress, useConnections } from "../state/connection";
@@ -17,6 +19,7 @@ const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 export default function HomeScreen({ notify, openScreen, goTab }) {
   // Главная показывает тренировочный (Paper) портфель — единый источник данных с «Активами» и «Торговлей»
   const paper = usePaper();
+  const [addOpen, setAddOpen] = useState(false);
   const startValue = portfolioValue(initialState(), paper.now).total; // стартовый портфель по текущим ценам
   const today = new Date().toDateString();
   const data = {
@@ -62,6 +65,17 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             {paper.status === "ready" && (
               <>
                 <BalanceCard data={data} loading={loading} demo badge="PAPER • не реальный баланс" changeLabel="с начала симуляции" />
+                {/* Пополнение Paper-баланса: тот же AddFundsSheet → run("addFunds") → ledger */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("light");
+                    setAddOpen(true);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-sm font-semibold text-violet-100 transition hover:bg-violet-500/15 active:scale-[0.98] animate-fade-up"
+                >
+                  <span className="text-lg leading-none">+</span> Пополнить Paper-баланс
+                </button>
                 <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
               </>
             )}
@@ -121,6 +135,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           </span>
         </div>
       </main>
+      <AddFundsSheet open={addOpen} onClose={() => setAddOpen(false)} initialAsset="USDT" />
     </>
   );
 }
