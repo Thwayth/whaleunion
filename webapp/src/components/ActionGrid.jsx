@@ -21,7 +21,7 @@ function Action({ icon: Icon, label, hint, onClick, primary, spinning, delay }) 
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-semibold">{label}</span>
-        <span className={`block truncate text-[11px] ${primary ? "text-white/70" : "text-slate-500"}`}>
+        <span className={`block text-[11px] leading-snug ${primary ? "text-white/70" : "text-slate-500"}`}>
           {hint}
         </span>
       </span>
