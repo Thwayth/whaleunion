@@ -240,11 +240,11 @@ export default function ConnectWalletScreen({ closeScreen, notify }) {
             )}
 
             <Button variant="secondary" className="w-full" onClick={viaInjected} disabled={busy || !injected}>
-              Браузерный кошелёк (MetaMask, Rabby, Trust)
+              Браузерный кошелёк
             </Button>
             {!injected && (
               <p className="px-1 text-[11px] text-slate-500">
-                Кошелёк-расширение не найден. Внутри Telegram используйте WalletConnect или просмотр по адресу.
+                MetaMask, Rabby или Trust в браузере. Здесь расширение не найдено — используйте WalletConnect или просмотр по адресу.
               </p>
             )}
           </section>
