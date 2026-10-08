@@ -54,12 +54,17 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
 
       <main className="mt-5 space-y-3">
         <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />
-        {!data ? (
+        {paper.status === "loading" ? (
           <Skeleton />
         ) : (
           <>
-            <BalanceCard data={data} loading={loading} demo badge="PAPER • не реальный баланс" changeLabel="с начала симуляции" />
-            <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
+            {/* Цифры показываем только когда они пришли с сервера — никаких «0,00» и «−100 %» вне Telegram */}
+            {paper.status === "ready" && (
+              <>
+                <BalanceCard data={data} loading={loading} demo badge="PAPER • не реальный баланс" changeLabel="с начала симуляции" />
+                <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
+              </>
+            )}
             <ActionGrid
               onRefresh={handleRefresh}
               refreshing={loading}
@@ -96,7 +101,9 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               <IconChevron size={18} className="text-slate-600" />
             </button>
 
-            <TradeHistory trades={data.trades} demo badge="PAPER" emptyText="Закрытых paper-сделок пока нет — откройте позицию в «Торговле»" />
+            {paper.status === "ready" && (
+              <TradeHistory trades={data.trades} demo badge="PAPER" emptyText="Закрытых paper-сделок пока нет — откройте позицию в «Торговле»" />
+            )}
 
             {updatedAt && (
               <p className="text-center text-[11px] text-slate-600">

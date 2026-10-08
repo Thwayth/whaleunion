@@ -144,9 +144,15 @@ export function PaperProvider({ children }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const lastHistoryId = useRef(null);
+  // Порядок ответов: каждый запрос получает номер; ответ, начатый раньше уже применённого, отбрасывается.
+  // Иначе фоновый опрос, стартовавший до операции, мог вернуться позже и показать старое состояние.
+  const reqSeq = useRef(0);
+  const appliedSeq = useRef(0);
   const [lastAuto, setLastAuto] = useState(null);
 
-  const apply = useCallback((data) => {
+  const apply = useCallback((data, seq) => {
+    if (seq < appliedSeq.current) return false; // устаревший ответ
+    appliedSeq.current = seq;
     if (data.serverTime) setOffset(data.serverTime - Date.now());
     const next = adaptState(data.state);
     // Автозакрытие сервером (TP/SL/ликвидация) — для уведомления
@@ -158,11 +164,13 @@ export function PaperProvider({ children }) {
     setState(next);
     setStatus("ready");
     setStatusMessage(null);
+    return true;
   }, []);
 
   const refresh = useCallback(async () => {
+    const seq = ++reqSeq.current;
     try {
-      apply(await api("/api/paper/state"));
+      apply(await api("/api/paper/state"), seq);
     } catch (e) {
       setStatus(e.status === 401 ? "unauthenticated" : "error");
       setStatusMessage(e.message);
@@ -199,10 +207,11 @@ export function PaperProvider({ children }) {
       busyRef.current = true;
       setBusy(true);
       const idempotencyKey = crypto.randomUUID(); // один ключ на одно действие пользователя
+      const seq = ++reqSeq.current;
       try {
         const [path, body] = build(input);
         const data = await api(path, { method: "POST", body, idempotencyKey });
-        apply(data);
+        apply(data, seq);
         const record = adaptState({ history: [data.result] }).history[0];
         return { ok: true, record };
       } catch (e) {

@@ -47,6 +47,9 @@ export default function PaperPortfolio({ notify, goTab }) {
       <PaperBanner />
       <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />
 
+      {status === "ready" && (
+      <>
+
       {/* Итог портфеля */}
       <section
         className="relative overflow-hidden rounded-3xl border border-violet-400/25 bg-gradient-to-br from-[#1E1B3A] via-card to-card p-5 animate-fade-up"
@@ -143,6 +146,9 @@ export default function PaperPortfolio({ notify, goTab }) {
         <h2 className="mb-3 text-[15px] font-semibold text-white">История</h2>
         <PaperHistory limit={50} />
       </section>
+
+      </>
+      )}
 
       <AddFundsSheet open={sheet === "add"} onClose={() => setSheet(null)} initialAsset={sheetAsset ?? "USDT"} />
       <SwapSheet open={sheet === "swap"} onClose={() => setSheet(null)} initialFrom={sheetAsset && sheetAsset !== "USDT" ? sheetAsset : "BTC"} initialTo="USDT" />

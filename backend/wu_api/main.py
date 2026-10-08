@@ -18,7 +18,7 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .auth import AuthError, verify_init_data
 from .config import settings
@@ -59,7 +59,12 @@ def _money(v) -> Decimal:
     return d
 
 
-class FundsBody(BaseModel):
+class StrictBody(BaseModel):
+    # Любое лишнее поле (например "balance") — ошибка 422, а не тихое игнорирование
+    model_config = ConfigDict(extra="forbid")
+
+
+class FundsBody(StrictBody):
     asset: str
     amount: Decimal
 
@@ -76,7 +81,7 @@ class FundsBody(BaseModel):
         return v
 
 
-class SwapBody(BaseModel):
+class SwapBody(StrictBody):
     fromAsset: str
     toAsset: str
     amount: Decimal
@@ -87,7 +92,7 @@ class SwapBody(BaseModel):
         return _money(v)
 
 
-class SpotBody(BaseModel):
+class SpotBody(StrictBody):
     instrument: str
     side: Literal["buy", "sell"]
     qty: Decimal
@@ -104,7 +109,7 @@ class SpotBody(BaseModel):
         return None if v in (None, "") else _money(v)
 
 
-class OpenBody(BaseModel):
+class OpenBody(StrictBody):
     instrument: str
     side: Literal["long", "short"]
     leverage: int = Field(ge=1, le=125)
