@@ -36,13 +36,13 @@ function TradeRow({ t, index }) {
           </span>
         </div>
         <div className="mt-0.5 truncate text-[11px] text-slate-500">
-          {price(t.entry)} → {price(t.exit)} · {tradeTime(t.closedAt)}
+          {price(t.entry)} → {price(t.exit)}
         </div>
       </div>
 
-      <div className={`text-right text-sm font-semibold ${tone(t.pnl)}`}>
-        {signed(t.pnl)}
-        <div className="text-[10px] font-medium text-slate-500">USDT</div>
+      <div className="shrink-0 text-right">
+        <div className={`text-sm font-semibold ${tone(t.pnl)}`}>{signed(t.pnl)}</div>
+        <div className="mt-0.5 text-[10px] text-slate-500">{tradeTime(t.closedAt)}</div>
       </div>
     </li>
   );

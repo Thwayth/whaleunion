@@ -36,16 +36,16 @@ export default function ActionGrid({ onRefresh, refreshing, onStrategies, onConn
       <Action
         icon={IconRefresh}
         label="Обновить"
-        hint={refreshing ? "Загрузка…" : "Данные с биржи"}
+        hint={refreshing ? "Загрузка…" : "Баланс и PNL"}
         onClick={onRefresh}
         spinning={refreshing}
         delay={240}
       />
-      <Action icon={IconStrategy} label="Стратегии" hint="Запуск и настройка" onClick={onStrategies} delay={280} />
+      <Action icon={IconStrategy} label="Стратегии" hint="Запуск, TP/SL" onClick={onStrategies} delay={280} />
       <Action
         icon={IconLink}
         label={connected ? "Биржа" : "Подключить биржу"}
-        hint={connected ? "Подключена" : "API-ключ без вывода"}
+        hint={connected ? "Подключена" : "Без права вывода"}
         onClick={onConnect}
         primary={!connected}
         delay={320}
