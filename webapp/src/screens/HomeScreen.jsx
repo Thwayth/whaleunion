@@ -5,7 +5,8 @@ import { IconChevron, IconShield, IconWallet } from "../components/Icons";
 import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
-import { useDashboard } from "../data/useDashboard";
+import { usePaper } from "../paper/PaperContext";
+import { portfolioValue, initialState } from "../paper/services";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { shortAddress, useConnections } from "../state/connection";
 
@@ -13,7 +14,26 @@ const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 
 /** Главная: баланс, PNL, мини-статы, действия, последние сделки. */
 export default function HomeScreen({ notify, openScreen, goTab }) {
-  const { data, loading, updatedAt, refresh } = useDashboard();
+  // Главная показывает тренировочный (Paper) портфель — единый источник данных с «Активами» и «Торговлей»
+  const paper = usePaper();
+  const startValue = portfolioValue(initialState(), paper.now).total; // стартовый портфель по текущим ценам
+  const today = new Date().toDateString();
+  const data = {
+    exchange: null,
+    balance: paper.total,
+    change24h: { value: paper.total - startValue, pct: startValue ? ((paper.total - startValue) / startValue) * 100 : 0 },
+    unrealizedPnl: paper.unrealized,
+    realizedPnl: paper.realized,
+    openPositions: paper.positions.length,
+    tradesToday: paper.history.filter((h) => (h.type.startsWith("spot") || h.type.startsWith("fut")) && new Date(h.timestamp).toDateString() === today).length,
+    trades: paper.history
+      .filter((h) => h.type === "fut_close")
+      .slice(0, 10)
+      .map((h) => ({ id: h.id, symbol: h.symbol, side: h.side === "long" ? "LONG" : "SHORT", leverage: h.leverage, entry: h.entry, exit: h.exit, pnl: h.pnl, closedAt: h.timestamp })),
+  };
+  const loading = paper.busy;
+  const updatedAt = new Date(paper.now);
+  const refresh = async () => {};
   const { exchange, wallet } = useConnections();
   const user = getTelegramUser();
 
@@ -24,7 +44,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     haptic("light");
     await refresh();
     hapticSuccess();
-    notify("Данные обновлены");
+    notify("Paper-портфель обновлён по демо-ценам");
   };
 
   return (
@@ -36,7 +56,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <Skeleton />
         ) : (
           <>
-            <BalanceCard data={data} loading={loading} demo={!data.exchange} />
+            <BalanceCard data={data} loading={loading} demo badge="PAPER • не реальный баланс" changeLabel="с начала симуляции" />
             <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
             <ActionGrid
               onRefresh={handleRefresh}
@@ -74,7 +94,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               <IconChevron size={18} className="text-slate-600" />
             </button>
 
-            <TradeHistory trades={data.trades} demo={!exchange || exchange.demo} />
+            <TradeHistory trades={data.trades} demo badge="PAPER" emptyText="Закрытых paper-сделок пока нет — откройте позицию в «Торговле»" />
 
             {updatedAt && (
               <p className="text-center text-[11px] text-slate-600">

@@ -27,6 +27,15 @@ export default {
           "0%": { opacity: "0", transform: "translate(-50%, 12px)" },
           "100%": { opacity: "1", transform: "translate(-50%, 0)" },
         },
+        pop: {
+          "0%": { opacity: "0", transform: "scale(0.6)" },
+          "60%": { opacity: "1", transform: "scale(1.08)" },
+          "100%": { opacity: "1", transform: "scale(1)" },
+        },
+        "sheet-in": {
+          "0%": { transform: "translateY(100%)" },
+          "100%": { transform: "translateY(0)" },
+        },
         pulseDot: {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.35" },
@@ -37,6 +46,8 @@ export default {
         shimmer: "shimmer 1.1s ease-in-out infinite",
         "toast-in": "toast-in 0.25s ease-out both",
         "pulse-dot": "pulseDot 1.8s ease-in-out infinite",
+        pop: "pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both",
+        "sheet-in": "sheet-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both",
       },
       boxShadow: {
         glow: "0 0 0 1px rgba(59,130,246,0.25), 0 12px 40px -12px rgba(59,130,246,0.45)",

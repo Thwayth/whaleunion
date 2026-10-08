@@ -45,7 +45,7 @@ function PnlCell({ label, value }) {
 }
 
 /** Главная карточка: общий баланс, изменение за 24ч, PNL. */
-export default function BalanceCard({ data, loading, demo = true }) {
+export default function BalanceCard({ data, loading, demo = true, badge = "Демо — не реальный баланс", changeLabel = "за 24 ч" }) {
   const animated = useCountUp(data.balance);
   const [whole, cents] = money(animated).split(",");
   const ch = data.change24h;
@@ -69,7 +69,7 @@ export default function BalanceCard({ data, loading, demo = true }) {
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-slate-400">Общий баланс</span>
           {/* Пока цифры не пришли с биржи — явно помечаем, что это пример */}
-          {demo && <DemoBadge>Демо — не реальный баланс</DemoBadge>}
+          {demo && <DemoBadge>{badge}</DemoBadge>}
         </div>
 
         <div className="mt-1.5 flex items-baseline gap-2">
@@ -84,7 +84,7 @@ export default function BalanceCard({ data, loading, demo = true }) {
           <span className={`font-semibold ${tone(ch.value)}`}>
             {signed(ch.value)} USDT · {pct(ch.pct)}
           </span>
-          <span className="text-slate-500">за 24 ч</span>
+          <span className="text-slate-500">{changeLabel}</span>
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-2.5">

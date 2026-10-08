@@ -26,6 +26,27 @@ const DEMO_QUOTES = {
   TURBO: [0.005812, 3.3],
 };
 
+/**
+ * Демо-цена 1 единицы актива в USDT в момент `now` — ЕДИНЫЙ источник для графика,
+ * стакана, торговых форм и Paper-портфеля. Стейблкоины = 1. Нет цены — null.
+ *
+ * Небольшая детерминированная «жизнь» рынка (±~0,7 %, без сети и WebSocket):
+ * сумма двух синусоид со своей фазой для каждой монеты. Одинаковая в любом месте
+ * приложения для одного и того же `now`, поэтому цены на экранах не расходятся.
+ */
+export function unitPrice(asset, now = Date.now()) {
+  if (asset === "USDT" || asset === "USDC") return 1;
+  const q = DEMO_QUOTES[asset];
+  if (!q) return null;
+  const phase = (hashString(asset) % 1000) / 1000;
+  const t = now / 1000;
+  const wave = 0.0045 * Math.sin(2 * Math.PI * (t / 97 + phase)) + 0.0025 * Math.sin(2 * Math.PI * (t / 23 + phase * 3));
+  return q[0] * (1 + wave);
+}
+
+/** Есть ли демо-цена у актива. */
+export const hasPrice = (asset) => asset === "USDT" || asset === "USDC" || Boolean(DEMO_QUOTES[asset]);
+
 export const FUTURES_MAJOR = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "DOT", "TON", "LTC", "SUI", "APT", "NEAR"];
 export const FUTURES_MEME = ["DOGE", "SHIB", "PEPE", "WIF", "BONK", "FLOKI", "BOME", "POPCAT", "MEW", "TURBO"];
 
@@ -68,6 +89,7 @@ export function makePair(base, kind) {
     kind,
     base, // тикер монеты
     contractBase, // как называется база контракта (1000PEPE)
+    mult, // сколько монет в одном контракте (1 или 1000)
     symbol: `${contractBase}USDT`,
     name: NAMES[base],
     group,
@@ -77,6 +99,12 @@ export function makePair(base, kind) {
     step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
     maxLeverage: kind === "futures" ? MAX_LEVERAGE[base] ?? (group === "meme" ? 50 : 75) : 1,
   };
+}
+
+/** Пара с ценой на момент `now` (единый источник цен). */
+export function livePair(pair, now = Date.now()) {
+  const p = unitPrice(pair.base, now);
+  return p ? { ...pair, price: p * pair.mult } : pair;
 }
 
 export const FUTURES_PAIRS = {

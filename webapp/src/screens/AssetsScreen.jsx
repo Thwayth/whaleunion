@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { IconCoins, IconKey, IconLink, IconShield, IconWallet } from "../components/Icons";
 import WalletCard from "../components/WalletCard";
+import PaperPortfolio from "../paper/PaperPortfolio";
 import { Button, Notice, ScreenHeader, Segmented } from "../components/ui";
 import { useConnections } from "../state/connection";
 
@@ -88,55 +89,54 @@ function WalletAssets({ wallet, notify }) {
   );
 }
 
-export default function AssetsScreen({ openScreen, notify }) {
+export default function AssetsScreen({ openScreen, notify, goTab }) {
   const { exchange, wallet } = useConnections();
-  const both = exchange && wallet;
-  const [source, setSource] = useState(exchange ? "exchange" : "wallet");
-  const active = both ? source : exchange ? "exchange" : wallet ? "wallet" : null;
+  // Paper — отдельный режим и вкладка по умолчанию; реальные источники — рядом
+  const [source, setSource] = useState("paper");
 
   return (
     <>
       <ScreenHeader
         title="Активы"
         subtitle={
-          active === "exchange" ? "Источник: биржа" : active === "wallet" ? "Источник: мой кошелёк" : "Биржа или свой кошелёк"
+          source === "paper"
+            ? "Paper Trading · симуляция"
+            : source === "exchange"
+            ? exchange
+              ? `Источник: ${exchange.name}`
+              : "Биржа не подключена"
+            : wallet
+            ? "Источник: мой кошелёк"
+            : "Кошелёк не подключён"
         }
       />
 
       <main className="mt-5 space-y-3">
-        {both && (
-          <div className="animate-fade-up">
-            <Segmented
-              size="lg"
-              value={source}
-              onChange={setSource}
-              options={[
-                { id: "exchange", label: "Биржа" },
-                { id: "wallet", label: "Кошелёк" },
-              ]}
-            />
-          </div>
-        )}
+        <div className="animate-fade-up">
+          <Segmented
+            size="lg"
+            value={source}
+            onChange={setSource}
+            options={[
+              { id: "paper", label: "Paper" },
+              { id: "exchange", label: "Биржа" },
+              { id: "wallet", label: "Кошелёк" },
+            ]}
+          />
+        </div>
 
-        {!active && <EmptyState openScreen={openScreen} />}
-        {active === "exchange" && <ExchangeAssets exchange={exchange} openScreen={openScreen} />}
-        {active === "wallet" && <WalletAssets wallet={wallet} notify={notify} />}
+        {source === "paper" && <PaperPortfolio notify={notify} goTab={goTab} />}
 
-        {/* Подключить недостающий источник */}
-        {active && (!exchange || !wallet) && (
-          <Button
-            variant="secondary"
-            className="w-full animate-fade-up"
-            onClick={() => openScreen(exchange ? "wallet" : "exchange")}
-          >
-            {exchange ? <IconWallet size={18} /> : <IconLink size={18} />}
-            {exchange ? "Подключить кошелёк" : "Подключить биржу"}
-          </Button>
-        )}
+        {source === "exchange" &&
+          (exchange ? <ExchangeAssets exchange={exchange} openScreen={openScreen} /> : <EmptyState openScreen={openScreen} />)}
+
+        {source === "wallet" &&
+          (wallet ? <WalletAssets wallet={wallet} notify={notify} /> : <EmptyState openScreen={openScreen} />)}
 
         <Notice icon={IconShield} className="animate-fade-up">
-          Без адресов пополнения и без обмена внутри приложения. WhaleUnion не принимает депозиты и не хранит средства. Активы всегда остаются на вашем
-          аккаунте биржи или в вашем кошельке.
+          {source === "paper"
+            ? "Paper Trading — тренировочная симуляция в вашем браузере. WhaleUnion не принимает депозиты, не хранит средства и не отправляет транзакции."
+            : "Без адресов пополнения и без обмена внутри приложения. WhaleUnion не принимает депозиты и не хранит средства. Активы всегда остаются на вашем аккаунте биржи или в вашем кошельке."}
         </Notice>
       </main>
     </>

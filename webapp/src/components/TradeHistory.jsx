@@ -49,7 +49,7 @@ function TradeRow({ t, index }) {
 }
 
 /** История последних закрытых сделок с фильтром. */
-export default function TradeHistory({ trades, demo }) {
+export default function TradeHistory({ trades, demo, badge = "Тестовые данные", emptyText = "Сделок нет" }) {
   const [filter, setFilter] = useState("all");
 
   const list = useMemo(() => {
@@ -64,7 +64,7 @@ export default function TradeHistory({ trades, demo }) {
         <h2 className="text-[15px] font-semibold text-white">Последние сделки</h2>
         {demo && (
           <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-            Тестовые данные
+            {badge}
           </span>
         )}
       </div>
@@ -92,7 +92,7 @@ export default function TradeHistory({ trades, demo }) {
           ))}
         </ul>
       ) : (
-        <div className="py-10 text-center text-sm text-slate-500">Сделок нет</div>
+        <div className="py-10 text-center text-sm text-slate-500">{emptyText}</div>
       )}
     </section>
   );

@@ -3,9 +3,13 @@ import MarketCard from "../components/MarketCard";
 import PairSheet from "../components/PairSheet";
 import { IconAlert, IconLink, IconLock, IconShield } from "../components/Icons";
 import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui";
-import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice } from "../data/markets";
+import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } from "../data/markets";
 import { money, signed } from "../lib/format";
-import { haptic } from "../lib/telegram";
+import { haptic, hapticSuccess } from "../lib/telegram";
+import { usePaper } from "../paper/PaperContext";
+import { PaperPositions } from "../paper/lists";
+import { FUTURES_FEE, SPOT_FEE } from "../paper/services";
+import { PaperBanner, PaperTag, fmtAmount } from "../paper/ui";
 import { useConnections } from "../state/connection";
 
 // ---------- Вспомогательное ----------
@@ -14,10 +18,12 @@ const num = (v) => {
   const n = parseFloat(String(v).replace(",", ".").replace(/\s/g, ""));
   return Number.isFinite(n) ? n : NaN;
 };
-const decimalsOf = (step) => Math.max(0, Math.round(-Math.log10(step)));
-const fmtQty = (v, step) => v.toLocaleString("ru-RU", { maximumFractionDigits: decimalsOf(step) });
+const stepDecimals = (step) => Math.max(0, Math.round(-Math.log10(step)));
+const fmtQty = (v, step) => v.toLocaleString("ru-RU", { maximumFractionDigits: stepDecimals(step) });
 /** Только цифры и одна запятая/точка. */
 const cleanInput = (s) => s.replace(/[^\d.,]/g, "").replace(/([.,].*)[.,]/g, "$1");
+/** Не больше `d` знаков после запятой. */
+const tooManyDecimals = (raw, d) => (String(raw).replace(",", ".").split(".")[1] ?? "").length > d;
 const findPair = (pairs, key) => [...pairs.major, ...pairs.meme].find((p) => p.key === key);
 
 function Switch({ checked, onChange, label }) {
@@ -72,11 +78,24 @@ function PercentButtons({ onPick }) {
 
 /**
  * Кнопка ордера.
+ *  • Paper — исполняется в симуляции по демо-цене, на биржу ничего не уходит.
  *  • Биржа не подключена — кнопка неактивна, рядом ссылка на подключение.
- *  • Подключена — форма проверяется, но ордер пока не отправляется (ключ не проверен сервером).
- * Под кнопкой — всегда напоминание о модели: ордер только на аккаунт пользователя, ключ без вывода.
+ *  • Биржа подключена — форма проверяется, но ордер пока не отправляется (ключ не проверен сервером).
  */
-function OrderFooter({ exchange, label, variant, onSubmit, openScreen }) {
+function OrderFooter({ account, exchange, label, variant, onSubmit, openScreen, busy }) {
+  if (account === "paper") {
+    return (
+      <div className="space-y-2.5">
+        <Button variant={variant} className="w-full" onClick={onSubmit} disabled={busy}>
+          {busy ? "Исполняется…" : label}
+        </Button>
+        <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
+          <PaperTag />
+          <span>Paper-ордер исполняется только в симуляции по демо-цене. На биржу ничего не отправляется.</span>
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2.5">
       {exchange ? (
@@ -105,9 +124,14 @@ const notSentText = "Ордер проверен, но не отправлен: 
 
 // ---------- Фьючерсы ----------
 
-function FuturesForm({ pair, exchange, openScreen, notify }) {
+function FuturesForm({ pair, account, exchange, openScreen, notify }) {
+  const paperCtx = usePaper();
+  const paper = account === "paper";
+  const available = paper ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
+
   const [side, setSide] = useState("long");
-  const [type, setType] = useState("market");
+  const [typeRaw, setType] = useState("market");
+  const type = paper ? "market" : typeRaw; // в Paper фьючерсы открываются по рынку
   const [limitPrice, setLimitPrice] = useState("");
   const [leverage, setLeverage] = useState(10);
   const [margin, setMargin] = useState("");
@@ -115,6 +139,7 @@ function FuturesForm({ pair, exchange, openScreen, notify }) {
   const [tp, setTp] = useState("");
   const [sl, setSl] = useState("");
   const [touched, setTouched] = useState(false);
+  const [serverError, setServerError] = useState(null);
 
   const maxLev = Math.min(50, pair.maxLeverage);
   const lev = Math.min(leverage, maxLev);
@@ -126,19 +151,19 @@ function FuturesForm({ pair, exchange, openScreen, notify }) {
     if (!(m > 0) || !(entry > 0)) return null;
     const notional = m * lev;
     const qty = notional / entry;
-    // Ориентировочная цена ликвидации (изолированная маржа, без комиссий и фандинга)
     const mmr = 0.004;
     const liq = long ? entry * (1 - 1 / lev + mmr) : entry * (1 + 1 / lev - mmr);
     const pnlAt = (price) => (long ? price - entry : entry - price) * qty;
-    return { notional, qty, liq, pnlAt };
+    return { notional, qty, liq, pnlAt, fee: notional * FUTURES_FEE };
   }, [margin, lev, entry, long]);
 
   const errors = {};
   const m = num(margin);
   if (type === "limit" && !(num(limitPrice) > 0)) errors.limitPrice = "Укажите цену";
-  if (!(m > 0)) errors.margin = "Укажите сумму";
-  else if (m > DEMO_AVAILABLE_USDT) errors.margin = "Больше доступного баланса";
+  if (!(m > 0)) errors.margin = "Укажите сумму больше нуля";
+  else if (tooManyDecimals(margin, 2)) errors.margin = "Не больше 2 знаков после запятой";
   else if (m < 5) errors.margin = "Минимум 5 USDT";
+  else if (m + (calc?.fee ?? 0) > available + 1e-9) errors.margin = paper ? "Недостаточно USDT в paper-портфеле (с учётом комиссии)" : "Больше доступного баланса";
   if (tpsl && entry > 0) {
     const t = num(tp);
     const s = num(sl);
@@ -152,10 +177,35 @@ function FuturesForm({ pair, exchange, openScreen, notify }) {
   const valid = Object.keys(errors).length === 0;
   const show = (k) => (touched ? errors[k] : undefined);
 
-  const submit = () => {
+  const submit = async () => {
     setTouched(true);
-    haptic(valid ? "light" : "medium");
-    if (valid) notify(notSentText);
+    setServerError(null);
+    if (!valid) return haptic("medium");
+    if (!paper) {
+      haptic("light");
+      return notify(notSentText);
+    }
+    const r = await paperCtx.run("openFutures", {
+      base: pair.base,
+      contractBase: pair.contractBase,
+      mult: pair.mult,
+      side,
+      leverage: lev,
+      margin: m,
+      tp: tpsl && num(tp) > 0 ? num(tp) : null,
+      sl: tpsl && num(sl) > 0 ? num(sl) : null,
+    });
+    if (r.ignored) return;
+    if (!r.ok) {
+      haptic("medium");
+      return setServerError(r.error);
+    }
+    hapticSuccess();
+    notify(`PAPER · ${pair.symbol} ${long ? "Long" : "Short"} ${lev}× открыта по ${fmtPrice(r.record.entry)}`);
+    setMargin("");
+    setTp("");
+    setSl("");
+    setTouched(false);
   };
 
   return (
@@ -173,14 +223,20 @@ function FuturesForm({ pair, exchange, openScreen, notify }) {
         ]}
       />
 
-      <Segmented
-        value={type}
-        onChange={setType}
-        options={[
-          { id: "market", label: "Рыночный" },
-          { id: "limit", label: "Лимитный" },
-        ]}
-      />
+      {paper ? (
+        <div className="rounded-xl bg-ink px-3 py-2 text-center text-xs text-slate-400">
+          Рыночный ордер · в Paper-режиме позиции открываются по текущей демо-цене
+        </div>
+      ) : (
+        <Segmented
+          value={type}
+          onChange={setType}
+          options={[
+            { id: "market", label: "Рыночный" },
+            { id: "limit", label: "Лимитный" },
+          ]}
+        />
+      )}
 
       {type === "limit" && (
         <Field
@@ -242,11 +298,24 @@ function FuturesForm({ pair, exchange, openScreen, notify }) {
           placeholder="0,00"
           suffix="USDT"
           value={margin}
-          onChange={(e) => setMargin(cleanInput(e.target.value))}
+          onChange={(e) => {
+            setMargin(cleanInput(e.target.value));
+            setServerError(null);
+          }}
           error={show("margin")}
-          hint={`Доступно: ${money(DEMO_AVAILABLE_USDT)} USDT · демо, не реальный баланс`}
+          hint={
+            paper
+              ? `Доступно: ${money(available)} USDT · paper-портфель`
+              : `Доступно: ${money(available)} USDT · демо, не реальный баланс`
+          }
         />
-        <PercentButtons onPick={(p) => setMargin(String(Math.floor(DEMO_AVAILABLE_USDT * p * 100) / 100).replace(".", ","))} />
+        <PercentButtons
+          onPick={(p) => {
+            // с запасом под комиссию открытия
+            const usable = (available * p) / (1 + lev * FUTURES_FEE);
+            setMargin(String(Math.floor(usable * 100) / 100).replace(".", ","));
+          }}
+        />
       </div>
 
       {/* TP / SL */}
@@ -281,14 +350,23 @@ function FuturesForm({ pair, exchange, openScreen, notify }) {
         <Row label="Объём позиции" value={calc ? `${money(calc.notional)} USDT` : "—"} />
         <Row label="Количество" value={calc ? `${fmtQty(calc.qty, pair.step)} ${pair.contractBase}` : "—"} />
         <Row label="Цена ликвидации ≈" value={calc ? fmtPrice(calc.liq) : "—"} valueClass={calc ? "text-amber-300" : "text-slate-200"} />
+        {paper && <Row label="Комиссия симуляции" value={calc ? `${money(calc.fee)} USDT` : "—"} />}
       </div>
 
+      {serverError && (
+        <p className="flex items-center gap-1.5 text-xs text-down">
+          <IconAlert size={13} /> {serverError}
+        </p>
+      )}
+
       <OrderFooter
+        account={account}
         exchange={exchange}
         openScreen={openScreen}
         onSubmit={submit}
+        busy={paperCtx.busy}
         variant={long ? "up" : "down"}
-        label={`${long ? "Открыть Long" : "Открыть Short"} · ${pair.contractBase}`}
+        label={`${paper ? "PAPER · " : ""}${long ? "Открыть Long" : "Открыть Short"} · ${pair.contractBase}`}
       />
     </section>
   );
@@ -296,32 +374,49 @@ function FuturesForm({ pair, exchange, openScreen, notify }) {
 
 // ---------- Спот ----------
 
-function SpotForm({ pair, exchange, openScreen, notify }) {
+function SpotForm({ pair, account, exchange, openScreen, notify }) {
+  const paperCtx = usePaper();
+  const paper = account === "paper";
+  const usdtAvailable = paper ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
+  const baseAvailable = paper ? paperCtx.holdings[pair.base] ?? 0 : null;
+
   const [side, setSide] = useState("buy");
   const [type, setType] = useState("market");
   const [limitPrice, setLimitPrice] = useState("");
-  const [unit, setUnit] = useState("coin"); // coin | usdt — в чём вводим количество
+  const [unit, setUnit] = useState("coin"); // coin | usdt
   const [amount, setAmount] = useState("");
   const [touched, setTouched] = useState(false);
+  const [serverError, setServerError] = useState(null);
 
   const buy = side === "buy";
   const price = type === "limit" ? num(limitPrice) : pair.price;
   const a = num(amount);
-  // Пересчёт: количество в монете и сумма в USDT
-  const qty = a > 0 && price > 0 ? (unit === "coin" ? a : a / price) : null;
-  const total = a > 0 && price > 0 ? (unit === "coin" ? a * price : a) : null;
+  const rawQty = a > 0 && price > 0 ? (unit === "coin" ? a : a / price) : null;
+  // Количество в монете округляем вниз до шага пары
+  const qty = rawQty !== null ? Math.floor(rawQty / pair.step + 1e-9) * pair.step : null;
+  const total = qty !== null ? qty * price : null;
+  const fee = total !== null ? total * SPOT_FEE : 0;
 
   const errors = {};
   if (type === "limit" && !(num(limitPrice) > 0)) errors.limitPrice = "Укажите цену";
-  if (!(a > 0)) errors.amount = "Укажите количество";
-  else if (total !== null && total < 5) errors.amount = "Минимальная сумма ордера — 5 USDT";
-  else if (buy && total !== null && total > DEMO_AVAILABLE_USDT) errors.amount = "Больше доступного баланса";
+  if (!(a > 0)) errors.amount = "Укажите количество больше нуля";
+  else if (unit === "coin" && tooManyDecimals(amount, stepDecimals(pair.step))) errors.amount = `Не больше ${stepDecimals(pair.step)} знаков после запятой`;
+  else if (unit === "usdt" && tooManyDecimals(amount, 2)) errors.amount = "Не больше 2 знаков после запятой";
+  else if (!(qty > 0)) errors.amount = "Слишком маленькое количество";
+  else if (total < 5) errors.amount = "Минимальная сумма ордера — 5 USDT";
+  else if (buy && total + (paper ? fee : 0) > usdtAvailable + 1e-9) errors.amount = paper ? "Недостаточно USDT в paper-портфеле" : "Больше доступного баланса";
+  else if (!buy && paper && qty > baseAvailable + 1e-12) errors.amount = `Недостаточно ${pair.base} в paper-портфеле`;
   const valid = Object.keys(errors).length === 0;
   const show = (k) => (touched ? errors[k] : undefined);
 
   const pickPercent = (p) => {
     if (!(price > 0)) return;
-    const usdt = Math.floor(DEMO_AVAILABLE_USDT * p * 100) / 100;
+    if (!buy && paper) {
+      const q = Math.floor(((baseAvailable ?? 0) * p) / pair.step + 1e-9) * pair.step;
+      setUnit("coin");
+      return setAmount(fmtQty(q, pair.step).replace(/\s/g, ""));
+    }
+    const usdt = Math.floor(((usdtAvailable * p) / (1 + (paper ? SPOT_FEE : 0))) * 100) / 100;
     if (unit === "usdt") setAmount(String(usdt).replace(".", ","));
     else {
       const stepped = Math.floor(usdt / price / pair.step) * pair.step;
@@ -329,20 +424,38 @@ function SpotForm({ pair, exchange, openScreen, notify }) {
     }
   };
 
-  // При смене единицы пересчитываем введённое значение, чтобы не терять ввод
   const switchUnit = (next) => {
     if (next === unit) return;
     if (a > 0 && price > 0) {
       const v = next === "usdt" ? a * price : a / price;
-      setAmount(next === "usdt" ? (Math.round(v * 100) / 100).toString().replace(".", ",") : fmtQty(v, pair.step).replace(/\s/g, ""));
+      setAmount(next === "usdt" ? (Math.floor(v * 100) / 100).toString().replace(".", ",") : fmtQty(v, pair.step).replace(/\s/g, ""));
     }
     setUnit(next);
   };
 
-  const submit = () => {
+  const submit = async () => {
     setTouched(true);
-    haptic(valid ? "light" : "medium");
-    if (valid) notify(notSentText);
+    setServerError(null);
+    if (!valid) return haptic("medium");
+    if (!paper) {
+      haptic("light");
+      return notify(notSentText);
+    }
+    const r = await paperCtx.run("spotOrder", {
+      side,
+      base: pair.base,
+      qty,
+      limitPrice: type === "limit" ? num(limitPrice) : null,
+    });
+    if (r.ignored) return;
+    if (!r.ok) {
+      haptic("medium");
+      return setServerError(r.error);
+    }
+    hapticSuccess();
+    notify(`PAPER · ${buy ? "Куплено" : "Продано"} ${fmtAmount(pair.base, r.record.amount)} ${pair.base} по ${fmtPrice(r.record.price)}`);
+    setAmount("");
+    setTouched(false);
   };
 
   return (
@@ -353,6 +466,7 @@ function SpotForm({ pair, exchange, openScreen, notify }) {
         onChange={(v) => {
           haptic("light");
           setSide(v);
+          setServerError(null);
         }}
         options={[
           { id: "buy", label: "Купить", tone: "up" },
@@ -378,6 +492,7 @@ function SpotForm({ pair, exchange, openScreen, notify }) {
           value={limitPrice}
           onChange={(e) => setLimitPrice(cleanInput(e.target.value))}
           error={show("limitPrice")}
+          hint={paper ? "В Paper-режиме лимитный ордер исполняется, только если цена уже достигнута" : undefined}
         />
       )}
 
@@ -407,25 +522,45 @@ function SpotForm({ pair, exchange, openScreen, notify }) {
           placeholder="0"
           suffix={unit === "coin" ? pair.base : "USDT"}
           value={amount}
-          onChange={(e) => setAmount(cleanInput(e.target.value))}
+          onChange={(e) => {
+            setAmount(cleanInput(e.target.value));
+            setServerError(null);
+          }}
           error={show("amount")}
-          hint={buy ? `Доступно: ${money(DEMO_AVAILABLE_USDT)} USDT · демо, не реальный баланс` : undefined}
+          hint={
+            paper
+              ? buy
+                ? `Доступно: ${money(usdtAvailable)} USDT · paper-портфель`
+                : `В paper-портфеле: ${fmtAmount(pair.base, baseAvailable ?? 0)} ${pair.base}`
+              : buy
+              ? `Доступно: ${money(usdtAvailable)} USDT · демо, не реальный баланс`
+              : undefined
+          }
         />
-        {buy && <PercentButtons onPick={pickPercent} />}
+        {(buy || paper) && <PercentButtons onPick={pickPercent} />}
       </div>
 
       <div className="space-y-1.5 rounded-xl bg-ink/60 px-3 py-2.5">
         <Row label="Цена" value={price > 0 ? `${fmtPrice(price)} USDT` : "—"} />
-        <Row label="Количество" value={qty !== null ? `${fmtQty(qty, pair.step)} ${pair.base}` : "—"} />
-        <Row label={buy ? "Сумма к оплате ≈" : "Получите ≈"} value={total !== null ? `${money(total)} USDT` : "—"} />
+        <Row label="Количество" value={qty ? `${fmtQty(qty, pair.step)} ${pair.base}` : "—"} />
+        <Row label={buy ? "Сумма к оплате ≈" : "Получите ≈"} value={total ? `${money(buy ? total + (paper ? fee : 0) : total - (paper ? fee : 0))} USDT` : "—"} />
+        {paper && <Row label="Комиссия симуляции" value={total ? `${money(fee)} USDT` : "—"} />}
       </div>
 
+      {serverError && (
+        <p className="flex items-center gap-1.5 text-xs text-down">
+          <IconAlert size={13} /> {serverError}
+        </p>
+      )}
+
       <OrderFooter
+        account={account}
         exchange={exchange}
         openScreen={openScreen}
         onSubmit={submit}
+        busy={paperCtx.busy}
         variant={buy ? "up" : "down"}
-        label={`${buy ? "Купить" : "Продать"} ${pair.base}`}
+        label={`${paper ? "PAPER · " : ""}${buy ? "Купить" : "Продать"} ${pair.base}`}
       />
     </section>
   );
@@ -433,8 +568,10 @@ function SpotForm({ pair, exchange, openScreen, notify }) {
 
 // ---------- Экран ----------
 
-export default function TradeScreen({ openScreen, notify }) {
+export default function TradeScreen({ openScreen, notify, goTab }) {
   const { exchange } = useConnections();
+  const { now, positions } = usePaper();
+  const [account, setAccount] = useState("paper"); // paper | exchange
   const [market, setMarket] = useState("futures");
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
   const [spotKey, setSpotKey] = useState(SPOT_PAIRS.major[0].key);
@@ -442,20 +579,42 @@ export default function TradeScreen({ openScreen, notify }) {
 
   const isFutures = market === "futures";
   const pairs = isFutures ? FUTURES_PAIRS : SPOT_PAIRS;
-  const pair = findPair(pairs, isFutures ? futuresKey : spotKey);
+  const basePair = findPair(pairs, isFutures ? futuresKey : spotKey);
+  // Единый источник цен: пара с ценой на текущий тик
+  const pair = useMemo(() => livePair(basePair, now), [basePair, now]);
+  const paper = account === "paper";
 
   return (
     <>
       <ScreenHeader
         title="Торговля"
         subtitle={
-          exchange
+          paper
+            ? "Paper Trading · симуляция"
+            : exchange
             ? `${exchange.name}${exchange.testnet ? " · testnet" : ""} · ключ ${exchange.keyMasked} ожидает проверки`
             : "Биржа не подключена"
         }
       />
 
       <main className="mt-5 space-y-3">
+        {/* Счёт: Paper или биржа пользователя */}
+        <div className="animate-fade-up">
+          <Segmented
+            value={account}
+            onChange={(v) => {
+              haptic("light");
+              setAccount(v);
+            }}
+            options={[
+              { id: "paper", label: "Paper-счёт" },
+              { id: "exchange", label: exchange ? exchange.name : "Биржа" },
+            ]}
+          />
+        </div>
+
+        {paper && <PaperBanner compact />}
+
         <div className="animate-fade-up">
           <Segmented
             size="lg"
@@ -471,22 +630,34 @@ export default function TradeScreen({ openScreen, notify }) {
           />
         </div>
 
-        <MarketCard key={pair.key} pair={pair} exchange={exchange} onOpenPicker={() => setPickerOpen(true)} />
+        <MarketCard key={basePair.key} pair={pair} exchange={exchange} onOpenPicker={() => setPickerOpen(true)} />
 
-        {!exchange && (
+        {!paper && !exchange && (
           <Notice icon={IconLink} className="animate-fade-up">
             Ордера исполняются только на вашем аккаунте биржи. Подключите биржу по API-ключу без права вывода —
             после проверки ключа кнопка ордера станет активной.
           </Notice>
         )}
 
-        <div key={`${market}:${pair.key}`}>
+        <div key={`${account}:${market}:${basePair.key}`}>
           {isFutures ? (
-            <FuturesForm pair={pair} exchange={exchange} openScreen={openScreen} notify={notify} />
+            <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
           ) : (
-            <SpotForm pair={pair} exchange={exchange} openScreen={openScreen} notify={notify} />
+            <SpotForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
           )}
         </div>
+
+        {paper && isFutures && (
+          <section className="wu-card p-4 animate-fade-up">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold text-white">Paper-позиции {positions.length ? `· ${positions.length}` : ""}</h2>
+              <button type="button" onClick={() => goTab?.("assets")} className="text-xs font-medium text-accent-soft hover:text-white">
+                Портфель →
+              </button>
+            </div>
+            <PaperPositions notify={notify} />
+          </section>
+        )}
       </main>
 
       <PairSheet
@@ -494,7 +665,7 @@ export default function TradeScreen({ openScreen, notify }) {
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         pairs={pairs}
-        value={pair.key}
+        value={basePair.key}
         onSelect={isFutures ? setFuturesKey : setSpotKey}
         kind={market}
         exchange={exchange}

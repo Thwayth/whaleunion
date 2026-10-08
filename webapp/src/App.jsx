@@ -8,6 +8,7 @@ import ConnectWalletScreen from "./screens/ConnectWalletScreen";
 import HomeScreen from "./screens/HomeScreen";
 import TradeScreen from "./screens/TradeScreen";
 import { ConnectionProvider } from "./state/connection";
+import { PaperProvider } from "./paper/PaperContext";
 
 /**
  * Простой роутер без зависимостей:
@@ -72,7 +73,9 @@ function Shell() {
 export default function App() {
   return (
     <ConnectionProvider>
-      <Shell />
+      <PaperProvider>
+        <Shell />
+      </PaperProvider>
     </ConnectionProvider>
   );
 }
