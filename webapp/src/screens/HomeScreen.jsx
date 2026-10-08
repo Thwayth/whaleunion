@@ -5,9 +5,9 @@ import { IconChevron, IconShield, IconWallet } from "../components/Icons";
 import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
+import DepositSheet from "../components/DepositSheet";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
-import { AddFundsSheet } from "../paper/sheets";
 import { useState } from "react";
 import { portfolioValue, initialState } from "../paper/services";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
@@ -48,7 +48,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     haptic("light");
     await refresh();
     hapticSuccess();
-    notify("Paper-портфель обновлён по демо-ценам");
+    notify("Баланс обновлён");
   };
 
   return (
@@ -64,8 +64,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             {/* Цифры показываем только когда они пришли с сервера — никаких «0,00» и «−100 %» вне Telegram */}
             {paper.status === "ready" && (
               <>
-                <BalanceCard data={data} loading={loading} demo badge="PAPER • не реальный баланс" changeLabel="с начала симуляции" />
-                {/* Пополнение Paper-баланса: тот же AddFundsSheet → run("addFunds") → ledger */}
+                <BalanceCard data={data} loading={loading} demo={false} changeLabel="за 24 ч" />
                 <button
                   type="button"
                   onClick={() => {
@@ -74,7 +73,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
                   }}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-sm font-semibold text-violet-100 transition hover:bg-violet-500/15 active:scale-[0.98] animate-fade-up"
                 >
-                  <span className="text-lg leading-none">+</span> Пополнить Paper-баланс
+                  <span className="text-lg leading-none">+</span> Пополнить USDT
                 </button>
                 <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
               </>
@@ -116,7 +115,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             </button>
 
             {paper.status === "ready" && (
-              <TradeHistory trades={data.trades} demo badge="PAPER" emptyText="Закрытых paper-сделок пока нет — откройте позицию в «Торговле»" />
+              <TradeHistory trades={data.trades} demo={false} emptyText="Закрытых сделок пока нет" />
             )}
 
             {updatedAt && (
@@ -130,12 +129,23 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
         <div className="flex gap-2.5 rounded-2xl border border-line/60 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500">
           <IconShield size={16} className="mt-0.5 shrink-0 text-accent-soft" />
           <span>
-            Средства всегда остаются на твоём аккаунте биржи или в твоём кошельке. WhaleUnion не
-            принимает депозиты и не может выводить средства.
+            Средства пополнения принимаются на адреса USDT BEP20 / TRC20 / ERC20. Зачисление после проверки перевода.
           </span>
         </div>
       </main>
-      <AddFundsSheet open={addOpen} onClose={() => setAddOpen(false)} initialAsset="USDT" />
+      <DepositSheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onPaid={(payload) => {
+          const tg = window.Telegram?.WebApp;
+          if (tg?.sendData) {
+            tg.sendData(JSON.stringify({ type: "deposit_claim", ...payload, userId: user?.id }));
+          } else {
+            notify("Открой Mini App из бота, чтобы отправить заявку");
+          }
+          setAddOpen(false);
+        }}
+      />
     </>
   );
 }
