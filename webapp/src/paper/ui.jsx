@@ -165,3 +165,33 @@ export function FormError({ children }) {
     </div>
   );
 }
+
+/** Состояние связи с сервером Paper-счёта: загрузка, вне Telegram, ошибка. */
+export function PaperStatusNotice({ status, message, onRetry }) {
+  if (status === "ready") return null;
+  if (status === "loading") {
+    return (
+      <div className="wu-card flex items-center gap-3 px-4 py-3.5 text-sm text-slate-400 animate-fade-up">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-violet-300/30 border-t-violet-300" />
+        Загружаем Paper-счёт…
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3.5 text-sm text-amber-100/90 animate-fade-up">
+      <div className="font-semibold">{status === "unauthenticated" ? "Нужен вход через Telegram" : "Сервер недоступен"}</div>
+      <div className="mt-1 text-xs leading-relaxed text-amber-100/70">
+        {message || "Не удалось загрузить Paper-счёт."}
+      </div>
+      {status === "error" && onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-2.5 rounded-lg border border-amber-300/30 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-300/10"
+        >
+          Повторить
+        </button>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,283 @@
+"""
+WhaleUnion Core API (FastAPI).
+
+Все маршруты /api/* требуют заголовок  Authorization: tma <Telegram initData>.
+Подпись проверяется на сервере; Telegram ID берётся только из проверенных данных.
+Мутации требуют заголовок  Idempotency-Key  (8–100 символов, рекомендуется UUID).
+Деньги в запросах и ответах — строки.
+"""
+import asyncio
+import contextlib
+import json
+import logging
+import re
+import time
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field, field_validator
+
+from .auth import AuthError, verify_init_data
+from .config import settings
+from .core import PaperExecutionProvider, ProviderUnavailable
+from .db import CoreError, create_pool
+from .triggers import trigger_loop
+
+log = logging.getLogger("wu_api")
+
+_MONEY = re.compile(r"^\d{1,20}(\.\d{1,18})?$")
+_ASSET = re.compile(r"^[A-Z0-9]{2,12}$")
+_INSTRUMENT = re.compile(r"^[A-Z0-9]{2,16}-USDT(-PERP)?$")
+_KEY = re.compile(r"^[A-Za-z0-9:_\-]{8,100}$")
+
+
+def _json_default(v):
+    if isinstance(v, Decimal):
+        return format(v, "f")
+    return str(v)
+
+
+def respond(payload: dict, status: int = 200) -> Response:
+    return Response(json.dumps(payload, default=_json_default, ensure_ascii=False), status_code=status, media_type="application/json")
+
+
+# ---------------------------------------------------------------- модели запросов
+
+def _money(v) -> Decimal:
+    # только строки: числа с плавающей точкой несут ошибки округления
+    if not isinstance(v, str):
+        raise ValueError("сумма передаётся строкой, например \"1000\"")
+    s = v.strip()
+    if not _MONEY.match(s):
+        raise ValueError("сумма должна быть положительным числом в виде строки, например \"1000\" или \"0.05\"")
+    d = Decimal(s)
+    if d <= 0:
+        raise ValueError("сумма должна быть больше нуля")
+    return d
+
+
+class FundsBody(BaseModel):
+    asset: str
+    amount: Decimal
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _v_amount(cls, v):
+        return _money(v)
+
+    @field_validator("asset")
+    @classmethod
+    def _v_asset(cls, v):
+        if not _ASSET.match(v):
+            raise ValueError("неверный актив")
+        return v
+
+
+class SwapBody(BaseModel):
+    fromAsset: str
+    toAsset: str
+    amount: Decimal
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _v_amount(cls, v):
+        return _money(v)
+
+
+class SpotBody(BaseModel):
+    instrument: str
+    side: Literal["buy", "sell"]
+    qty: Decimal
+    limitPrice: Decimal | None = None
+
+    @field_validator("qty", mode="before")
+    @classmethod
+    def _v_qty(cls, v):
+        return _money(v)
+
+    @field_validator("limitPrice", mode="before")
+    @classmethod
+    def _v_limit(cls, v):
+        return None if v in (None, "") else _money(v)
+
+
+class OpenBody(BaseModel):
+    instrument: str
+    side: Literal["long", "short"]
+    leverage: int = Field(ge=1, le=125)
+    margin: Decimal
+    tp: Decimal | None = None
+    sl: Decimal | None = None
+
+    @field_validator("margin", mode="before")
+    @classmethod
+    def _v_margin(cls, v):
+        return _money(v)
+
+    @field_validator("tp", "sl", mode="before")
+    @classmethod
+    def _v_tpsl(cls, v):
+        return None if v in (None, "") else _money(v)
+
+
+# ---------------------------------------------------------------- приложение
+
+class State:
+    pool = None
+    paper: PaperExecutionProvider | None = None
+    trigger_task: asyncio.Task | None = None
+
+
+state = State()
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.database_url:
+        state.pool = await create_pool(settings.database_url)
+        state.paper = PaperExecutionProvider(state.pool)
+        await state.paper.load_instruments()
+        state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
+        log.info("Core API ready")
+    else:
+        log.warning("DATABASE_URL не задан — /api недоступно")
+    yield
+    if state.trigger_task:
+        state.trigger_task.cancel()
+    if state.pool:
+        await state.pool.close()
+
+
+app = FastAPI(title="WhaleUnion Core API", version="1.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    max_age=600,
+)
+
+
+@app.exception_handler(CoreError)
+async def _core_error(_: Request, e: CoreError):
+    return respond({"error": {"code": e.code, "message": e.message}}, e.http_status)
+
+
+@app.exception_handler(ProviderUnavailable)
+async def _unavailable(_: Request, e: ProviderUnavailable):
+    return respond({"error": {"code": "UNAVAILABLE", "message": str(e)}}, 503)
+
+
+@app.exception_handler(Exception)
+async def _internal(_: Request, e: Exception):
+    log.exception("internal error")
+    return respond({"error": {"code": "INTERNAL", "message": "Внутренняя ошибка сервера"}}, 500)
+
+
+# ---------------------------------------------------------------- зависимости
+
+def _provider() -> PaperExecutionProvider:
+    if not state.paper:
+        raise HTTPException(503, "Сервис временно недоступен")
+    return state.paper
+
+
+async def current_account(authorization: str | None = Header(default=None)) -> int:
+    """Проверить initData и вернуть id paper-счёта. Доверяем ТОЛЬКО проверенным данным."""
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError as e:
+        raise HTTPException(401, f"Недействительные данные Telegram: {e}")
+    return await _provider().ensure_account(user.id, user.username, user.first_name)
+
+
+def idempotency_key(idempotency_key: str | None = Header(default=None)) -> str:
+    if not idempotency_key or not _KEY.match(idempotency_key):
+        raise HTTPException(400, "Нужен заголовок Idempotency-Key (8–100 символов)")
+    if idempotency_key.startswith(("auto:", "system:")):
+        raise HTTPException(400, "Зарезервированный префикс ключа")
+    return idempotency_key
+
+
+async def _with_state(account_id: int, result: dict) -> Response:
+    snapshot = await _provider().state(account_id)
+    return respond({"result": result, "state": snapshot, "serverTime": int(time.time() * 1000)})
+
+
+# ---------------------------------------------------------------- маршруты
+
+@app.get("/health")
+async def health():
+    """Живость процесса (для Render). Всегда 200, состояние БД — в теле."""
+    db = "disabled"
+    migrations: list[str] = []
+    if state.pool:
+        try:
+            async with state.pool.acquire() as c:
+                await c.fetchval("select 1")
+                migrations = [r["version"] for r in await c.fetch("select version from public.schema_migrations order by version")]
+            db = "ok"
+        except Exception as e:
+            db = f"error: {type(e).__name__}"
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False}
+
+
+@app.get("/health/ready")
+async def ready():
+    """Готовность: 503, если БД недоступна."""
+    h = await health()
+    return JSONResponse(h, status_code=200 if h["db"] == "ok" else 503)
+
+
+@app.get("/api/paper/state")
+async def paper_state(account_id: int = Depends(current_account)):
+    return respond({"state": await _provider().state(account_id), "serverTime": int(time.time() * 1000)})
+
+
+@app.post("/api/paper/funds/add")
+async def funds_add(body: FundsBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
+    return await _with_state(account_id, await _provider().add_funds(account_id, key, body.asset, body.amount))
+
+
+@app.post("/api/paper/funds/remove")
+async def funds_remove(body: FundsBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
+    return await _with_state(account_id, await _provider().remove_funds(account_id, key, body.asset, body.amount))
+
+
+@app.post("/api/paper/swap")
+async def swap(body: SwapBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
+    if not (_ASSET.match(body.fromAsset) and _ASSET.match(body.toAsset)):
+        raise HTTPException(400, "Неверный актив")
+    return await _with_state(account_id, await _provider().swap(account_id, key, body.fromAsset, body.toAsset, body.amount))
+
+
+@app.post("/api/paper/reset")
+async def reset(account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
+    return await _with_state(account_id, await _provider().reset(account_id, key))
+
+
+@app.post("/api/paper/spot/orders")
+async def spot_order(body: SpotBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
+    if not _INSTRUMENT.match(body.instrument):
+        raise HTTPException(400, "Неверный инструмент")
+    return await _with_state(account_id, await _provider().spot_order(account_id, key, body.instrument, body.side, body.qty, body.limitPrice))
+
+
+@app.post("/api/paper/perp/positions")
+async def open_position(body: OpenBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
+    if not _INSTRUMENT.match(body.instrument):
+        raise HTTPException(400, "Неверный инструмент")
+    return await _with_state(
+        account_id,
+        await _provider().open_position(account_id, key, body.instrument, body.side, body.leverage, body.margin, body.tp, body.sl),
+    )
+
+
+@app.post("/api/paper/perp/positions/{position_id}/close")
+async def close_position(position_id: str, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
+    return await _with_state(account_id, await _provider().close_position(account_id, key, position_id))

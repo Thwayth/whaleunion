@@ -1,16 +1,18 @@
 """
-WhaleUnion — точка входа.
+WhaleUnion — точка входа: Core API (FastAPI) + Telegram-бот в одном процессе.
 Запуск:  python bot.py
 
-На хостингах вроде Render (Web Service) приложение обязано слушать HTTP-порт
-из переменной PORT — поэтому рядом с ботом крутится маленький health-сервер.
-Локально он тоже запускается (на порту 8080), это ничему не мешает.
+  • HTTP на $PORT (по умолчанию 8080): /health, /health/ready и /api/* — WhaleUnion Core API.
+  • Если задан DATABASE_URL — перед стартом применяются миграции из backend/migrations.
+  • Если задан BOT_TOKEN — параллельно запускается бот (polling).
 """
 import asyncio
 import logging
 import os
+import sys
+from pathlib import Path
 
-from aiohttp import web
+import uvicorn
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -22,26 +24,12 @@ from database import db
 from handlers import get_routers
 from handlers.errors import global_error_handler
 
-# Состояние для health-эндпоинта
+# Core API живёт в backend/ (пакет wu_api)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
+from wu_api.main import app as core_api  # noqa: E402
+from wu_api.migrate import run_migrations  # noqa: E402
+
 _status = {"bot": "starting"}
-
-
-async def start_health_server() -> web.AppRunner:
-    """HTTP-сервер: / и /health отвечают статусом бота."""
-
-    async def health(_: web.Request) -> web.Response:
-        return web.json_response({"service": "whaleunion", **_status})
-
-    app = web.Application()
-    app.router.add_get("/", health)
-    app.router.add_get("/health", health)
-
-    runner = web.AppRunner(app)
-    await runner.setup()
-    port = int(os.getenv("PORT", "8080"))
-    await web.TCPSite(runner, "0.0.0.0", port).start()
-    logging.info("Health-сервер слушает порт %s", port)
-    return runner
 
 
 async def set_commands(bot: Bot) -> None:
@@ -88,22 +76,36 @@ async def run_bot() -> None:
 
     # Пропускаем апдейты, накопившиеся пока бот был выключен
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    # Сигналы (SIGTERM от Render) обрабатывает uvicorn — он и останавливает весь процесс
+    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=False)
 
 
 async def main() -> None:
-    runner = await start_health_server()
-    try:
-        if not config.bot_token:
-            # Не падаем: на хостинге сервис должен оставаться живым, пока
-            # токен не добавят в переменные окружения (после этого будет рестарт)
-            _status["bot"] = "waiting for BOT_TOKEN"
-            logging.error("❌ BOT_TOKEN не задан. Добавь его в .env или в Environment на хостинге")
-            await asyncio.Event().wait()
-        else:
-            await run_bot()
-    finally:
-        await runner.cleanup()
+    # 1. Миграции до старта API: схема всегда соответствует коду
+    dsn = os.getenv("DATABASE_URL", "")
+    if dsn:
+        applied = await run_migrations(dsn)
+        logging.info("Миграции применены: %s", applied or "новых нет")
+    else:
+        logging.warning("DATABASE_URL не задан — Core API будет недоступно (/health работает)")
+
+    # 2. Core API на $PORT
+    port = int(os.getenv("PORT", "8080"))
+    server = uvicorn.Server(uvicorn.Config(core_api, host="0.0.0.0", port=port, log_level="info", proxy_headers=True))
+    tasks = {asyncio.create_task(server.serve(), name="api")}
+
+    # 3. Бот — если есть токен
+    if config.bot_token:
+        tasks.add(asyncio.create_task(run_bot(), name="bot"))
+    else:
+        logging.error("❌ BOT_TOKEN не задан: бот не запущен, проверка initData в API работать не будет")
+
+    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    for t in pending:
+        t.cancel()
+    for t in done:
+        if t.exception():
+            raise t.exception()
 
 
 if __name__ == "__main__":

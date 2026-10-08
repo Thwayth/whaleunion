@@ -6,6 +6,7 @@ import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
 import { usePaper } from "../paper/PaperContext";
+import { PaperStatusNotice } from "../paper/ui";
 import { portfolioValue, initialState } from "../paper/services";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { shortAddress, useConnections } from "../state/connection";
@@ -33,7 +34,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   };
   const loading = paper.busy;
   const updatedAt = new Date(paper.now);
-  const refresh = async () => {};
+  const refresh = paper.refresh;
   const { exchange, wallet } = useConnections();
   const user = getTelegramUser();
 
@@ -52,6 +53,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
       <Header user={user} exchange={status} />
 
       <main className="mt-5 space-y-3">
+        <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />
         {!data ? (
           <Skeleton />
         ) : (

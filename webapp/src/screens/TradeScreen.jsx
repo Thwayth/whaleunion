@@ -9,7 +9,7 @@ import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "../paper/PaperContext";
 import { PaperPositions } from "../paper/lists";
 import { FUTURES_FEE, SPOT_FEE } from "../paper/services";
-import { PaperBanner, PaperTag, fmtAmount } from "../paper/ui";
+import { PaperBanner, PaperStatusNotice, PaperTag, fmtAmount } from "../paper/ui";
 import { useConnections } from "../state/connection";
 
 // ---------- Вспомогательное ----------
@@ -570,7 +570,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
 
 export default function TradeScreen({ openScreen, notify, goTab }) {
   const { exchange } = useConnections();
-  const { now, positions } = usePaper();
+  const { now, positions, status, statusMessage, refresh } = usePaper();
   const [account, setAccount] = useState("paper"); // paper | exchange
   const [market, setMarket] = useState("futures");
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
@@ -614,6 +614,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         </div>
 
         {paper && <PaperBanner compact />}
+        {paper && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
 
         <div className="animate-fade-up">
           <Segmented

@@ -1,99 +1,238 @@
-// Состояние Paper Trading: тренировочный портфель, позиции, история.
-// Хранится только в браузере пользователя (localStorage), на сервер не уходит.
-// Здесь же — общий «тик» демо-цен: все экраны берут цену на один и тот же момент `now`.
+// Paper-счёт WhaleUnion — клиент Core API.
+// Источник правды — сервер (Postgres ledger). Фронтенд не хранит и не меняет балансы сам:
+// он только отправляет намерение (что сделать) и показывает состояние, которое вернул сервер.
+//
+// Интерфейс контекста прежний (holdings, positions, history, total, run(op, input)…),
+// поэтому экраны не меняются.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { MODE, PaperError, evaluateTriggers, initialState, portfolioValue, runPaperOperation, sanitizeState } from "./services";
+import { getInitData } from "../lib/telegram";
+import { MODE, portfolioValue } from "./services";
 
-const STORAGE_KEY = "wu.paper.v2";
+const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const TICK_MS = 2000;
+const POLL_OPEN_MS = 4000; // пока есть открытые позиции — подтягиваем состояние (автозакрытие TP/SL)
+const POLL_IDLE_MS = 30000;
 
-function load() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? sanitizeState(JSON.parse(raw)) : null;
-    if (parsed) return parsed;
-  } catch {
-    /* хранилище недоступно или данные испорчены — начинаем заново */
+// Поля, которые сервер присылает строками (деньги) — для отображения переводим в числа
+const NUMERIC = new Set([
+  "amount", "fromAmount", "toAmount", "rate", "fee", "price", "total", "margin", "entry", "exit",
+  "qty", "pnl", "liq", "tp", "sl", "openFee", "contractSize", "available", "locked",
+]);
+
+function toNumbers(v) {
+  if (Array.isArray(v)) return v.map(toNumbers);
+  if (v && typeof v === "object") {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) out[k] = NUMERIC.has(k) && x != null && typeof x !== "object" ? Number(x) : toNumbers(x);
+    return out;
   }
-  return initialState();
+  return v;
 }
 
+/** Число → строка без экспоненты (деньги уходят на сервер строками). */
+function plain(n, maxDecimals = 8) {
+  if (n == null || n === "") return null;
+  return Number(n).toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: maxDecimals });
+}
+
+/** Ответ сервера → состояние для UI (тот же формат, что был у локального paper-слоя). */
+function adaptState(s) {
+  const st = toNumbers(s);
+  const holdings = {};
+  for (const [asset, b] of Object.entries(st.balances ?? {})) holdings[asset] = b.available ?? 0;
+  const positions = (st.positions ?? []).map((p) => ({
+    id: p.id,
+    instrument: p.instrument,
+    base: p.base,
+    mult: p.contractSize ?? 1,
+    contractBase: p.instrument.replace(/-USDT-PERP$/, ""),
+    symbol: p.instrument.replace(/-PERP$/, "").replace("-", ""),
+    side: p.side,
+    leverage: Number(p.leverage),
+    margin: p.margin,
+    qty: p.qty,
+    entry: p.entry,
+    liq: p.liq,
+    tp: p.tp ?? null,
+    sl: p.sl ?? null,
+    openFee: p.openFee,
+    openedAt: p.openedAt,
+  }));
+  const history = (st.history ?? []).map((h) => ({
+    ...h,
+    symbol: h.symbol ? String(h.symbol).replace(/-PERP$/, "").replace("-", "") : h.symbol,
+    leverage: h.leverage != null ? Number(h.leverage) : h.leverage,
+  }));
+  return { holdings, positions, history };
+}
+
+class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function api(path, { method = "GET", body, idempotencyKey } = {}) {
+  const initData = getInitData();
+  if (!initData) throw new ApiError("Откройте WhaleUnion в Telegram, чтобы пользоваться Paper-счётом", 401);
+  const headers = { Authorization: `tma ${initData}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+
+  // Сетевые сбои повторяем с ТЕМ ЖЕ ключом — сервер не выполнит операцию дважды
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res;
+    try {
+      res = await fetch(`${API_URL}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch (e) {
+      lastError = new ApiError("Нет связи с сервером. Проверьте интернет и попробуйте ещё раз", 0);
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      continue;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return data;
+    const message =
+      data?.error?.message ||
+      (typeof data?.detail === "string" ? data.detail : Array.isArray(data?.detail) ? "Неверные данные запроса" : null) ||
+      `Ошибка сервера (${res.status})`;
+    if (res.status >= 500 && attempt < 2) {
+      lastError = new ApiError(message, res.status);
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+      continue;
+    }
+    throw new ApiError(message, res.status);
+  }
+  throw lastError;
+}
+
+// Операция UI → вызов API
+const OPS = {
+  addFunds: (i) => ["/api/paper/funds/add", { asset: i.asset, amount: plain(i.amount) }],
+  removeFunds: (i) => ["/api/paper/funds/remove", { asset: i.asset, amount: plain(i.amount) }],
+  swap: (i) => ["/api/paper/swap", { fromAsset: i.fromAsset, toAsset: i.toAsset, amount: plain(i.amount) }],
+  reset: () => ["/api/paper/reset", {}],
+  spotOrder: (i) => [
+    "/api/paper/spot/orders",
+    { instrument: `${i.base}-USDT`, side: i.side, qty: plain(i.qty), limitPrice: plain(i.limitPrice, 12) },
+  ],
+  openFutures: (i) => [
+    "/api/paper/perp/positions",
+    {
+      instrument: `${i.contractBase ?? i.base}-USDT-PERP`,
+      side: i.side,
+      leverage: i.leverage,
+      margin: plain(i.margin, 2),
+      tp: plain(i.tp, 12),
+      sl: plain(i.sl, 12),
+    },
+  ],
+  closeFutures: (i) => [`/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/close`, {}],
+};
+
+const EMPTY = { holdings: {}, positions: [], history: [] };
 const Ctx = createContext(null);
 
 export function PaperProvider({ children }) {
-  const [state, setState] = useState(load);
+  const [state, setState] = useState(EMPTY);
+  const [status, setStatus] = useState("loading"); // loading | ready | unauthenticated | error
+  const [statusMessage, setStatusMessage] = useState(null);
+  const [offset, setOffset] = useState(0); // серверное время − локальное
   const [now, setNow] = useState(() => Date.now());
-  const stateRef = useRef(state);
-  const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [lastAuto, setLastAuto] = useState(null); // последняя автозакрытая позиция (TP/SL/ликвидация)
+  const busyRef = useRef(false);
+  const lastHistoryId = useRef(null);
+  const [lastAuto, setLastAuto] = useState(null);
 
-  // Сохранение
-  useEffect(() => {
-    stateRef.current = state;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      /* без сохранения — портфель живёт до перезагрузки */
+  const apply = useCallback((data) => {
+    if (data.serverTime) setOffset(data.serverTime - Date.now());
+    const next = adaptState(data.state);
+    // Автозакрытие сервером (TP/SL/ликвидация) — для уведомления
+    const top = next.history[0];
+    if (top && lastHistoryId.current && top.id !== lastHistoryId.current && top.type === "fut_close" && top.reason !== "manual") {
+      setLastAuto({ ...top, seenAt: Date.now() });
     }
-  }, [state]);
-
-  // Тик цен + автозакрытие позиций по TP/SL/ликвидации
-  useEffect(() => {
-    const id = setInterval(() => {
-      const t = Date.now();
-      setNow(t);
-      const cur = stateRef.current;
-      if (!cur.positions.length || busyRef.current) return;
-      const next = evaluateTriggers(cur, t);
-      if (next !== cur) {
-        stateRef.current = next;
-        setState(next);
-        setLastAuto({ ...next.history[0], seenAt: t });
-      }
-    }, TICK_MS);
-    return () => clearInterval(id);
+    lastHistoryId.current = top?.id ?? null;
+    setState(next);
+    setStatus("ready");
+    setStatusMessage(null);
   }, []);
 
-  /**
-   * Выполнить paper-операцию. Возвращает { ok, record } или { ok: false, error }.
-   * Повторные вызовы во время выполнения игнорируются (защита от двойного клика).
-   */
-  const run = useCallback(async (op, input = {}) => {
-    if (busyRef.current) return { ok: false, error: null, ignored: true };
-    busyRef.current = true;
-    setBusy(true);
+  const refresh = useCallback(async () => {
     try {
-      await new Promise((r) => setTimeout(r, 420)); // только чтобы показать состояние загрузки
-      const t = Date.now();
-      const next = runPaperOperation(MODE, op, stateRef.current, { ...input, now: t });
-      stateRef.current = next;
-      setState(next);
-      setNow(t);
-      return { ok: true, record: next.history[0] };
+      apply(await api("/api/paper/state"));
     } catch (e) {
-      return { ok: false, error: e instanceof PaperError ? e.message : "Не удалось выполнить симуляцию" };
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
+      setStatus(e.status === 401 ? "unauthenticated" : "error");
+      setStatusMessage(e.message);
     }
-  }, []);
+  }, [apply]);
+
+  // Первая загрузка
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  // Часы (для живых цен) — по серверному времени
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now() + offset), TICK_MS);
+    setNow(Date.now() + offset);
+    return () => clearInterval(id);
+  }, [offset]);
+
+  // Подтягивание состояния: чаще, пока есть открытые позиции
+  useEffect(() => {
+    if (status !== "ready") return;
+    const id = setInterval(() => {
+      if (!busyRef.current && document.visibilityState !== "hidden") refresh();
+    }, state.positions.length ? POLL_OPEN_MS : POLL_IDLE_MS);
+    return () => clearInterval(id);
+  }, [status, state.positions.length, refresh]);
+
+  /** Выполнить операцию на сервере. Возвращает { ok, record } | { ok: false, error } | { ignored }. */
+  const run = useCallback(
+    async (op, input = {}) => {
+      if (busyRef.current) return { ok: false, error: null, ignored: true }; // двойной клик
+      const build = OPS[op];
+      if (!build) return { ok: false, error: "Неизвестная операция" };
+      busyRef.current = true;
+      setBusy(true);
+      const idempotencyKey = crypto.randomUUID(); // один ключ на одно действие пользователя
+      try {
+        const [path, body] = build(input);
+        const data = await api(path, { method: "POST", body, idempotencyKey });
+        apply(data);
+        const record = adaptState({ history: [data.result] }).history[0];
+        return { ok: true, record };
+      } catch (e) {
+        if (e.status === 401) setStatus("unauthenticated");
+        return { ok: false, error: e.message };
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    },
+    [apply]
+  );
 
   const value = useMemo(() => {
     const v = portfolioValue(state, now);
     return {
       mode: MODE,
       now,
+      status,
+      statusMessage,
       holdings: state.holdings,
       positions: state.positions,
       history: state.history,
       ...v,
       busy,
       run,
+      refresh,
       lastAuto,
     };
-  }, [state, now, busy, run, lastAuto]);
+  }, [state, now, status, statusMessage, busy, run, refresh, lastAuto]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

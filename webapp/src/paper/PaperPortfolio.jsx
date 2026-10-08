@@ -5,7 +5,7 @@ import { haptic } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
 import { PaperHistory, PaperPositions } from "./lists";
 import { AddFundsSheet, RemoveSheet, ResetSheet, SwapSheet } from "./sheets";
-import { AssetIcon, PaperBanner, PaperTag, fmtAmount, fmtUsd } from "./ui";
+import { AssetIcon, PaperBanner, PaperStatusNotice, PaperTag, fmtAmount, fmtUsd } from "./ui";
 
 const signedUsd = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUsd(Math.abs(v));
 const toneOf = (v) => (v > 0 ? "text-up" : v < 0 ? "text-down" : "text-slate-400");
@@ -33,7 +33,7 @@ function Action({ label, icon, onClick, primary }) {
 }
 
 export default function PaperPortfolio({ notify, goTab }) {
-  const { total, assetsTotal, margin, unrealized, realized, rows, positions } = usePaper();
+  const { total, assetsTotal, margin, unrealized, realized, rows, positions, status, statusMessage, refresh } = usePaper();
   const [sheet, setSheet] = useState(null); // add | swap | remove | reset
   const [sheetAsset, setSheetAsset] = useState(undefined);
   const open = (name, asset) => {
@@ -45,6 +45,7 @@ export default function PaperPortfolio({ notify, goTab }) {
   return (
     <>
       <PaperBanner />
+      <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />
 
       {/* Итог портфеля */}
       <section
