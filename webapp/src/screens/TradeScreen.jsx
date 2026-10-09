@@ -650,7 +650,21 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           />
         </div>
 
-        <MarketCard key={basePair.key} pair={pair} exchange={exchange} onOpenPicker={() => setPickerOpen(true)} />
+        <MarketCard
+          key={basePair.key}
+          pair={pair}
+          exchange={exchange}
+          onOpenPicker={() => setPickerOpen(true)}
+          levels={(() => {
+            const pos = positions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
+            if (!pos) return [];
+            return [
+              { price: Number(pos.entry), label: "Вход", color: "#60A5FA" },
+              pos.tp ? { price: Number(pos.tp), label: "TP", color: "#22C55E" } : null,
+              pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
+            ].filter(Boolean);
+          })()}
+        />
 
         {!paper && !exchange && (
           <Notice icon={IconLink} className="animate-fade-up">
