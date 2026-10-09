@@ -3,6 +3,7 @@ import ActionGrid from "../components/ActionGrid";
 import BalanceCard from "../components/BalanceCard";
 import Header from "../components/Header";
 import { IconChevron, IconShield, IconWallet } from "../components/Icons";
+import BotScreen from "../components/BotScreen";
 import ListingInfoSheet from "../components/ListingInfoSheet";
 import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
@@ -42,6 +43,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const user = getTelegramUser();
   const [deposit, setDeposit] = useState(0);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [botOpen, setBotOpen] = useState(false);
 
   useEffect(() => {
     walletApi.overview()
@@ -147,6 +149,18 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               <IconChevron size={18} className="text-slate-600" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => setBotOpen(true)}
+              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-slate-100">Бот</span>
+                <span className="block text-[11px] text-slate-500">Сессия на бумажном балансе</span>
+              </span>
+              <IconChevron size={18} className="text-slate-600" />
+            </button>
+
             {paper.status === "ready" && (
               <TradeHistory trades={data.trades} demo={false} emptyText="Закрытых сделок пока нет" />
             )}
@@ -167,6 +181,13 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
         </div>
       </main>
       <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} />
+      {botOpen && (
+        <BotScreen
+          balance={data.balance}
+          onClose={() => setBotOpen(false)}
+          onFinish={(pnl) => notify(`Демо-сессия: ${pnl} USDT`)}
+        />
+      )}
     </>
   );
 }
