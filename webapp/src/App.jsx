@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
+import { setSpikes } from "./lib/admin";
 import { haptic, showBackButton } from "./lib/telegram";
 import AdminScreen from "./screens/AdminScreen";
 import AssetsScreen from "./screens/AssetsScreen";
@@ -12,9 +13,16 @@ import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 
+/**
+ * Простой роутер без зависимостей:
+ *   tab    — активный нижний таб (home | assets | trade)
+ *   screen — экран поверх табов (exchange | wallet | usdt), без нижней панели
+ */
 function Shell() {
   const [tab, setTab] = useState("home");
   const [screen, setScreen] = useState(null);
+
+  // Тосты
   const [toast, setToast] = useState(null);
   const timer = useRef();
   const notify = useCallback((text) => {
@@ -22,12 +30,38 @@ function Shell() {
     setToast({ id: Date.now(), text });
     timer.current = setTimeout(() => setToast(null), 2400);
   }, []);
-  const openScreen = useCallback((name) => { haptic("light"); setScreen(name); }, []);
+
+  const openScreen = useCallback((name) => {
+    haptic("light");
+    setScreen(name);
+  }, []);
   const closeScreen = useCallback(() => setScreen(null), []);
-  const goTab = useCallback((id) => { setScreen(null); setTab(id); }, []);
+  const goTab = useCallback((id) => {
+    setScreen(null);
+    setTab(id);
+  }, []);
+
+  // Нативная кнопка «Назад» Telegram на вложенных экранах
   useEffect(() => (screen ? showBackButton(closeScreen) : undefined), [screen, closeScreen]);
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, screen]);
+
+  // Каждый переход — наверх страницы
+  useEffect(() => {
+    const pull = async () => {
+      try {
+        const res = await fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/market/spikes`);
+        const data = await res.json();
+        setSpikes(data.spikes || {});
+      } catch {
+        /* график останется на обычной цене */
+      }
+    };
+    pull();
+    const id = setInterval(pull, 2000);
+    return () => clearInterval(id);
+  }, []);
+
   const nav = { notify, openScreen, closeScreen, goTab };
+
   let content;
   if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
@@ -36,9 +70,16 @@ function Shell() {
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
   else content = <HomeScreen {...nav} />;
+
   return (
-    <div className={`mx-auto min-h-screen w-full max-w-md px-4 pt-4 ${screen ? "pb-[calc(env(safe-area-inset-bottom)+28px)]" : "pb-[calc(env(safe-area-inset-bottom)+96px)]"}`}>
+    <div
+      className={`mx-auto min-h-screen w-full max-w-md px-4 pt-4 ${
+        screen ? "pb-[calc(env(safe-area-inset-bottom)+28px)]" : "pb-[calc(env(safe-area-inset-bottom)+96px)]"
+      }`}
+    >
+      {/* key — чтобы при смене экрана заново проигрывались анимации появления */}
       <div key={screen || tab}>{content}</div>
+
       {!screen && <BottomNav active={tab} onChange={goTab} />}
       <Toast message={toast} raised={!screen} />
     </div>
