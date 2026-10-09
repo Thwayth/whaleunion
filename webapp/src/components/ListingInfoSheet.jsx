@@ -11,9 +11,6 @@ export default function ListingInfoSheet({ open, onClose }) {
           ‹
         </button>
         <h1 className="flex-1 text-lg font-semibold">Скрытые листинги</h1>
-        <span className="rounded-full bg-amber-200/90 px-2.5 py-1 text-[11px] font-semibold text-amber-950">
-          Демо-сценарий
-        </span>
       </header>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">

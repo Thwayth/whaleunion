@@ -4,7 +4,7 @@ import { pct, tone } from "../lib/format";
 import { haptic } from "../lib/telegram";
 import CandleChart from "./CandleChart";
 import { IconChevron } from "./Icons";
-import { DemoBadge, Segmented } from "./ui";
+import { Segmented } from "./ui";
 
 /** Компактный стакан: продажи сверху, покупки снизу, полосы глубины. */
 function OrderBook({ pair }) {
@@ -49,7 +49,6 @@ export default function MarketCard({ pair, onOpenPicker, exchange }) {
   return (
     <section className="wu-card p-4 animate-fade-up">
       <div className="flex items-start justify-between gap-3">
-        {/* Выбор пары */}
         <button
           type="button"
           onClick={() => {
@@ -86,7 +85,6 @@ export default function MarketCard({ pair, onOpenPicker, exchange }) {
             ]}
           />
         </div>
-        <DemoBadge>Демо-цены</DemoBadge>
       </div>
 
       {view === "chart" ? (
@@ -113,11 +111,6 @@ export default function MarketCard({ pair, onOpenPicker, exchange }) {
         <OrderBook pair={pair} />
       )}
 
-      <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-        {exchange
-          ? `После проверки ключа график и стакан будут браться с ${exchange.name}. Сейчас показаны демо-данные.`
-          : "Демо-данные для примера интерфейса. После подключения биржи график и стакан будут браться с неё."}
-      </p>
     </section>
   );
 }
