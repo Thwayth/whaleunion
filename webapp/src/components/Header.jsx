@@ -16,7 +16,7 @@ export default function Header({ user, exchange }) {
                 exchange ? "bg-up animate-pulse-dot" : "bg-amber-400"
               }`}
             />
-            {exchange ? exchange.name : "Демо · биржа не подключена"}
+            {exchange ? exchange.name : "Биржа не подключена"}
           </div>
         </div>
       </div>

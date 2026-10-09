@@ -28,12 +28,12 @@ class Config:
     admin_id: int
     # Путь к файлу SQLite
     db_path: str
-    # Ключи бирж (пока заглушки, понадобятся при подключении реальной биржи)
+    # Ключи бирж
     binance_api_key: str
     binance_api_secret: str
     bybit_api_key: str
     bybit_api_secret: str
-    # Стартовый демо-баланс для новых пользователей (USDT)
+    # Стартовый баланс нового пользователя (USDT)
     demo_start_balance: float
     # Адрес Telegram Mini App (https). Пусто — кнопка терминала не показывается
     webapp_url: str

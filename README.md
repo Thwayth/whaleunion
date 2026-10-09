@@ -15,7 +15,7 @@ python bot.py
 bot.py               точка входа, Dispatcher, глобальные ошибки
 config.py            настройки из .env (BOT_TOKEN, ADMIN_ID, ключи бирж)
 database/db.py       SQLite: пользователи/баланс, связь обращений с юзерами
-services/exchange.py заглушка биржи (сюда подключается Binance/Bybit)
+services/exchange.py клиент биржи
 keyboards/inline.py  inline-клавиатуры (CallbackData)
 handlers/start.py    /start, /menu, баланс, запуск, стратегии, настройки
 handlers/support.py  поддержка: сторона пользователя (FSM)
