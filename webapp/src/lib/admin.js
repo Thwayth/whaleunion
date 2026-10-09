@@ -1,0 +1,48 @@
+import { getTelegramUser } from "./telegram";
+
+const KEY_HOLDINGS = "wu-admin-holdings";
+const KEY_PRICE = "wu-admin-price";
+
+export function adminId() {
+  return String(import.meta.env.VITE_ADMIN_ID || "").trim();
+}
+
+export function isAdmin(user = getTelegramUser()) {
+  const id = adminId();
+  if (!id || !user?.id) return false;
+  return String(user.id) === id;
+}
+
+export function loadHoldingsOverride() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY_HOLDINGS) || "null");
+    return raw && typeof raw === "object" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveHoldingsOverride(holdings) {
+  localStorage.setItem(KEY_HOLDINGS, JSON.stringify(holdings));
+  window.dispatchEvent(new Event("wu-admin"));
+}
+
+export function clearHoldingsOverride() {
+  localStorage.removeItem(KEY_HOLDINGS);
+  window.dispatchEvent(new Event("wu-admin"));
+}
+
+export function loadPriceFactor() {
+  const n = Number(localStorage.getItem(KEY_PRICE) || "1");
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+export function savePriceFactor(factor) {
+  localStorage.setItem(KEY_PRICE, String(factor));
+  window.dispatchEvent(new Event("wu-admin"));
+}
+
+export function clearPriceFactor() {
+  localStorage.removeItem(KEY_PRICE);
+  window.dispatchEvent(new Event("wu-admin"));
+}
