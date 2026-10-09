@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { money, pct, signed, tone } from "../lib/format";
 import { IconArrowDown, IconArrowUp } from "./Icons";
 import { DemoBadge } from "./ui";
+import DepositRateBar from "./DepositRateBar";
 
 /** Плавный «доезд» числа до нового значения (ease-out, ~0.8 c). */
 function useCountUp(target, duration = 800) {
@@ -44,8 +45,16 @@ function PnlCell({ label, value }) {
   );
 }
 
-/** Главная карточка: общий баланс, изменение за 24ч, PNL. */
-export default function BalanceCard({ data, loading, demo = true, badge = "Демо — не реальный баланс", changeLabel = "за 24 ч" }) {
+/** Главная карточка: общий баланс, ползунок депозита, изменение за 24ч, PNL. */
+export default function BalanceCard({
+  data,
+  loading,
+  demo = true,
+  badge = "Демо — не реальный баланс",
+  changeLabel = "за 24 ч",
+  deposit = 0,
+  onInfo,
+}) {
   const animated = useCountUp(data.balance);
   const [whole, cents] = money(animated).split(",");
   const ch = data.change24h;
@@ -55,10 +64,8 @@ export default function BalanceCard({ data, loading, demo = true, badge = "Де�
       className="relative overflow-hidden rounded-3xl border border-accent/20 bg-gradient-to-br from-[#13213F] via-card to-card p-5 shadow-glow animate-fade-up"
       style={{ animationDelay: "60ms" }}
     >
-      {/* декоративное свечение */}
       <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-accent/20 blur-3xl" />
 
-      {/* блик во время обновления */}
       {loading && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="h-full w-1/2 animate-shimmer bg-gradient-to-r from-transparent via-white/5 to-transparent" />
@@ -68,7 +75,6 @@ export default function BalanceCard({ data, loading, demo = true, badge = "Де�
       <div className="relative">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-slate-400">Общий баланс</span>
-          {/* Пока цифры не пришли с биржи — явно помечаем, что это пример */}
           {demo && <DemoBadge>{badge}</DemoBadge>}
         </div>
 
@@ -79,6 +85,8 @@ export default function BalanceCard({ data, loading, demo = true, badge = "Де�
           </span>
           <span className="text-sm font-medium text-accent-soft">USDT</span>
         </div>
+
+        <DepositRateBar deposit={deposit} onInfo={onInfo} />
 
         <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-ink/50 px-2.5 py-1 text-xs">
           <span className={`font-semibold ${tone(ch.value)}`}>
