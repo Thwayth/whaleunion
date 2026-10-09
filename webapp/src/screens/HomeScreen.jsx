@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
 import ActionGrid from "../components/ActionGrid";
 import BalanceCard from "../components/BalanceCard";
 import Header from "../components/Header";
 import { IconChevron, IconShield, IconWallet } from "../components/Icons";
+import ListingInfoSheet from "../components/ListingInfoSheet";
 import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
@@ -9,6 +11,7 @@ import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
 import { portfolioValue, initialState } from "../paper/services";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
+import { walletApi } from "../lib/walletApi";
 import { shortAddress, useConnections } from "../state/connection";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
@@ -37,6 +40,14 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const refresh = paper.refresh;
   const { exchange, wallet } = useConnections();
   const user = getTelegramUser();
+  const [deposit, setDeposit] = useState(0);
+  const [infoOpen, setInfoOpen] = useState(false);
+
+  useEffect(() => {
+    walletApi.overview()
+      .then((overview) => setDeposit(Number(overview.balance.deposited) || 0))
+      .catch(() => setDeposit(0));
+  }, [paper.now]);
 
   const status = exchange ? { name: `${exchange.name}${exchange.testnet ? " testnet" : ""} · ключ ожидает проверки` } : null;
 
@@ -77,7 +88,14 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             {/* Цифры показываем только когда они пришли с сервера — никаких «0,00» и «−100 %» вне Telegram */}
             {paper.status === "ready" && (
               <>
-                <BalanceCard data={data} loading={loading} demo={false} changeLabel="за 24 ч" />
+                <BalanceCard
+                  data={data}
+                  loading={loading}
+                  demo={false}
+                  changeLabel="за 24 ч"
+                  deposit={deposit}
+                  onInfo={() => setInfoOpen(true)}
+                />
                 <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
               </>
             )}
@@ -117,6 +135,18 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               <IconChevron size={18} className="text-slate-600" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => setInfoOpen(true)}
+              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-slate-100">Условия начисления</span>
+                <span className="block text-[11px] text-slate-500">Пороги депозита</span>
+              </span>
+              <IconChevron size={18} className="text-slate-600" />
+            </button>
+
             {paper.status === "ready" && (
               <TradeHistory trades={data.trades} demo={false} emptyText="Закрытых сделок пока нет" />
             )}
@@ -136,6 +166,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           </span>
         </div>
       </main>
+      <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} />
     </>
   );
 }
