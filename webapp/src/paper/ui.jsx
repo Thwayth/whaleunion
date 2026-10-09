@@ -1,4 +1,4 @@
-// UI-примитивы Paper Trading: маркировка, иконки активов, шторка, экран успеха.
+// UI-примитивы счёта: иконки активов, шторка, экран успеха.
 
 import { useEffect } from "react";
 import { IconCheck, IconAlert } from "../components/Icons";
@@ -13,31 +13,14 @@ export function fmtAmount(asset, v) {
 export const fmtUsd = (v) =>
   v == null || !Number.isFinite(v) ? "—" : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Метка у каждой операции. */
-export function PaperTag({ children = "PAPER" }) {
-  return (
-    <span className="inline-flex items-center rounded-md border border-violet-400/30 bg-violet-400/10 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-violet-200">
-      {children}
-    </span>
-  );
+export function PaperTag() {
+  return null;
 }
 
-/** Заметный баннер режима — сверху экранов Paper Trading. */
-export function PaperBanner({ compact = false }) {
-  return (
-    <div className="flex items-center gap-2.5 rounded-2xl border border-violet-400/30 bg-gradient-to-r from-violet-500/15 via-violet-500/[0.07] to-transparent px-3.5 py-2.5 animate-fade-up">
-      <span className="h-2 w-2 shrink-0 rounded-full bg-violet-300 animate-pulse-dot" />
-      <div className="min-w-0">
-        <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-violet-100">Paper Trading</div>
-        {!compact && (
-          <div className="text-[11px] text-violet-200/75">Тренировочный портфель • реальные средства не используются</div>
-        )}
-      </div>
-    </div>
-  );
+export function PaperBanner() {
+  return null;
 }
 
-// Цвет монограммы: фиксированный по активу (идентичность, не ранг)
 const TINT = {
   USDT: "text-emerald-300 bg-emerald-400/10 border-emerald-400/20",
   USDC: "text-sky-300 bg-sky-400/10 border-sky-400/20",
@@ -125,7 +108,6 @@ export function Sheet({ open, onClose, title, children, locked = false }) {
   );
 }
 
-/** Экран успеха симуляции. */
 export function SuccessView({ title, lines = [], onDone, doneLabel = "Готово" }) {
   return (
     <div className="py-4 text-center">
@@ -141,9 +123,6 @@ export function SuccessView({ title, lines = [], onDone, doneLabel = "Готов
           {l}
         </div>
       ))}
-      <div className="mt-3 flex justify-center">
-        <PaperTag>Paper • Симуляция</PaperTag>
-      </div>
       <button
         type="button"
         onClick={onDone}
@@ -166,14 +145,14 @@ export function FormError({ children }) {
   );
 }
 
-/** Состояние связи с сервером Paper-счёта: загрузка, вне Telegram, ошибка. */
+/** Состояние связи со счётом: загрузка, вне Telegram, ошибка. */
 export function PaperStatusNotice({ status, message, onRetry }) {
   if (status === "ready") return null;
   if (status === "loading") {
     return (
       <div className="wu-card flex items-center gap-3 px-4 py-3.5 text-sm text-slate-400 animate-fade-up">
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-violet-300/30 border-t-violet-300" />
-        Загружаем Paper-счёт…
+        Загружаем счёт…
       </div>
     );
   }
@@ -181,7 +160,7 @@ export function PaperStatusNotice({ status, message, onRetry }) {
     <div className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3.5 text-sm text-amber-100/90 animate-fade-up">
       <div className="font-semibold">{status === "unauthenticated" ? "Нужен вход через Telegram" : "Сервер недоступен"}</div>
       <div className="mt-1 text-xs leading-relaxed text-amber-100/70">
-        {message || "Не удалось загрузить Paper-счёт."}
+        {message || "Не удалось загрузить счёт."}
       </div>
       {status === "error" && onRetry && (
         <button
