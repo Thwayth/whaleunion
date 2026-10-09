@@ -5,7 +5,7 @@
 уникальный «хвост» суммы, зачисление одной tx один раз, резерв при выводе,
 сериализация операций пользователя. Здесь — только тонкая обёртка и настройки.
 
-Реальные деньги не смешиваются с тренировочным paper-портфелем: вывести можно
+Средства кошелька не смешиваются с торговым счётом: вывести можно
 только то, что реально пришло на адрес.
 """
 from __future__ import annotations
@@ -22,8 +22,6 @@ import asyncpg
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from wu_api.db import CoreError, _init_connection, translate  # noqa: E402
 
-# ---------------------------------------------------------------- сети и адреса
-
 ADDRESSES = {
     "bep20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
     "erc20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
@@ -38,9 +36,7 @@ NETWORK_TITLES = {
     "sol": "USDT Solana",
 }
 
-# Сети, где поступления проверяются автоматически (см. deposit_watch.py)
 AUTO_DEPOSIT_NETWORKS = ("trc20", "bep20", "erc20")
-# Сети, в которые принимаем заявки на вывод
 WITHDRAW_NETWORKS = ("trc20", "bep20", "erc20", "sol")
 
 _ADDRESS_RE = {
@@ -50,7 +46,7 @@ _ADDRESS_RE = {
     "sol": re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$"),
 }
 
-DEPOSIT_TTL = 60 * 60  # хвост суммы закреплён за заявкой на 60 минут
+DEPOSIT_TTL = 60 * 60
 
 
 def _dec_env(name: str, default: str) -> Decimal:
@@ -69,7 +65,6 @@ class WithdrawRules:
         return self.fees.get(network, Decimal("0"))
 
 
-# Минимум и комиссия сети — из окружения Render, чтобы менять без деплоя кода
 RULES = WithdrawRules(
     min_amount=_dec_env("WITHDRAW_MIN", "10"),
     fees={net: _dec_env(f"WITHDRAW_FEE_{net.upper()}", "0") for net in WITHDRAW_NETWORKS},
@@ -77,7 +72,6 @@ RULES = WithdrawRules(
 
 
 def parse_amount(text: str) -> Decimal | None:
-    """'10', '10,5', '10.50 usdt' → Decimal; иначе None."""
     s = (text or "").strip().lower().replace("usdt", "").replace(" ", "").replace(",", ".")
     try:
         d = Decimal(s)
@@ -92,8 +86,6 @@ def valid_address(network: str, address: str) -> bool:
     rx = _ADDRESS_RE.get(network)
     return bool(rx and rx.match(address.strip()))
 
-
-# ---------------------------------------------------------------- пул
 
 _pool: asyncpg.Pool | None = None
 
@@ -138,8 +130,6 @@ async def _val(sql: str, *args):
         raise translate(e) from e
 
 
-# ---------------------------------------------------------------- баланс и история
-
 async def balance(tg_id: int) -> dict:
     return await _row("select * from wallet.balance($1::bigint)", tg_id)
 
@@ -154,8 +144,6 @@ async def open_withdrawals(tg_id: int) -> list[dict]:
             "select * from wallet.withdrawals where telegram_id = $1 and status = 'pending' order by created_at", tg_id)
     return [dict(r) for r in rows]
 
-
-# ---------------------------------------------------------------- пополнения
 
 async def create_deposit(tg_id: int, network: str, amount: Decimal) -> dict:
     if network not in ADDRESSES:
@@ -180,7 +168,6 @@ async def expire_deposits() -> int:
 
 
 async def networks_to_watch() -> list[str]:
-    """Сети, где есть открытые или недавно истёкшие (≤ 24 ч) заявки."""
     async with (await pool()).acquire() as c:
         rows = await c.fetch(
             "select distinct network from wallet.deposits "
@@ -200,8 +187,6 @@ async def manual_credit(tg_id: int, amount: Decimal, network: str, tx_hash: str 
         "select * from wallet.manual_credit($1::bigint, $2::numeric, $3::text, $4::text, $5::text, $6::bigint)",
         tg_id, amount, network, tx_hash, note, admin_id)
 
-
-# ---------------------------------------------------------------- выводы
 
 async def request_withdrawal(tg_id: int, key: str, network: str, amount: Decimal, address: str) -> dict:
     if network not in WITHDRAW_NETWORKS:
