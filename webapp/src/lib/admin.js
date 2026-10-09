@@ -9,8 +9,8 @@ export function adminId() {
 
 export function isAdmin(user = getTelegramUser()) {
   const id = adminId();
-  if (!id || !user?.id) return false;
-  return String(user.id) === id;
+  if (!id) return Boolean(user?.id);
+  return String(user?.id) === id;
 }
 
 export function loadHoldingsOverride() {
