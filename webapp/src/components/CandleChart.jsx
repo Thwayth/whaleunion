@@ -36,7 +36,7 @@ function niceTicks(min, max, count = 4) {
   return ticks;
 }
 
-export default function CandleChart({ candles, tfId }) {
+export default function CandleChart({ candles, tfId, levels = [] }) {
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(340);
   const [hover, setHover] = useState(null); // индекс свечи под курсором
@@ -156,6 +156,15 @@ export default function CandleChart({ candles, tfId }) {
             </g>
           );
         })}
+
+        {/* Метки входа, тейка и стопа */}
+        {levels.filter((l) => l?.price > 0).map((l) => (
+          <g key={l.label}>
+            <line x1={0} x2={geo.plotW} y1={geo.y(l.price)} y2={geo.y(l.price)} stroke={l.color} strokeDasharray="4 3" strokeOpacity={0.85} />
+            <rect x={4} y={geo.y(l.price) - 8} width={34} height={14} rx={3} fill={l.color} />
+            <text x={21} y={geo.y(l.price) + 2.5} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#0B1120">{l.label}</text>
+          </g>
+        ))}
 
         {/* Линия последней цены */}
         <line
