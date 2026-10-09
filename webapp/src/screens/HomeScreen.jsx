@@ -17,11 +17,9 @@ import { shortAddress, useConnections } from "../state/connection";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 
-/** Главная: баланс, PNL, мини-статы, действия, последние сделки. */
 export default function HomeScreen({ notify, openScreen, goTab }) {
-  // Главная показывает тренировочный (Paper) портфель — единый источник данных с «Активами» и «Торговлей»
   const paper = usePaper();
-  const startValue = portfolioValue(initialState(), paper.now).total; // стартовый портфель по текущим ценам
+  const startValue = portfolioValue(initialState(), paper.now).total;
   const today = new Date().toDateString();
   const data = {
     exchange: null,
@@ -64,131 +62,66 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   return (
     <>
       <Header user={user} exchange={status} />
-
       <main className="mt-5 space-y-3">
-        <button
-          type="button"
-          onClick={() => openScreen("usdt")}
-          className="wu-card wu-press flex w-full items-center gap-3 border-violet-400/30 px-3.5 py-3 text-left animate-fade-up"
-          style={{ animationDelay: "40ms" }}
-        >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-200">
-            <IconWallet size={19} />
-          </span>
+        <button type="button" onClick={() => openScreen("usdt")} className="wu-card wu-press flex w-full items-center gap-3 border-violet-400/30 px-3.5 py-3 text-left animate-fade-up" style={{ animationDelay: "40ms" }}>
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-200"><IconWallet size={19} /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-slate-100">Кошелёк USDT</span>
             <span className="block truncate text-[11px] text-slate-500">Пополнить · Вывести · История транзакций</span>
           </span>
           <IconChevron size={18} className="text-slate-600" />
         </button>
-
         <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />
         {paper.status === "loading" ? (
           <Skeleton />
         ) : (
           <>
-            {/* Цифры показываем только когда они пришли с сервера — никаких «0,00» и «−100 %» вне Telegram */}
             {paper.status === "ready" && (
               <>
-                <BalanceCard
-                  data={data}
-                  loading={loading}
-                  demo={false}
-                  changeLabel="за 24 ч"
-                  deposit={deposit}
-                  onInfo={() => setInfoOpen(true)}
-                />
+                <BalanceCard data={data} loading={loading} changeLabel="за 24 ч" deposit={deposit} onInfo={() => setInfoOpen(true)} />
                 <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
-            <button
-              type="button"
-              onClick={() => setBotOpen(true)}
-              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft text-sm font-semibold">B</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-100">Бот</span>
-                <span className="block text-[11px] text-slate-500">Сессия на бумажном балансе</span>
-              </span>
-              <IconChevron size={18} className="text-slate-600" />
-            </button>
-
-
+                <button type="button" onClick={() => setBotOpen(true)} className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft text-sm font-semibold">B</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-slate-100">Бот</span>
+                    <span className="block text-[11px] text-slate-500">Сессия бота</span>
+                  </span>
+                  <IconChevron size={18} className="text-slate-600" />
+                </button>
               </>
             )}
-            <ActionGrid
-              onRefresh={handleRefresh}
-              refreshing={loading}
-              onStrategies={() => {
-                haptic("light");
-                goTab("trade");
-              }}
-              onConnect={() => openScreen("exchange")}
-              onSupport={() => {
-                haptic("light");
-                openTelegramLink(`https://t.me/${BOT_USERNAME}`);
-              }}
-              connected={Boolean(exchange)}
-            />
-
-            {/* Второй способ подключения — свой кошелёк (только чтение) */}
-            <button
-              type="button"
-              onClick={() => openScreen("wallet")}
-              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left animate-fade-up"
-              style={{ animationDelay: "380ms" }}
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft">
-                <IconWallet size={18} />
-              </span>
+            <ActionGrid onRefresh={handleRefresh} refreshing={loading} onStrategies={() => { haptic("light"); goTab("trade"); }} onConnect={() => openScreen("exchange")} onSupport={() => { haptic("light"); openTelegramLink(`https://t.me/${BOT_USERNAME}`); }} connected={Boolean(exchange)} />
+            <button type="button" onClick={() => openScreen("wallet")} className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left animate-fade-up" style={{ animationDelay: "380ms" }}>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft"><IconWallet size={18} /></span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-100">
-                  {wallet ? "Мой кошелёк" : "Подключить кошелёк"}
-                </span>
-                <span className="block truncate text-[11px] text-slate-500">
-                  {wallet ? shortAddress(wallet.address) + " · только чтение" : "MetaMask, Trust, Rabby · только чтение баланса"}
-                </span>
+                <span className="block text-sm font-semibold text-slate-100">{wallet ? "Мой кошелёк" : "Подключить кошелёк"}</span>
+                <span className="block truncate text-[11px] text-slate-500">{wallet ? shortAddress(wallet.address) + " · только чтение" : "MetaMask, Trust, Rabby · только чтение баланса"}</span>
               </span>
               <IconChevron size={18} className="text-slate-600" />
             </button>
-
-            <button
-              type="button"
-              onClick={() => setInfoOpen(true)}
-              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
-            >
+            <button type="button" onClick={() => setInfoOpen(true)} className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-slate-100">Условия начисления</span>
                 <span className="block text-[11px] text-slate-500">Пороги депозита</span>
               </span>
               <IconChevron size={18} className="text-slate-600" />
             </button>
-
             {paper.status === "ready" && (
-              <TradeHistory trades={data.trades} demo={false} emptyText="Закрытых сделок пока нет" />
+              <TradeHistory trades={data.trades} emptyText="Закрытых сделок пока нет" />
             )}
-
             {updatedAt && (
-              <p className="text-center text-[11px] text-slate-600">
-                Обновлено в {updatedAt.toLocaleTimeString("ru-RU")}
-              </p>
+              <p className="text-center text-[11px] text-slate-600">Обновлено в {updatedAt.toLocaleTimeString("ru-RU")}</p>
             )}
           </>
         )}
-
         <div className="flex gap-2.5 rounded-2xl border border-line/60 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500">
           <IconShield size={16} className="mt-0.5 shrink-0 text-accent-soft" />
-          <span>
-            Пополнение USDT в сетях TRC20 / BEP20 / ERC20 зачисляется автоматически по точной сумме из заявки в «Кошельке USDT».
-          </span>
+          <span>Пополнение USDT в сетях TRC20 / BEP20 / ERC20 зачисляется автоматически по точной сумме из заявки в «Кошельке USDT».</span>
         </div>
       </main>
       <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} />
       {botOpen && (
-        <BotScreen
-          balance={data.balance}
-          onClose={() => setBotOpen(false)}
-          onFinish={(pnl) => notify(`Демо-сессия: ${pnl} USDT`)}
-        />
+        <BotScreen balance={data.balance} onClose={() => setBotOpen(false)} onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)} />
       )}
     </>
   );
