@@ -1,87 +1,103 @@
-const SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "TONUSDT"];
+const MAJORS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "TONUSDT", "XRPUSDT"];
+const MEMES = ["PEPEUSDT", "WIFUSDT", "BONKUSDT", "DOGEUSDT", "FLOKIUSDT", "SHIBUSDT"];
+const LEVERAGES = [25, 50, 75, 100];
+const SOURCE = "https://api.binance.com/api/v3/ticker/24hr";
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
 
 function round2(value) {
   return Math.round(value * 100) / 100;
 }
 
-/** Обычно 5–15%. Иногда, примерно в 1 случае из 8, 30–50%. */
-export function dayTargetPct() {
-  if (Math.random() < 0.125) return round2(30 + Math.random() * 20);
-  return round2(5 + Math.random() * 10);
+export function formatDuration(totalSec) {
+  const sec = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}ч ${String(m).padStart(2, "0")}м`;
+  return `${m}м ${String(s).padStart(2, "0")}с`;
 }
 
-export function riskPlan(balance) {
-  const base = Math.max(0, Number(balance) || 0);
-  const riskPct = 1;
-  const stopPct = 0.8;
-  const dailyLimitPct = 6;
-  const maxPositions = 3;
-  const position = stopPct > 0 ? round2(base * (riskPct / 100) / (stopPct / 100)) : 0;
-  return {
-    riskPct,
-    stopPct,
-    dailyLimitPct,
-    maxPositions,
-    position,
-    free: round2(Math.max(0, base - position)),
-  };
-}
-
-function makeTrade(pnl, index) {
-  return {
-    id: `${Date.now()}-${index}`,
-    symbol: SYMBOLS[index % SYMBOLS.length],
-    side: Math.random() < 0.5 ? "LONG" : "SHORT",
-    leverage: [5, 10, 20][index % 3],
-    pnl: round2(pnl),
-    closedAt: Date.now() - (20 - index) * 60000,
-  };
-}
-
-export function planDay(balance) {
-  const base = Math.max(0, Number(balance) || 0);
-  const targetPct = dayTargetPct();
-  const target = round2(base * targetPct / 100);
-  const count = 12 + Math.floor(Math.random() * 7);
-  const trades = [];
-  let sum = 0;
-  for (let i = 0; i < count - 1; i += 1) {
-    const magnitude = Math.max(base * 0.004, Math.abs(target) * (0.08 + Math.random() * 0.2));
-    const sign = Math.random() < 0.64 ? 1 : -1;
-    const pnl = round2(sign * magnitude);
-    trades.push(makeTrade(pnl, i));
-    sum += pnl;
+export async function loadSetups(balance) {
+  const symbols = [...MAJORS, ...MEMES];
+  const response = await fetch(`${SOURCE}?symbols=${encodeURIComponent(JSON.stringify(symbols))}`);
+  if (!response.ok) throw new Error("Источник цен не ответил");
+  const rows = await response.json();
+  const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
+  const count = 3 + Math.floor(Math.random() * 3);
+  const pool = symbols.filter((symbol) => bySymbol.has(symbol));
+  const setups = [];
+  while (setups.length < count && pool.length) {
+    const symbol = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    const row = bySymbol.get(symbol);
+    const price = Number(row.lastPrice);
+    const change = Number(row.priceChangePercent);
+    const quoteVolume = Number(row.quoteVolume);
+    if (!price || !quoteVolume) continue;
+    const side = change >= 0 ? "SHORT" : "LONG";
+    const leverage = pick(LEVERAGES);
+    const minutes = 40 + Math.floor(Math.random() * 110);
+    const margin = round2(Math.max(25, (Number(balance) || 1000) * (0.02 + Math.random() * 0.06)));
+    const tpPct = round2(Math.min(1.2, Math.max(0.35, Math.abs(change) / 8)));
+    const slPct = round2(Math.min(0.8, Math.max(0.25, tpPct * 0.7)));
+    setups.push({
+      id: `${symbol}-${Date.now()}-${setups.length}`,
+      symbol,
+      kind: MEMES.includes(symbol) ? "мем" : "фундамент",
+      price,
+      change,
+      volume: quoteVolume,
+      source: "Binance spot 24h",
+      side,
+      leverage,
+      minutes,
+      margin,
+      tpPct,
+      slPct,
+    });
   }
-  trades.push(makeTrade(round2(target - sum), count - 1));
-  return { targetPct, target, trades };
+  if (!setups.length) throw new Error("В источнике нет цен");
+  return setups;
 }
 
-export function sessionStats(trades, balance) {
-  const list = trades || [];
-  const wins = list.filter((trade) => trade.pnl >= 0);
-  const losses = list.filter((trade) => trade.pnl < 0);
-  const pnl = round2(list.reduce((sum, trade) => sum + trade.pnl, 0));
-  const winSum = wins.reduce((sum, trade) => sum + trade.pnl, 0);
-  const lossSum = Math.abs(losses.reduce((sum, trade) => sum + trade.pnl, 0));
-  let peak = 0;
-  let equity = 0;
-  let drawdown = 0;
-  list.forEach((trade) => {
-    equity += trade.pnl;
-    peak = Math.max(peak, equity);
-    drawdown = Math.max(drawdown, peak - equity);
-  });
+function priceText(value) {
+  if (value >= 100) return value.toFixed(1);
+  if (value >= 1) return value.toFixed(3);
+  return value.toPrecision(4);
+}
+
+export function openFromSetup(setup) {
+  const entry = setup.price;
+  const dir = setup.side === "LONG" ? 1 : -1;
   return {
-    pnl,
-    pct: balance ? round2((pnl / balance) * 100) : 0,
-    count: list.length,
-    wins: wins.length,
-    losses: losses.length,
-    winrate: list.length ? Math.round((wins.length / list.length) * 100) : null,
-    avgWin: wins.length ? round2(winSum / wins.length) : 0,
-    avgLoss: losses.length ? round2(lossSum / losses.length) : 0,
-    factor: lossSum ? round2(winSum / lossSum) : null,
-    drawdownPct: balance ? round2((drawdown / balance) * 100) : 0,
-    avgTrade: list.length ? round2(pnl / list.length) : 0,
+    ...setup,
+    entry,
+    tp: entry * (1 + dir * setup.tpPct / 100),
+    sl: entry * (1 - dir * setup.slPct / 100),
+    openedAt: Date.now(),
+  };
+}
+
+export function closeMini(position) {
+  const hitTp = Math.random() < 0.62;
+  const exit = hitTp ? position.tp : position.sl;
+  const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
+  return {
+    id: `${position.symbol}-${Date.now()}`,
+    symbol: position.symbol,
+    kind: position.kind,
+    side: position.side,
+    leverage: position.leverage,
+    margin: position.margin,
+    entry: priceText(position.entry),
+    tp: priceText(position.tp),
+    sl: priceText(position.sl),
+    exit: priceText(exit),
+    reason: hitTp ? "мини-тейк" : "стоп",
+    source: position.source,
+    pnl: round2(position.margin * position.leverage * move),
+    closedAt: Date.now(),
   };
 }
