@@ -6,9 +6,22 @@ import BotLegend from "./BotLegend";
 
 const SEEN_KEY = "wu-bot-intro-seen";
 
+function priceText(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  if (n >= 100) return n.toFixed(2);
+  if (n >= 1) return n.toFixed(3);
+  return n.toPrecision(4);
+}
+
+function bestOf(list) {
+  return [...list].sort((a, b) => b.volume / (1 + Math.abs(b.change)) - a.volume / (1 + Math.abs(a.change)))[0];
+}
+
 export default function BotScreen({ balance = 0, onClose, onFinish }) {
   const [setups, setSetups] = useState([]);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState("setups");
   const [picked, setPicked] = useState(null);
   const [left, setLeft] = useState(0);
   const [running, setRunning] = useState(false);
@@ -16,28 +29,28 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
   const [more, setMore] = useState(false);
   const pnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
+  const best = setups.length ? bestOf(setups) : null;
+
+  const refresh = () => {
+    setError("");
+    loadSetups(balance).then(setSetups).catch((err) => setError(err.message));
+  };
 
   useEffect(() => {
-    loadSetups(balance).then(setSetups).catch((err) => setError(err.message));
-  }, [balance]);
+    refresh();
+  }, []);
 
   useEffect(() => {
     if (!running) return undefined;
     const timer = setInterval(() => {
-      setLeft((value) => {
-        if (value <= 1) {
-          setRunning(false);
-          return 0;
-        }
-        return value - 1;
-      });
+      setLeft((value) => (value <= 1 ? (setRunning(false), 0) : value - 1));
     }, 1000);
     return () => clearInterval(timer);
   }, [running]);
 
   useEffect(() => {
     if (!running || !picked) return undefined;
-    const timer = setTimeout(() => setTrades((list) => [closeMini(picked), ...list]), 8000 + Math.floor(Math.random() * 7000));
+    const timer = setTimeout(() => setTrades((list) => [closeMini(picked), ...list]), 25000 + Math.floor(Math.random() * 20000));
     return () => clearTimeout(timer);
   }, [running, picked, trades.length]);
 
@@ -45,48 +58,80 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
     if (picked && !running && left === 0 && trades.length > 0) onFinish?.(pnl);
   }, [running, left, picked, trades.length, onFinish, pnl]);
 
+  const start = (setup) => {
+    setPicked(openFromSetup(setup));
+    setLeft(setup.minutes * 60);
+    setRunning(true);
+    setTab("history");
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-ink text-slate-100">
       <header className="flex items-center gap-3 px-4 pb-3 pt-4">
         <button type="button" onClick={onClose} className="text-lg text-slate-300" aria-label="Назад">‹</button>
         <h1 className="flex-1 text-lg font-semibold">Бот</h1>
-        <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-slate-300">
-          {running ? `ещё ${formatDuration(left)}` : "источник: Binance"}
-        </span>
+        <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-slate-300">{running ? `ещё ${formatDuration(left)}` : "остановлен"}</span>
       </header>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-6">
         <p className="rounded-2xl bg-amber-200/90 px-3.5 py-2.5 text-[12px] font-semibold text-amber-950">
           Демо: сделки смоделированы, реальной торговли нет. Цены берутся с Binance, результат каждой сделки случайный и на баланс не влияет.
         </p>
-        {error && <p className="text-sm text-down">{error}</p>}
-        {!picked && setups.map((setup) => (
-          <button key={setup.id} type="button" onClick={() => { setPicked(openFromSetup(setup)); setLeft(setup.minutes * 60); setRunning(true); }} className="wu-card w-full px-4 py-3 text-left">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold">{setup.symbol}</span>
-              <span className="text-[11px] text-accent-soft">{setup.kind} · {setup.leverage}x</span>
-            </div>
-            <p className="mt-1 text-[12px] text-slate-400">Сетап на {formatDuration(setup.minutes * 60)} · {setup.side} · маржа {setup.margin} USDT</p>
-            <p className="mt-1 text-[11px] text-slate-500">цена {setup.price} · 24ч {setup.change.toFixed(2)}% · {setup.source}</p>
-          </button>
-        ))}
-        {picked && (
+        <div className="grid grid-cols-3 rounded-2xl border border-line p-1 text-xs">
+          {[["setups", "Сетапы"], ["history", "История"], ["stats", "Статистика"]].map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-xl py-2 ${tab === id ? "bg-card text-white" : "text-slate-500"}`}>{label}</button>
+          ))}
+        </div>
+
+        {tab === "setups" && (
+          <>
+            <button type="button" disabled={!best || running} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">Авто-выбор лучшего сетапа</button>
+            {error && <p className="text-sm text-down">{error}</p>}
+            {setups.map((setup) => (
+              <button key={setup.id} type="button" disabled={running} onClick={() => start(setup)} className="wu-card w-full px-4 py-3 text-left disabled:opacity-60">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold">{setup.symbol}{best?.id === setup.id ? " · лучший" : ""}</span>
+                  <span className="text-[11px] text-accent-soft">{setup.kind} · {setup.leverage}x</span>
+                </div>
+                <p className="mt-1 text-[12px] text-slate-400">Сетап на {formatDuration(setup.minutes * 60)} · {setup.side} · маржа {setup.margin} USDT</p>
+                <p className="mt-1 text-[11px] text-slate-500">цена {priceText(setup.price)} · 24ч {setup.change.toFixed(2)}% · {setup.source}</p>
+              </button>
+            ))}
+            <button type="button" onClick={refresh} className="w-full text-center text-xs text-slate-500">Обновить сетапы</button>
+          </>
+        )}
+
+        {tab === "history" && (
+          <>
+            {picked && (
+              <section className="wu-card px-4 py-4 text-sm">
+                <div className="flex items-center justify-between"><h2 className="font-semibold">{picked.symbol}</h2><span>{picked.side} · {picked.leverage}x</span></div>
+                <p className="mt-2 text-slate-400">Маржа {picked.margin} USDT · {picked.source}</p>
+                <p className="mt-1 text-[12px] text-slate-500">ТВХ {priceText(picked.entry)} · ТП {priceText(picked.tp)} · СЛ {priceText(picked.sl)}</p>
+                <button type="button" onClick={() => setRunning(false)} className="mt-3 w-full rounded-2xl border border-line py-2.5 text-sm">Остановить</button>
+              </section>
+            )}
+            {trades.length === 0 && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Закрытий пока нет</p>}
+            {trades.map((trade) => (
+              <article key={trade.id} className="wu-card px-4 py-3 text-[12px]">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold">{trade.symbol} · {trade.side} {trade.leverage}x</span>
+                  <span className={trade.pnl >= 0 ? "font-semibold text-up" : "font-semibold text-down"}>{signed(trade.pnl)} USDT</span>
+                </div>
+                <p className="mt-1 text-slate-400">{trade.reason} · маржа {trade.margin} USDT · {trade.source}</p>
+                <p className="mt-1 text-slate-500">ТВХ {trade.entry} · ТП {trade.tp} · СЛ {trade.sl} · выход {trade.exit}</p>
+              </article>
+            ))}
+          </>
+        )}
+
+        {tab === "stats" && (
           <section className="wu-card px-4 py-4 text-sm">
-            <div className="flex items-center justify-between"><h2 className="font-semibold">{picked.symbol}</h2><span>{picked.side} · {picked.leverage}x</span></div>
-            <p className="mt-2 text-slate-400">Маржа {picked.margin} USDT · {picked.source}</p>
-            <p className="mt-1 text-[12px] text-slate-500">ТВХ {picked.entry} · ТП {picked.tp} · СЛ {picked.sl}</p>
-            <button type="button" onClick={() => setRunning(false)} className="mt-3 w-full rounded-2xl border border-line py-2.5 text-sm">Остановить</button>
+            <h2 className="font-semibold">Статистика сессии</h2>
+            <p className="mt-3 text-slate-400">Сделок {trades.length}</p>
+            <p className="mt-1 text-slate-400">Плюс {trades.filter((trade) => trade.pnl >= 0).length} · минус {trades.filter((trade) => trade.pnl < 0).length}</p>
+            <p className="mt-1">Итог {signed(pnl)} USDT</p>
           </section>
         )}
-        {trades.map((trade) => (
-          <article key={trade.id} className="wu-card px-4 py-3 text-[12px]">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold">{trade.symbol} · {trade.side} {trade.leverage}x</span>
-              <span className={trade.pnl >= 0 ? "font-semibold text-up" : "font-semibold text-down"}>{signed(trade.pnl)} USDT</span>
-            </div>
-            <p className="mt-1 text-slate-400">{trade.reason} · маржа {trade.margin} USDT · {trade.source}</p>
-            <p className="mt-1 text-slate-500">ТВХ {trade.entry} · ТП {trade.tp} · СЛ {trade.sl} · выход {trade.exit}</p>
-          </article>
-        ))}
       </div>
       {intro && <BotIntro onClose={() => { localStorage.setItem(SEEN_KEY, "1"); setIntro(false); }} onMore={() => setMore(true)} />}
       <BotLegend open={more} onClose={() => setMore(false)} />
