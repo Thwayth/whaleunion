@@ -48,11 +48,12 @@ export function demoCandles(pair, tfId, count = 64) {
     candles.push({ t: now - (count - 1 - i) * tf.ms, o, h: Math.max(o, c) * (1 + rnd() * vol * 0.7), l: Math.min(o, c) * (1 - rnd() * vol * 0.7), c, v: 0.4 + rnd() });
     prevClose = c;
   }
-  if (Math.abs(live - natural) / natural > 0.004) {
+  if (Math.abs(live - natural) / natural > 0.004 && live > 0) {
     const last = candles[candles.length - 1];
+    const floor = Math.min(last.o, last.c) * 0.985;
     last.c = live;
     last.h = Math.max(last.h, last.o, live);
-    last.l = Math.min(last.l, last.o, live);
+    last.l = Math.max(floor, Math.min(last.l, last.o, live));
   }
   return candles;
 }
