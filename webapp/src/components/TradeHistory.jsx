@@ -7,83 +7,52 @@ const FILTERS = [
   { id: "loss", label: "Убыток" },
 ];
 
-/** Цена без лишних нулей: 61840.5 -> "61 840,5", 0.5321 -> "0,5321" */
-const price = (v) => v.toLocaleString("ru-RU", { maximumFractionDigits: v < 1 ? 4 : 2 });
+const price = (v) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  return n.toLocaleString("ru-RU", { maximumFractionDigits: n < 1 ? 4 : 2 });
+};
 
 function TradeRow({ t, index }) {
-  const long = t.side === "LONG";
-  const base = t.symbol.replace("USDT", "");
-
+  const symbol = String(t.symbol || t.asset || "—");
+  const long = String(t.side || "").toUpperCase() === "LONG";
+  const base = symbol.replace("USDT", "");
   return (
-    <li
-      className="flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-white/[0.03] animate-fade-up"
-      style={{ animationDelay: `${index * 40}ms` }}
-    >
-      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-ink text-[11px] font-bold text-slate-300">
-        {base.slice(0, 4)}
-      </div>
-
+    <li className="flex items-center gap-3 rounded-xl px-2 py-3" style={{ animationDelay: `${index * 40}ms` }}>
+      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-ink text-[11px] font-bold text-slate-300">{base.slice(0, 4)}</div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold text-white">{t.symbol}</span>
-          <span
-            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-              long ? "bg-up/10 text-up" : "bg-down/10 text-down"
-            }`}
-          >
-            {long ? "LONG" : "SHORT"} {t.leverage}×
-          </span>
+          <span className="text-sm font-semibold text-white">{symbol}</span>
+          <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${long ? "bg-up/10 text-up" : "bg-down/10 text-down"}`}>{long ? "LONG" : "SHORT"} {t.leverage || ""}×</span>
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-slate-500">
-          {price(t.entry)} → {price(t.exit)}
-        </div>
+        <div className="mt-0.5 truncate text-[11px] text-slate-500">{price(t.entry)} → {price(t.exit)}</div>
       </div>
-
       <div className="shrink-0 text-right">
-        <div className={`text-sm font-semibold ${tone(t.pnl)}`}>{signed(t.pnl)}</div>
-        <div className="mt-0.5 text-[10px] text-slate-500">{tradeTime(t.closedAt)}</div>
+        <div className={`text-sm font-semibold ${tone(Number(t.pnl) || 0)}`}>{signed(Number(t.pnl) || 0)}</div>
+        <div className="mt-0.5 text-[10px] text-slate-500">{t.closedAt ? tradeTime(t.closedAt) : ""}</div>
       </div>
     </li>
   );
 }
 
-/** История последних закрытых сделок с фильтром. */
-export default function TradeHistory({ trades, emptyText = "Сделок нет" }) {
+export default function TradeHistory({ trades = [], emptyText = "Сделок нет" }) {
   const [filter, setFilter] = useState("all");
-
+  const safe = Array.isArray(trades) ? trades : [];
   const list = useMemo(() => {
-    if (filter === "win") return trades.filter((t) => t.pnl > 0);
-    if (filter === "loss") return trades.filter((t) => t.pnl < 0);
-    return trades;
-  }, [trades, filter]);
-
+    if (filter === "win") return safe.filter((t) => Number(t.pnl) > 0);
+    if (filter === "loss") return safe.filter((t) => Number(t.pnl) < 0);
+    return safe;
+  }, [safe, filter]);
   return (
-    <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "400ms" }}>
-      <div className="flex items-center justify-between">
-        <h2 className="text-[15px] font-semibold text-white">Последние сделки</h2>
-      </div>
-
+    <section className="wu-card p-4">
+      <h2 className="text-[15px] font-semibold text-white">Последние сделки</h2>
       <div className="mt-3 grid grid-cols-3 rounded-xl bg-ink p-1">
         {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setFilter(f.id)}
-            className={`rounded-lg py-1.5 text-xs font-medium transition duration-200 ${
-              filter === f.id ? "bg-card text-white shadow" : "text-slate-500 hover:text-slate-300"
-            }`}
-          >
-            {f.label}
-          </button>
+          <button key={f.id} type="button" onClick={() => setFilter(f.id)} className={`rounded-lg py-1.5 text-xs font-medium ${filter === f.id ? "bg-card text-white shadow" : "text-slate-500"}`}>{f.label}</button>
         ))}
       </div>
-
       {list.length ? (
-        <ul key={filter} className="mt-2 divide-y divide-line/60">
-          {list.map((t, i) => (
-            <TradeRow key={t.id} t={t} index={i} />
-          ))}
-        </ul>
+        <ul className="mt-2 divide-y divide-line/60">{list.map((t, i) => <TradeRow key={t.id || i} t={t} index={i} />)}</ul>
       ) : (
         <div className="py-10 text-center text-sm text-slate-500">{emptyText}</div>
       )}
