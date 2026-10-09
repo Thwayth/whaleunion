@@ -1,6 +1,6 @@
 import { LISTING_TIERS } from "../lib/listingRate";
 
-/** Полноэкранная легенда. Открывается с «Подробнее» и «Условия начисления». */
+/** Полноэкраннаое описание. Открывается с «Подробнее» и «Условия начисления». */
 export default function ListingInfoSheet({ open, onClose }) {
   if (!open) return null;
 
