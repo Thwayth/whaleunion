@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import re
 import time
 from decimal import Decimal
@@ -24,6 +25,7 @@ from .auth import AuthError, verify_init_data
 from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
+from .prices import SPIKES, set_spike
 from .triggers import trigger_loop
 
 log = logging.getLogger("wu_api")
@@ -244,6 +246,33 @@ async def ready():
     """Готовность: 503, если БД недоступна."""
     h = await health()
     return JSONResponse(h, status_code=200 if h["db"] == "ok" else 503)
+
+
+@app.get("/api/market/spikes")
+async def market_spikes():
+    now = time.time() * 1000
+    live = {k: v for k, v in SPIKES.items() if v["until"] > now}
+    return {"spikes": live, "serverTime": int(now)}
+
+
+@app.post("/api/admin/spike")
+async def admin_spike(request: Request, authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError as e:
+        raise HTTPException(401, str(e))
+    admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+    if not admin_id or user.id != admin_id:
+        raise HTTPException(403, "Только админ")
+    body = await request.json()
+    asset = str(body.get("asset") or "").upper()
+    price = float(body.get("price") or 0)
+    seconds = float(body.get("seconds") or 8)
+    if asset not in {"BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "PEPE", "WIF"} or not price > 0:
+        raise HTTPException(400, "Неверная монета или цена")
+    return set_spike(asset, price, min(seconds, 30))
 
 
 @app.get("/api/paper/state")
