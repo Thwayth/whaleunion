@@ -73,11 +73,16 @@ async def wallet_overview(offset: int = 0, limit: int = 20, tg: int = Depends(te
     limit = max(1, min(limit, 50))
     b = await wallet.balance(tg)
     h = await wallet.history(tg, limit, max(0, offset))
+    items = [
+        {**it, "id": int(it["id"]), "amount": _money(it["amount"]), "fee": _money(it["fee"])}
+        for it in h["items"]
+    ]
     return {
         "balance": {k: _money(v) for k, v in b.items()},
         "withdraw": {"min": _money(wallet.RULES.min_amount),
                      "fees": {n: _money(f) for n, f in wallet.RULES.fees.items()}},
-        "history": h,
+        "history": {"total": int(h["total"]), "items": items},
+        "networks": {"deposit": list(wallet.AUTO_DEPOSIT_NETWORKS), "withdraw": list(wallet.WITHDRAW_NETWORKS)},
     }
 
 
@@ -92,3 +97,17 @@ async def withdraw(body: WithdrawIn, tg: int = Depends(telegram_id),
     from handlers.wallet import notify_new_withdrawal
     await notify_new_withdrawal(w)
     return {"id": w["id"], "status": w["status"], "amount": _money(w["amount"]), "fee": _money(w["fee"])}
+
+
+@router.post("/api/withdraw/{withdrawal_id}/cancel")
+async def withdraw_cancel(withdrawal_id: int, tg: int = Depends(telegram_id)):
+    w = await wallet.cancel_withdrawal(withdrawal_id, tg)
+    from handlers.wallet import notify_withdrawal_cancelled
+    await notify_withdrawal_cancelled(w)
+    return {"id": w["id"], "status": w["status"]}
+
+
+@router.post("/api/deposit/{deposit_id}/cancel")
+async def deposit_cancel(deposit_id: int, tg: int = Depends(telegram_id)):
+    d = await wallet.cancel_deposit(deposit_id, tg)
+    return _deposit_out(d)

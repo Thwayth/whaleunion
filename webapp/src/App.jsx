@@ -7,13 +7,14 @@ import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
 import ConnectWalletScreen from "./screens/ConnectWalletScreen";
 import HomeScreen from "./screens/HomeScreen";
 import TradeScreen from "./screens/TradeScreen";
+import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 
 /**
  * Простой роутер без зависимостей:
  *   tab    — активный нижний таб (home | assets | trade)
- *   screen — экран поверх табов (exchange | wallet), без нижней панели
+ *   screen — экран поверх табов (exchange | wallet | usdt), без нижней панели
  */
 function Shell() {
   const [tab, setTab] = useState("home");
@@ -51,6 +52,7 @@ function Shell() {
   let content;
   if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
+  else if (screen === "usdt") content = <UsdtWalletScreen {...nav} />;
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
   else content = <HomeScreen {...nav} />;

@@ -521,8 +521,13 @@ async def cb_withdraw_cancel(call: CallbackQuery, callback_data: WalletCB) -> No
         return
     await call.answer(f"Вывод #{w['id']} отменён, {money(w['amount'])} USDT вернулись на баланс", show_alert=True)
     await show_history(call, callback_data.page)
+    await notify_withdrawal_cancelled(w)
+
+
+async def notify_withdrawal_cancelled(w: dict) -> None:
     if config.admin_id and _bot:
-        await _bot.send_message(config.admin_id, f"↩️ Пользователь <code>{w['telegram_id']}</code> отменил вывод #{w['id']} — не отправляй его.")
+        await _bot.send_message(
+            config.admin_id, f"↩️ Пользователь <code>{w['telegram_id']}</code> отменил вывод #{w['id']} — не отправляй его.")
 
 
 # ---------------------------------------------------------------- Mini App

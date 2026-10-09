@@ -5,10 +5,8 @@ import { IconChevron, IconShield, IconWallet } from "../components/Icons";
 import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
-import DepositSheet from "../components/DepositSheet";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
-import { useState } from "react";
 import { portfolioValue, initialState } from "../paper/services";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { shortAddress, useConnections } from "../state/connection";
@@ -19,7 +17,6 @@ const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 export default function HomeScreen({ notify, openScreen, goTab }) {
   // Главная показывает тренировочный (Paper) портфель — единый источник данных с «Активами» и «Торговлей»
   const paper = usePaper();
-  const [addOpen, setAddOpen] = useState(false);
   const startValue = portfolioValue(initialState(), paper.now).total; // стартовый портфель по текущим ценам
   const today = new Date().toDateString();
   const data = {
@@ -56,6 +53,22 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
       <Header user={user} exchange={status} />
 
       <main className="mt-5 space-y-3">
+        <button
+          type="button"
+          onClick={() => openScreen("usdt")}
+          className="wu-card wu-press flex w-full items-center gap-3 border-violet-400/30 px-3.5 py-3 text-left animate-fade-up"
+          style={{ animationDelay: "40ms" }}
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-200">
+            <IconWallet size={19} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-slate-100">Кошелёк USDT</span>
+            <span className="block truncate text-[11px] text-slate-500">Пополнить · Вывести · История транзакций</span>
+          </span>
+          <IconChevron size={18} className="text-slate-600" />
+        </button>
+
         <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />
         {paper.status === "loading" ? (
           <Skeleton />
@@ -65,16 +78,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             {paper.status === "ready" && (
               <>
                 <BalanceCard data={data} loading={loading} demo={false} changeLabel="за 24 ч" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic("light");
-                    setAddOpen(true);
-                  }}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-violet-400/30 bg-violet-500/10 px-4 py-3 text-sm font-semibold text-violet-100 transition hover:bg-violet-500/15 active:scale-[0.98] animate-fade-up"
-                >
-                  <span className="text-lg leading-none">+</span> Пополнить USDT
-                </button>
                 <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
               </>
             )}
@@ -129,33 +132,10 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
         <div className="flex gap-2.5 rounded-2xl border border-line/60 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500">
           <IconShield size={16} className="mt-0.5 shrink-0 text-accent-soft" />
           <span>
-            Средства пополнения принимаются на адреса USDT BEP20 / TRC20 / ERC20. Зачисление после проверки перевода.
+            Пополнение USDT в сетях TRC20 / BEP20 / ERC20 зачисляется автоматически по точной сумме из заявки в «Кошельке USDT».
           </span>
         </div>
       </main>
-      <DepositSheet
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        onPaid={async (payload) => {
-          const text = `Оплатил USDT\nсеть: ${payload.network}\nхеш: ${payload.tx}`;
-          const tg = window.Telegram?.WebApp;
-          try {
-            await navigator.clipboard?.writeText(text);
-          } catch {
-            /* clipboard can be blocked outside Telegram */
-          }
-          if (tg?.sendData) {
-            tg.sendData(JSON.stringify({ type: "deposit_claim", ...payload, userId: user?.id }));
-            return;
-          }
-          if (tg?.showAlert) tg.showAlert("Хеш скопирован. Отправь сообщение боту, чтобы заявка дошла.");
-          else notify("Хеш скопирован. Отправь сообщение боту.");
-          const link = `https://t.me/${BOT_USERNAME}?text=${encodeURIComponent(text)}`;
-          if (tg?.openTelegramLink) tg.openTelegramLink(link);
-          else window.open(link, "_blank");
-          setAddOpen(false);
-        }}
-      />
     </>
   );
 }
