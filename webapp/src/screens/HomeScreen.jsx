@@ -136,13 +136,23 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
       <DepositSheet
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        onPaid={(payload) => {
+        onPaid={async (payload) => {
+          const text = `Оплатил USDT\nсеть: ${payload.network}\nхеш: ${payload.tx}`;
           const tg = window.Telegram?.WebApp;
+          try {
+            await navigator.clipboard?.writeText(text);
+          } catch {
+            /* clipboard can be blocked outside Telegram */
+          }
           if (tg?.sendData) {
             tg.sendData(JSON.stringify({ type: "deposit_claim", ...payload, userId: user?.id }));
-          } else {
-            notify("Открой Mini App из бота, чтобы отправить заявку");
+            return;
           }
+          if (tg?.showAlert) tg.showAlert("Хеш скопирован. Отправь сообщение боту, чтобы заявка дошла.");
+          else notify("Хеш скопирован. Отправь сообщение боту.");
+          const link = `https://t.me/${BOT_USERNAME}?text=${encodeURIComponent(text)}`;
+          if (tg?.openTelegramLink) tg.openTelegramLink(link);
+          else window.open(link, "_blank");
           setAddOpen(false);
         }}
       />
