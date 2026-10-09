@@ -41,7 +41,7 @@ function OrderBook({ pair }) {
 }
 
 /** Рыночная карточка: пара, цена, график свечей или стакан. */
-export default function MarketCard({ pair, onOpenPicker, exchange }) {
+export default function MarketCard({ pair, onOpenPicker, exchange, levels = [] }) {
   const [tf, setTf] = useState("1h");
   const [view, setView] = useState("chart");
   const candles = useMemo(() => demoCandles(pair, tf), [pair, tf]);
@@ -104,7 +104,7 @@ export default function MarketCard({ pair, onOpenPicker, exchange }) {
             ))}
           </div>
           <div className="mt-1">
-            <CandleChart candles={candles} tfId={tf} />
+            <CandleChart candles={candles} tfId={tf} levels={levels} />
           </div>
         </>
       ) : (
