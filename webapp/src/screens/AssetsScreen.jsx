@@ -34,7 +34,7 @@ function EmptyState({ openScreen }) {
 
 /**
  * Активы на бирже. Показываем ТОЛЬКО то, что реально пришло с биржи.
- * Пока ключ не проверен сервером, данных нет — честно пишем об этом, без демо-списка монет.
+ * Пока ключ не проверен сервером, данных нет.
  */
 function ExchangeAssets({ exchange, openScreen }) {
   return (
@@ -91,7 +91,6 @@ function WalletAssets({ wallet, notify }) {
 
 export default function AssetsScreen({ openScreen, notify, goTab }) {
   const { exchange, wallet } = useConnections();
-  // Paper — отдельный режим и вкладка по умолчанию; реальные источники — рядом
   const [source, setSource] = useState("paper");
 
   return (
@@ -100,7 +99,7 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
         title="Активы"
         subtitle={
           source === "paper"
-            ? "Paper Trading · симуляция"
+            ? "Счёт"
             : source === "exchange"
             ? exchange
               ? `Источник: ${exchange.name}`
@@ -118,7 +117,7 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
             value={source}
             onChange={setSource}
             options={[
-              { id: "paper", label: "Paper" },
+              { id: "paper", label: "Счёт" },
               { id: "exchange", label: "Биржа" },
               { id: "wallet", label: "Кошелёк" },
             ]}
@@ -134,9 +133,7 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
           (wallet ? <WalletAssets wallet={wallet} notify={notify} /> : <EmptyState openScreen={openScreen} />)}
 
         <Notice icon={IconShield} className="animate-fade-up">
-          {source === "paper"
-            ? "Paper Trading — тренировочная симуляция в вашем браузере. WhaleUnion не принимает депозиты, не хранит средства и не отправляет транзакции."
-            : "Без адресов пополнения и без обмена внутри приложения. WhaleUnion не принимает депозиты и не хранит средства. Активы всегда остаются на вашем аккаунте биржи или в вашем кошельке."}
+          Активы счёта, биржи и кошелька.
         </Notice>
       </main>
     </>
