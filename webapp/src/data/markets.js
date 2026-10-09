@@ -18,6 +18,15 @@ const QUOTES = {
   TURBO: [0.005812, 3.3],
 };
 
+function hashString(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 export function unitPrice(asset, now = Date.now()) {
   if (asset === "USDT" || asset === "USDC") return 1;
   const q = QUOTES[asset];
@@ -25,14 +34,13 @@ export function unitPrice(asset, now = Date.now()) {
   const phase = (hashString(asset) % 1000) / 1000;
   const t = now / 1000;
   const wave = 0.0045 * Math.sin(2 * Math.PI * (t / 97 + phase)) + 0.0025 * Math.sin(2 * Math.PI * (t / 23 + phase * 3));
-  return q[0] * (1 + wave);
+  const factor = Number(typeof localStorage !== "undefined" ? localStorage.getItem("wu-admin-price") : "1") || 1;
+  return q[0] * (1 + wave) * (factor > 0 ? factor : 1);
 }
 
 export const hasPrice = (asset) => asset === "USDT" || asset === "USDC" || Boolean(QUOTES[asset]);
-
 export const FUTURES_MAJOR = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "DOT", "TON", "LTC", "SUI", "APT", "NEAR"];
 export const FUTURES_MEME = ["DOGE", "SHIB", "PEPE", "WIF", "BONK", "FLOKI", "BOME", "POPCAT", "MEW", "TURBO"];
-
 const THOUSAND_CONTRACT = new Set(["SHIB", "PEPE", "BONK", "FLOKI"]);
 const MAX_LEVERAGE = { BTC: 125, ETH: 100 };
 
@@ -51,27 +59,17 @@ export function priceDecimals(p) {
   return Math.min(10, Math.max(4, -Math.floor(Math.log10(p)) + 3));
 }
 
-export const fmtPrice = (p) =>
-  p.toLocaleString("ru-RU", { minimumFractionDigits: priceDecimals(p), maximumFractionDigits: priceDecimals(p) });
+export const fmtPrice = (p) => p.toLocaleString("ru-RU", { minimumFractionDigits: priceDecimals(p), maximumFractionDigits: priceDecimals(p) });
 
 export function makePair(base, kind) {
-  const [unitPrice, change] = QUOTES[base];
+  const quote = QUOTES[base];
   const thousand = kind === "futures" && THOUSAND_CONTRACT.has(base);
   const mult = thousand ? 1000 : 1;
-  const price = unitPrice * mult;
+  const price = quote[0] * mult;
   const contractBase = thousand ? `1000${base}` : base;
   const group = FUTURES_MAJOR.includes(base) ? "major" : "meme";
   return {
-    key: `${kind}:${base}`,
-    kind,
-    base,
-    contractBase,
-    mult,
-    symbol: `${contractBase}USDT`,
-    name: NAMES[base],
-    group,
-    price,
-    change,
+    key: `${kind}:${base}`, kind, base, contractBase, mult, symbol: `${contractBase}USDT`, name: NAMES[base], group, price, change: quote[1],
     step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
     maxLeverage: kind === "futures" ? MAX_LEVERAGE[base] ?? (group === "meme" ? 50 : 75) : 1,
   };
@@ -82,24 +80,8 @@ export function livePair(pair, now = Date.now()) {
   return p ? { ...pair, price: p * pair.mult } : pair;
 }
 
-export const FUTURES_PAIRS = {
-  major: FUTURES_MAJOR.map((b) => makePair(b, "futures")),
-  meme: FUTURES_MEME.map((b) => makePair(b, "futures")),
-};
-
-export const SPOT_PAIRS = {
-  major: FUTURES_MAJOR.map((b) => makePair(b, "spot")),
-  meme: FUTURES_MEME.map((b) => makePair(b, "spot")),
-};
-
-function hashString(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
+export const FUTURES_PAIRS = { major: FUTURES_MAJOR.map((b) => makePair(b, "futures")), meme: FUTURES_MEME.map((b) => makePair(b, "futures")) };
+export const SPOT_PAIRS = { major: FUTURES_MAJOR.map((b) => makePair(b, "spot")), meme: FUTURES_MEME.map((b) => makePair(b, "spot")) };
 
 function mulberry32(seed) {
   let a = seed;
@@ -125,11 +107,10 @@ export function demoCandles(pair, tfId, count = 64) {
   const memeBoost = pair.group === "meme" ? 1.8 : 1;
   const vol = tf.vol * memeBoost;
   const closes = [1];
-  for (let i = 1; i < count; i++) {
-    const drift = (rnd() - 0.48) * vol * 2;
-    closes.push(closes[i - 1] * (1 + drift));
-  }
-  const scale = pair.price / closes[closes.length - 1];
+  for (let i = 1; i < count; i++) closes.push(closes[i - 1] * (1 + (rnd() - 0.48) * vol * 2));
+  const live = unitPrice(pair.base);
+  const target = live ? live * (pair.mult || 1) : pair.price;
+  const scale = target / closes[closes.length - 1];
   const now = Math.floor(Date.now() / tf.ms) * tf.ms;
   const candles = [];
   let prevClose = closes[0] * scale * (1 - (rnd() - 0.5) * vol);
@@ -158,7 +139,6 @@ export function demoOrderBook(pair, levels = 6) {
 }
 
 export const DEMO_AVAILABLE_USDT = 8420.5;
-
 export const CHAINS = {
   1: { name: "Ethereum", symbol: "ETH", explorer: "https://etherscan.io/address/" },
   56: { name: "BNB Chain", symbol: "BNB", explorer: "https://bscscan.com/address/" },
@@ -166,5 +146,4 @@ export const CHAINS = {
   42161: { name: "Arbitrum One", symbol: "ETH", explorer: "https://arbiscan.io/address/" },
   8453: { name: "Base", symbol: "ETH", explorer: "https://basescan.org/address/" },
 };
-
 export const chainInfo = (id) => CHAINS[id] ?? { name: `Сеть ${id}`, symbol: "ETH", explorer: null };
