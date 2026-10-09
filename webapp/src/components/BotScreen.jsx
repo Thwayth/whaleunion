@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { closeMini, formatDuration, loadSetups, openFromSetup } from "../lib/simSession";
+import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession } from "../lib/simSession";
 import { signed } from "../lib/format";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
@@ -21,13 +21,17 @@ function bestOf(list) {
 export default function BotScreen({ balance = 0, onClose, onFinish }) {
   const [setups, setSetups] = useState([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("setups");
-  const [picked, setPicked] = useState(null);
-  const [left, setLeft] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [trades, setTrades] = useState([]);
+  const [tab, setTab] = useState("history");
+  const [session, setSession] = useState(() => loadSession());
+  const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
   const [more, setMore] = useState(false);
+  const [finishedId, setFinishedId] = useState(null);
+
+  const view = replaySession(session, now);
+  const picked = session?.position || null;
+  const running = view.running;
+  const trades = view.trades;
   const pnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
   const best = setups.length ? bestOf(setups) : null;
 
@@ -38,31 +42,37 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
 
   useEffect(() => {
     refresh();
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const onShow = () => setNow(Date.now());
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, []);
 
   useEffect(() => {
-    if (!running) return undefined;
-    const timer = setInterval(() => {
-      setLeft((value) => (value <= 1 ? (setRunning(false), 0) : value - 1));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [running]);
-
-  useEffect(() => {
-    if (!running || !picked) return undefined;
-    const timer = setTimeout(() => setTrades((list) => [closeMini(picked), ...list]), 25000 + Math.floor(Math.random() * 20000));
-    return () => clearTimeout(timer);
-  }, [running, picked, trades.length]);
-
-  useEffect(() => {
-    if (picked && !running && left === 0 && trades.length > 0) onFinish?.(pnl);
-  }, [running, left, picked, trades.length, onFinish, pnl]);
+    if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
+    setFinishedId(picked.openedAt);
+    onFinish?.(pnl);
+  }, [picked, running, trades.length, finishedId, onFinish, pnl]);
 
   const start = (setup) => {
-    setPicked(openFromSetup(setup));
-    setLeft(setup.minutes * 60);
-    setRunning(true);
+    const position = openFromSetup(setup);
+    position.endsAt = position.openedAt + setup.minutes * 60 * 1000;
+    const next = { position };
+    saveSession(next);
+    setSession(next);
+    setNow(Date.now());
     setTab("history");
+  };
+
+  const stop = () => {
+    if (!session?.position) return;
+    const next = { ...session, stoppedAt: Date.now() };
+    saveSession(next);
+    setSession(next);
+    setNow(Date.now());
   };
 
   return (
@@ -70,7 +80,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
       <header className="flex items-center gap-3 px-4 pb-3 pt-4">
         <button type="button" onClick={onClose} className="text-lg text-slate-300" aria-label="Назад">‹</button>
         <h1 className="flex-1 text-lg font-semibold">Бот</h1>
-        <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-slate-300">{running ? `ещё ${formatDuration(left)}` : "остановлен"}</span>
+        <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-slate-300">{running ? `ещё ${formatDuration(view.left)}` : "остановлен"}</span>
       </header>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-6">
         <div className="grid grid-cols-3 rounded-2xl border border-line p-1 text-xs">
@@ -78,7 +88,6 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
             <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-xl py-2 ${tab === id ? "bg-card text-white" : "text-slate-500"}`}>{label}</button>
           ))}
         </div>
-
         {tab === "setups" && (
           <>
             <button type="button" disabled={!best || running} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">Авто-выбор лучшего сетапа</button>
@@ -96,7 +105,6 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
             <button type="button" onClick={refresh} className="w-full text-center text-xs text-slate-500">Обновить сетапы</button>
           </>
         )}
-
         {tab === "history" && (
           <>
             {picked && (
@@ -104,7 +112,8 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
                 <div className="flex items-center justify-between"><h2 className="font-semibold">{picked.symbol}</h2><span>{picked.side} · {picked.leverage}x</span></div>
                 <p className="mt-2 text-slate-400">Маржа {picked.margin} USDT · {picked.source}</p>
                 <p className="mt-1 text-[12px] text-slate-500">ТВХ {priceText(picked.entry)} · ТП {priceText(picked.tp)} · СЛ {priceText(picked.sl)}</p>
-                <button type="button" onClick={() => setRunning(false)} className="mt-3 w-full rounded-2xl border border-line py-2.5 text-sm">Остановить</button>
+                <p className="mt-1 text-[12px] text-slate-500">{running ? "Сессия идёт, даже если закрыть приложение" : "Сессия завершена"}</p>
+                {running && <button type="button" onClick={stop} className="mt-3 w-full rounded-2xl border border-line py-2.5 text-sm">Остановить</button>}
               </section>
             )}
             {trades.length === 0 && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Закрытий пока нет</p>}
@@ -120,7 +129,6 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
             ))}
           </>
         )}
-
         {tab === "stats" && (
           <section className="wu-card px-4 py-4 text-sm">
             <h2 className="font-semibold">Статистика сессии</h2>
