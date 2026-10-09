@@ -1,4 +1,4 @@
-// Списки Paper Trading: открытые позиции (живой PNL) и история операций.
+// Открытые позиции и история операций.
 
 import { useState } from "react";
 import { fmtPrice } from "../data/markets";
@@ -11,14 +11,13 @@ import { PaperTag, fmtAmount, fmtUsd } from "./ui";
 const signedUsd = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUsd(Math.abs(v));
 const toneOf = (v) => (v > 0 ? "text-up" : v < 0 ? "text-down" : "text-slate-400");
 
-/** Открытые paper-позиции фьючерсов. */
 export function PaperPositions({ notify, filterSymbol }) {
   const { positions, now, run, busy } = usePaper();
   const [confirmId, setConfirmId] = useState(null);
   const list = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
 
   if (!list.length) {
-    return <div className="py-6 text-center text-sm text-slate-500">Открытых paper-позиций нет</div>;
+    return <div className="py-6 text-center text-sm text-slate-500">Открытых позиций нет</div>;
   }
 
   const close = async (id) => {
@@ -31,7 +30,7 @@ export function PaperPositions({ notify, filterSymbol }) {
       return;
     }
     hapticSuccess();
-    notify?.(`Позиция закрыта · PNL ${signedUsd(r.record.pnl)} USDT · PAPER`);
+    notify?.(`Позиция закрыта · PNL ${signedUsd(r.record.pnl)} USDT`);
   };
 
   return (
@@ -83,12 +82,7 @@ export function PaperPositions({ notify, filterSymbol }) {
             </div>
             {confirming ? (
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => close(p.id)}
-                  className="rounded-xl bg-accent py-2.5 text-xs font-semibold text-white transition hover:bg-[#4A8DF8] active:scale-[0.98] disabled:opacity-50"
-                >
+                <button type="button" disabled={busy} onClick={() => close(p.id)} className="rounded-xl bg-accent py-2.5 text-xs font-semibold text-white transition hover:bg-[#4A8DF8] active:scale-[0.98] disabled:opacity-50">
                   {busy ? "Закрываем…" : "Закрыть по рынку"}
                 </button>
                 <button type="button" disabled={busy} onClick={() => setConfirmId(null)} className="rounded-xl border border-line py-2.5 text-xs font-semibold text-slate-300">
@@ -96,14 +90,7 @@ export function PaperPositions({ notify, filterSymbol }) {
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  haptic("light");
-                  setConfirmId(p.id);
-                }}
-                className="mt-3 w-full rounded-xl border border-line py-2.5 text-xs font-semibold text-slate-200 transition hover:border-accent/40 active:scale-[0.98]"
-              >
+              <button type="button" onClick={() => { haptic("light"); setConfirmId(p.id); }} className="mt-3 w-full rounded-xl border border-line py-2.5 text-xs font-semibold text-slate-200 transition hover:border-accent/40 active:scale-[0.98]">
                 Закрыть позицию
               </button>
             )}
@@ -114,41 +101,26 @@ export function PaperPositions({ notify, filterSymbol }) {
   );
 }
 
-// ---------- История ----------
-
 const REASON = { manual: "вручную", tp: "по TP", sl: "по SL", liq: "ликвидация" };
 
-/** Описание записи истории: заголовок, подпись, сумма и её тон. */
 function describe(h) {
   switch (h.type) {
     case "add":
-      return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Added funds", tone: "text-up" };
+      return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Пополнение", tone: "text-up" };
     case "remove":
-      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Removed from Paper Portfolio", tone: "text-slate-200" };
+      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Снято с баланса", tone: "text-slate-200" };
     case "swap":
-      return {
-        title: `${fmtAmount(h.fromAsset, h.fromAmount)} ${h.fromAsset} → ${fmtAmount(h.toAsset, h.toAmount)} ${h.toAsset}`,
-        label: "Swap",
-        tone: "text-slate-100",
-      };
+      return { title: `${fmtAmount(h.fromAsset, h.fromAmount)} ${h.fromAsset} → ${fmtAmount(h.toAsset, h.toAmount)} ${h.toAsset}`, label: "Обмен", tone: "text-slate-100" };
     case "spot_buy":
-      return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: `Spot · покупка по ${fmtPrice(h.price)}`, tone: "text-up" };
+      return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: `Спот · покупка по ${fmtPrice(h.price)}`, tone: "text-up" };
     case "spot_sell":
-      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: `Spot · продажа по ${fmtPrice(h.price)}`, tone: "text-slate-200" };
+      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: `Спот · продажа по ${fmtPrice(h.price)}`, tone: "text-slate-200" };
     case "fut_open":
-      return {
-        title: `${h.symbol} ${h.side === "long" ? "Long" : "Short"} ${h.leverage}×`,
-        label: `Futures · открыта, маржа ${fmtUsd(h.margin)} USDT`,
-        tone: "text-slate-100",
-      };
+      return { title: `${h.symbol} ${h.side === "long" ? "Long" : "Short"} ${h.leverage}×`, label: `Фьючерс · открыта, маржа ${fmtUsd(h.margin)} USDT`, tone: "text-slate-100" };
     case "fut_close":
-      return {
-        title: `${signedUsd(h.pnl)} USDT`,
-        label: `Futures · ${h.symbol} закрыта ${REASON[h.reason] ?? ""}`,
-        tone: toneOf(h.pnl),
-      };
+      return { title: `${signedUsd(h.pnl)} USDT`, label: `Фьючерс · ${h.symbol} закрыта ${REASON[h.reason] ?? ""}`, tone: toneOf(h.pnl) };
     case "reset":
-      return { title: "Портфель сброшен", label: "Reset", tone: "text-slate-300" };
+      return { title: "Портфель сброшен", label: "Сброс", tone: "text-slate-300" };
     default:
       return { title: h.type, label: "", tone: "text-slate-300" };
   }
@@ -170,17 +142,11 @@ export function PaperHistory({ limit }) {
     <div>
       <div className="grid grid-cols-3 rounded-xl bg-ink p-1">
         {FILTERS.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            onClick={() => setFilter(x.id)}
-            className={`rounded-lg py-1.5 text-xs font-medium transition ${filter === x.id ? "bg-card text-white shadow" : "text-slate-500 hover:text-slate-300"}`}
-          >
+          <button key={x.id} type="button" onClick={() => setFilter(x.id)} className={`rounded-lg py-1.5 text-xs font-medium transition ${filter === x.id ? "bg-card text-white shadow" : "text-slate-500 hover:text-slate-300"}`}>
             {x.label}
           </button>
         ))}
       </div>
-
       {list.length ? (
         <ul className="mt-2 divide-y divide-line/60">
           {list.map((h) => {
