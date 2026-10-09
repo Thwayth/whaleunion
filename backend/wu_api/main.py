@@ -157,6 +157,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="WhaleUnion Core API", version="1.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from deposit_routes import router as deposit_router
+app.include_router(deposit_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
