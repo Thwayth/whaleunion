@@ -248,6 +248,18 @@ async def ready():
     return JSONResponse(h, status_code=200 if h["db"] == "ok" else 503)
 
 
+@app.get("/api/admin/me")
+async def admin_me(authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.startswith("tma "):
+        return {"admin": False}
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError:
+        return {"admin": False}
+    admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+    return {"admin": bool(admin_id) and user.id == admin_id}
+
+
 @app.get("/api/market/spikes")
 async def market_spikes():
     now = time.time() * 1000
