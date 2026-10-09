@@ -7,10 +7,21 @@ export function adminId() {
   return String(import.meta.env.VITE_ADMIN_ID || "").trim();
 }
 
-export function isAdmin(user = getTelegramUser()) {
-  const id = adminId();
-  if (!id) return Boolean(user?.id);
-  return String(user?.id) === id;
+export function isAdmin() {
+  return false;
+}
+
+export async function checkServerAdmin() {
+  try {
+    const { getInitData } = await import("./telegram");
+    const res = await fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/admin/me`, {
+      headers: { Authorization: `tma ${getInitData()}` },
+    });
+    const data = await res.json();
+    return Boolean(data.admin);
+  } catch {
+    return false;
+  }
 }
 
 export function loadHoldingsOverride() {
