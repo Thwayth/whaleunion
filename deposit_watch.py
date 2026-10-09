@@ -1,36 +1,31 @@
 """
-Автозачисление по уникальной сумме.
+Автозачисление пополнений по уникальной сумме.
 
-Пользователь просит 10 USDT в сети bep20. Бот выдаёт 10.017.
-Хвост закреплён за заявкой на 60 минут. Проверщик ищет входящий USDT
-на общий адрес и зачисляет один раз по hash.
+Пользователь просит 10 USDT в сети TRC20 — бот выдаёт 10.017. Хвост закреплён за
+заявкой на 60 минут (и ещё сутки ловим позднюю оплату). Проверщик раз в 30 секунд
+смотрит входящие USDT на общий адрес и зачисляет заявку один раз по hash транзакции.
+Состояние — в Postgres (схема wallet), поэтому деплой и перезапуск ничего не теряют.
 
 Ключи читаются из окружения Render:
-  ETHERSCAN_API_KEY  — BEP20 (chainid 56) и ERC20 (chainid 1)
-  TRONGRID_API_KEY   — TRC20
-  SOLANA_RPC_URL     — Solana
-
-Зачисление сейчас пишет заявку в data/deposits.json и шлёт сообщения.
-Подключение к paper-ledger — функция credit_ledger(), её надо связать
-с wu.paper fund, когда будет общий db-пул в процессе бота.
+  ETHERSCAN_API_KEY  — BEP20 (chainid 56) и ERC20 (chainid 1), Etherscan API v2
+  TRONGRID_API_KEY   — TRC20 (необязательно, без него ниже лимиты)
+Solana пока проверяется вручную: админ зачисляет командой /credit.
 """
 from __future__ import annotations
 
 import asyncio
-import json
+import logging
 import os
-import time
-from pathlib import Path
+from datetime import datetime, timezone
+from decimal import Decimal
 
 import aiohttp
 
-DATA = Path(os.getenv("DEPOSIT_DB", "data/deposits.json"))
-ADDRESSES = {
-    "bep20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
-    "erc20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
-    "trc20": "TFqgnafWUGYMgRKbCeahAkTZpqHTuPrMZw",
-    "sol": "7jaNmT29binqvTtpPA8F28EJYZSXdW9G1wpELFqwgNjr",
-}
+from services import wallet
+from services.wallet import ADDRESSES
+
+log = logging.getLogger("deposit_watch")
+
 USDT = {
     "bep20": "0x55d398326f99059fF775485246999027B3197955",
     "erc20": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
@@ -38,125 +33,100 @@ USDT = {
     "sol": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
 }
 DECIMALS = {"bep20": 18, "erc20": 6, "trc20": 6, "sol": 6}
-TTL = 60 * 60
+INTERVAL = 30
 
 
-def _load():
-    if not DATA.exists():
-        return {"invoices": [], "seen": []}
-    return json.loads(DATA.read_text())
+def _amount(raw: str, network: str) -> Decimal:
+    # точно, без float: 10017000 / 10^6 = 10.017
+    return (Decimal(int(raw or "0")) / (Decimal(10) ** DECIMALS[network])).quantize(Decimal("0.000001"))
 
 
-def _save(db):
-    DATA.parent.mkdir(parents=True, exist_ok=True)
-    DATA.write_text(json.dumps(db, ensure_ascii=False, indent=2))
+async def _get(session: aiohttp.ClientSession, url: str, headers: dict | None = None) -> dict:
+    async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+        return await resp.json(content_type=None)
 
 
-def create_invoice(user_id: int, network: str, amount: float) -> dict:
-    if network not in ADDRESSES:
-        raise ValueError("network")
-    db = _load()
-    used = {i["tail"] for i in db["invoices"] if i["status"] == "pending" and i["network"] == network}
-    tail = 1
-    while tail in used and tail < 900:
-        tail += 1
-    exact = round(float(amount) + tail / 1000, 3)
-    invoice = {
-        "id": f"{user_id}-{int(time.time())}",
-        "user_id": user_id,
-        "network": network,
-        "amount": exact,
-        "tail": tail,
-        "address": ADDRESSES[network],
-        "status": "pending",
-        "created": time.time(),
-        "tx": None,
-    }
-    db["invoices"].append(invoice)
-    _save(db)
-    return invoice
-
-
-async def _get(session, url, headers=None):
-    async with session.get(url, headers=headers, timeout=20) as resp:
-        return await resp.json()
-
-
-async def _incoming(session, network: str):
+async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[str, Decimal, datetime]]:
+    """Последние входящие USDT на адрес платформы: [(tx_hash, сумма, время)]."""
     if network in ("bep20", "erc20"):
         key = os.getenv("ETHERSCAN_API_KEY", "")
+        if not key:
+            log.warning("ETHERSCAN_API_KEY не задан — %s не проверяется", network)
+            return []
         chainid = 56 if network == "bep20" else 1
         url = (
             "https://api.etherscan.io/v2/api?chainid=%s&module=account&action=tokentx"
-            "&contractaddress=%s&address=%s&sort=desc&apikey=%s"
+            "&contractaddress=%s&address=%s&page=1&offset=100&sort=desc&apikey=%s"
             % (chainid, USDT[network], ADDRESSES[network], key)
         )
         data = await _get(session, url)
-        rows = data.get("result") or []
+        rows = data.get("result")
         if not isinstance(rows, list):
+            if data.get("message") not in ("No transactions found",):
+                log.warning("Etherscan %s: %s", network, str(rows or data)[:200])
             return []
         out = []
         for row in rows:
-            if row.get("to", "").lower() != ADDRESSES[network].lower():
+            if (row.get("to") or "").lower() != ADDRESSES[network].lower():
                 continue
-            amount = int(row.get("value", "0")) / (10 ** DECIMALS[network])
-            out.append((row.get("hash"), round(amount, 3)))
+            ts = datetime.fromtimestamp(int(row.get("timeStamp") or 0), tz=timezone.utc)
+            out.append((row.get("hash"), _amount(row.get("value"), network), ts))
         return out
+
     if network == "trc20":
-        url = "https://api.trongrid.io/v1/accounts/%s/transactions/trc20?limit=50&contract_address=%s" % (
-            ADDRESSES["trc20"], USDT["trc20"]
+        url = (
+            "https://api.trongrid.io/v1/accounts/%s/transactions/trc20?limit=100&only_to=true&contract_address=%s"
+            % (ADDRESSES["trc20"], USDT["trc20"])
         )
-        headers = {"TRON-PRO-API-KEY": os.getenv("TRONGRID_API_KEY", "")}
-        data = await _get(session, url, headers)
+        key = os.getenv("TRONGRID_API_KEY", "")
+        data = await _get(session, url, {"TRON-PRO-API-KEY": key} if key else None)
+        if not data.get("success", True):
+            log.warning("TronGrid: %s", str(data)[:200])
         out = []
         for row in data.get("data") or []:
             if row.get("to") != ADDRESSES["trc20"]:
                 continue
-            amount = int(row.get("value", "0")) / 1_000_000
-            out.append((row.get("transaction_id"), round(amount, 3)))
+            ts = datetime.fromtimestamp(int(row.get("block_timestamp") or 0) / 1000, tz=timezone.utc)
+            out.append((row.get("transaction_id"), _amount(row.get("value"), "trc20"), ts))
         return out
-    return []
+
+    return []  # sol — ручная проверка
 
 
-async def scan_once():
-    db = _load()
-    now = time.time()
-    pending = [i for i in db["invoices"] if i["status"] == "pending" and now - i["created"] < TTL]
-    if not pending:
+async def scan_once() -> list[dict]:
+    """Один проход: истечь старые заявки, зачислить найденные переводы."""
+    await wallet.expire_deposits()
+    networks = [n for n in await wallet.networks_to_watch() if n in wallet.AUTO_DEPOSIT_NETWORKS]
+    if not networks:
         return []
-    credited = []
+    credited: list[dict] = []
     async with aiohttp.ClientSession() as session:
-        by_net = {}
-        for net in {i["network"] for i in pending}:
+        for net in networks:
             try:
-                by_net[net] = await _incoming(session, net)
-            except Exception:
-                by_net[net] = []
-    seen = set(db["seen"])
-    for inv in db["invoices"]:
-        if inv["status"] != "pending":
-            continue
-        if now - inv["created"] >= TTL:
-            inv["status"] = "expired"
-            continue
-        for tx, amount in by_net.get(inv["network"], []):
-            if tx in seen or abs(amount - inv["amount"]) > 0.0001:
+                txs = await incoming(session, net)
+            except Exception as e:  # сеть/API недоступны — попробуем в следующий раз
+                log.warning("Не удалось получить переводы %s: %s", net, e)
                 continue
-            inv["status"] = "credited"
-            inv["tx"] = tx
-            seen.add(tx)
-            credited.append(inv)
-            break
-    db["seen"] = list(seen)[-5000:]
-    _save(db)
+            for tx_hash, amount, ts in txs:
+                dep = await wallet.match_deposit(net, tx_hash, amount, ts)
+                if dep:
+                    log.info("Зачислено пополнение #%s: %s USDT %s tx=%s", dep["id"], dep["amount"], net, tx_hash)
+                    credited.append(dep)
     return credited
 
 
-async def watch_loop(on_credit):
+async def watch_loop(on_credit) -> None:
+    """Бесконечный цикл проверки; on_credit(deposit) — уведомить пользователя и админа."""
+    log.info("Проверка пополнений запущена (каждые %s с)", INTERVAL)
     while True:
         try:
-            for inv in await scan_once():
-                await on_credit(inv)
+            for dep in await scan_once():
+                try:
+                    await on_credit(dep)
+                except Exception:
+                    log.exception("Не удалось отправить уведомление о пополнении #%s", dep.get("id"))
+        except asyncio.CancelledError:
+            raise
         except Exception:
-            pass
-        await asyncio.sleep(30)
+            log.exception("Ошибка проверки пополнений")
+        await asyncio.sleep(INTERVAL)

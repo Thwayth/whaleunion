@@ -1,41 +1,94 @@
-"""Ручки Mini App: создать заявку и спросить статус. Без сообщений боту."""
-from fastapi import APIRouter, HTTPException
+"""
+Ручки Mini App для кошелька реальных USDT.
+
+Все маршруты требуют  Authorization: tma <Telegram initData>: пользователь берётся
+только из проверенной подписи, а не из тела запроса.
+"""
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from deposit_watch import ADDRESSES, _load, create_invoice
+from services import wallet
+from wu_api.auth import AuthError, verify_init_data
+from wu_api.config import settings
 
 router = APIRouter()
 
 
-class DepositIn(BaseModel):
-    network: str = Field(pattern="^(bep20|erc20|trc20|sol)$")
-    amount: float = Field(gt=0, le=100000)
-    userId: int
+def telegram_id(authorization: str | None = Header(default=None)) -> int:
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    try:
+        return verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age).id
+    except AuthError as e:
+        raise HTTPException(401, f"Недействительные данные Telegram: {e}")
 
 
-@router.post("/api/deposit")
-async def open_deposit(body: DepositIn):
-    invoice = create_invoice(body.userId, body.network, body.amount)
+def _money(v) -> str:
+    return format(Decimal(v).normalize(), "f") if v is not None else None
+
+
+def _deposit_out(d: dict) -> dict:
     return {
-        "id": invoice["id"],
-        "network": invoice["network"],
-        "amount": invoice["amount"],
-        "address": invoice["address"],
-        "status": invoice["status"],
+        "id": d["id"], "network": d["network"], "amount": _money(d["amount"]),
+        "address": d["address"], "status": d["status"], "tx": d["tx_hash"],
+        "expiresAt": d["expires_at"].isoformat(),
     }
 
 
-@router.get("/api/deposit/{invoice_id}")
-async def deposit_status(invoice_id: str):
-    db = _load()
-    for inv in db["invoices"]:
-        if inv["id"] == invoice_id:
-            return {"id": inv["id"], "status": inv["status"], "amount": inv["amount"], "tx": inv["tx"]}
-    raise HTTPException(404, "заявка не найдена")
+class DepositIn(BaseModel):
+    network: str = Field(pattern="^(bep20|erc20|trc20)$")
+    amount: str = Field(pattern=r"^\d{1,6}(\.\d{1,2})?$")
+
+
+class WithdrawIn(BaseModel):
+    network: str = Field(pattern="^(bep20|erc20|trc20|sol)$")
+    amount: str = Field(pattern=r"^\d{1,9}(\.\d{1,6})?$")
+    address: str = Field(min_length=20, max_length=64)
+
+
+@router.post("/api/deposit")
+async def open_deposit(body: DepositIn, tg: int = Depends(telegram_id)):
+    return _deposit_out(await wallet.create_deposit(tg, body.network, Decimal(body.amount)))
+
+
+@router.get("/api/deposit/{deposit_id}")
+async def deposit_status(deposit_id: int, tg: int = Depends(telegram_id)):
+    dep = await wallet.get_deposit(deposit_id, tg)
+    if not dep:
+        raise HTTPException(404, "Заявка не найдена")
+    return _deposit_out(dep)
 
 
 @router.get("/api/deposit-address/{network}")
 async def deposit_address(network: str):
-    if network not in ADDRESSES:
-        raise HTTPException(404, "сеть не найдена")
-    return {"network": network, "address": ADDRESSES[network]}
+    if network not in wallet.ADDRESSES:
+        raise HTTPException(404, "Сеть не найдена")
+    return {"network": network, "address": wallet.ADDRESSES[network]}
+
+
+@router.get("/api/wallet")
+async def wallet_overview(offset: int = 0, limit: int = 20, tg: int = Depends(telegram_id)):
+    limit = max(1, min(limit, 50))
+    b = await wallet.balance(tg)
+    h = await wallet.history(tg, limit, max(0, offset))
+    return {
+        "balance": {k: _money(v) for k, v in b.items()},
+        "withdraw": {"min": _money(wallet.RULES.min_amount),
+                     "fees": {n: _money(f) for n, f in wallet.RULES.fees.items()}},
+        "history": h,
+    }
+
+
+@router.post("/api/withdraw")
+async def withdraw(body: WithdrawIn, tg: int = Depends(telegram_id),
+                   idempotency_key: str | None = Header(default=None)):
+    if not idempotency_key or not (8 <= len(idempotency_key) <= 100):
+        raise HTTPException(400, "Нужен заголовок Idempotency-Key (8–100 символов)")
+    w = await wallet.request_withdrawal(tg, f"api:{tg}:{idempotency_key}", body.network,
+                                        Decimal(body.amount), body.address)
+    # Уведомление админу отправляет бот (см. handlers/wallet.py → notify_new_withdrawal)
+    from handlers.wallet import notify_new_withdrawal
+    await notify_new_withdrawal(w)
+    return {"id": w["id"], "status": w["status"], "amount": _money(w["amount"]), "fee": _money(w["fee"])}

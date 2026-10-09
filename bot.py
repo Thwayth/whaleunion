@@ -23,6 +23,8 @@ from config import config
 from database import db
 from handlers import get_routers
 from handlers.errors import global_error_handler
+from handlers import wallet as wallet_handlers
+from services import wallet as wallet_service
 
 # Core API живёт в backend/ (пакет wu_api)
 sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
@@ -30,6 +32,7 @@ from wu_api.main import app as core_api  # noqa: E402
 from wu_api.migrate import run_migrations  # noqa: E402
 
 _status = {"bot": "starting"}
+_background: set[asyncio.Task] = set()
 
 
 async def set_commands(bot: Bot) -> None:
@@ -37,6 +40,7 @@ async def set_commands(bot: Bot) -> None:
     await bot.set_my_commands([
         BotCommand(command="start", description="🐋 Запустить WhaleUnion"),
         BotCommand(command="menu", description="💰 Главная и баланс"),
+        BotCommand(command="wallet", description="💳 Кошелёк: пополнить, вывести, история"),
     ])
     # Синяя кнопка слева от поля ввода открывает Mini App
     if config.webapp_url:
@@ -48,6 +52,14 @@ async def set_commands(bot: Bot) -> None:
 async def on_startup(bot: Bot) -> None:
     await db.connect()
     await set_commands(bot)
+    wallet_handlers.set_bot(bot)
+    # Автозачисление пополнений: нужен Postgres (схема wallet)
+    if wallet_service.enabled():
+        from deposit_watch import watch_loop
+        task = asyncio.create_task(watch_loop(wallet_handlers.notify_deposit_credited), name="deposit_watch")
+        _background.add(task)
+    else:
+        logging.warning("DATABASE_URL не задан — кошелёк и автозачисление пополнений выключены")
     me = await bot.get_me()
     _status["bot"] = f"running as @{me.username}"
     logging.info("WhaleUnion запущен как @%s", me.username)
@@ -56,6 +68,9 @@ async def on_startup(bot: Bot) -> None:
 
 
 async def on_shutdown(bot: Bot) -> None:
+    for task in _background:
+        task.cancel()
+    await wallet_service.close()
     await db.close()
     _status["bot"] = "stopped"
     logging.info("WhaleUnion остановлен")
