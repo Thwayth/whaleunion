@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { money, pct, signed, tone } from "../lib/format";
 import { IconArrowDown, IconArrowUp } from "./Icons";
-import { DemoBadge } from "./ui";
 import DepositRateBar from "./DepositRateBar";
 
 /** Плавный «доезд» числа до нового значения (ease-out, ~0.8 c). */
@@ -49,8 +48,6 @@ function PnlCell({ label, value }) {
 export default function BalanceCard({
   data,
   loading,
-  demo = true,
-  badge = "Демо — не реальный баланс",
   changeLabel = "за 24 ч",
   deposit = 0,
   onInfo,
@@ -75,7 +72,6 @@ export default function BalanceCard({
       <div className="relative">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm text-slate-400">Общий баланс</span>
-          {demo && <DemoBadge>{badge}</DemoBadge>}
         </div>
 
         <div className="mt-1.5 flex items-baseline gap-2">

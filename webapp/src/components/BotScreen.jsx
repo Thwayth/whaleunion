@@ -73,9 +73,6 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
         <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-slate-300">{running ? `ещё ${formatDuration(left)}` : "остановлен"}</span>
       </header>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-6">
-        <p className="rounded-2xl bg-amber-200/90 px-3.5 py-2.5 text-[12px] font-semibold text-amber-950">
-          Демо: сделки смоделированы, реальной торговли нет. Цены берутся с Binance, результат каждой сделки случайный и на баланс не влияет.
-        </p>
         <div className="grid grid-cols-3 rounded-2xl border border-line p-1 text-xs">
           {[["setups", "Сетапы"], ["history", "История"], ["stats", "Статистика"]].map(([id, label]) => (
             <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-xl py-2 ${tab === id ? "bg-card text-white" : "text-slate-500"}`}>{label}</button>
