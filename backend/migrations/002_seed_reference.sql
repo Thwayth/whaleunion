@@ -28,5 +28,5 @@ SELECT CASE WHEN code IN ('SHIB', 'PEPE', 'BONK', 'FLOKI') THEN '1000' || code E
 ON CONFLICT (symbol) DO NOTHING;
 
 INSERT INTO wu.paper_defaults (asset, amount) VALUES
-  ('USDT', 10000), ('USDC', 2500), ('BTC', 0.15), ('ETH', 1.8), ('SOL', 25), ('BNB', 3)
+  ('USDT', 0)
 ON CONFLICT (asset) DO NOTHING;
