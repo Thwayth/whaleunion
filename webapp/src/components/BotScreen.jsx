@@ -79,7 +79,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
     <div className="fixed inset-0 z-50 flex flex-col bg-ink text-slate-100">
       <header className="flex items-center gap-3 px-4 pb-3 pt-4">
         <button type="button" onClick={onClose} className="text-lg text-slate-300" aria-label="Назад">‹</button>
-        <h1 className="flex-1 text-lg font-semibold">Бот</h1>
+        <h1 className="flex-1 text-lg font-semibold">Торговый бот</h1>
         <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-slate-300">{running ? `ещё ${formatDuration(view.left)}` : "остановлен"}</span>
       </header>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-6">
@@ -88,6 +88,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
             <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-xl py-2 ${tab === id ? "bg-card text-white" : "text-slate-500"}`}>{label}</button>
           ))}
         </div>
+
         {tab === "setups" && (
           <>
             <button type="button" disabled={!best || running} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">Авто-выбор лучшего сетапа</button>
@@ -105,6 +106,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
             <button type="button" onClick={refresh} className="w-full text-center text-xs text-slate-500">Обновить сетапы</button>
           </>
         )}
+
         {tab === "history" && (
           <>
             {picked && (
@@ -129,6 +131,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
             ))}
           </>
         )}
+
         {tab === "stats" && (
           <section className="wu-card px-4 py-4 text-sm">
             <h2 className="font-semibold">Статистика сессии</h2>
