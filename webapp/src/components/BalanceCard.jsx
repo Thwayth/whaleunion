@@ -50,6 +50,7 @@ export default function BalanceCard({
   loading,
   changeLabel = "за 24 ч",
   deposit = 0,
+  rate,
   onInfo,
 }) {
   const animated = useCountUp(data.balance);
@@ -82,7 +83,7 @@ export default function BalanceCard({
           <span className="text-sm font-medium text-accent-soft">USDT</span>
         </div>
 
-        <DepositRateBar deposit={deposit} onInfo={onInfo} />
+        <DepositRateBar deposit={deposit} rate={rate} onInfo={onInfo} />
 
         <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-ink/50 px-2.5 py-1 text-xs">
           <span className={`font-semibold ${tone(ch.value)}`}>
