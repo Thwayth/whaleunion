@@ -267,6 +267,105 @@ async def market_spikes():
     return {"spikes": live, "serverTime": int(now)}
 
 
+async def _require_admin(authorization: str | None):
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError as e:
+        raise HTTPException(401, str(e))
+    admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+    if not admin_id or user.id != admin_id:
+        raise HTTPException(403, "Только админ")
+    return user
+
+
+async def _ensure_overrides():
+    async with state.pool.acquire() as c:
+        await c.execute("""
+            create table if not exists wu.admin_overrides (
+                telegram_id bigint primary key,
+                listing_rate numeric,
+                updated_at timestamptz default now()
+            )
+        """)
+
+
+@app.get("/api/me/override")
+async def my_override(authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.startswith("tma "):
+        return {"listingRate": None}
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError:
+        return {"listingRate": None}
+    if not state.pool:
+        return {"listingRate": None}
+    await _ensure_overrides()
+    async with state.pool.acquire() as c:
+        rate = await c.fetchval("select listing_rate from wu.admin_overrides where telegram_id = $1", user.id)
+    return {"listingRate": float(rate) if rate is not None else None}
+
+
+@app.post("/api/admin/user")
+async def admin_user(request: Request, authorization: str | None = Header(default=None)):
+    await _require_admin(authorization)
+    if not state.paper:
+        raise HTTPException(503, "Сервис временно недоступен")
+    body = await request.json()
+    try:
+        telegram_id = int(body.get("telegramId") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Неверный ID")
+    if telegram_id <= 0:
+        raise HTTPException(400, "Введите Telegram ID")
+
+    account_id = await state.paper.ensure_account(telegram_id, None, None)
+    snapshot = await state.paper.state(account_id)
+    balances = snapshot.get("balances") or {}
+    current = Decimal(str((balances.get("USDT") or {}).get("available") or "0"))
+    result = {"telegramId": telegram_id, "balance": format(current, "f")}
+
+    if body.get("balance") not in (None, ""):
+        target = Decimal(str(body.get("balance")).replace(",", ".").replace(" ", ""))
+        if target < 0:
+            raise HTTPException(400, "Баланс не может быть отрицательным")
+        diff = (target - current).quantize(Decimal("0.01"))
+        if abs(diff) >= Decimal("1"):
+            key = f"admin:{telegram_id}:{int(time.time() * 1000)}"
+            if diff > 0:
+                left = diff
+                while left > 0:
+                    chunk = min(left, Decimal("999999"))
+                    await state.paper.add_funds(account_id, f"{key}:{left}", "USDT", chunk)
+                    left -= chunk
+            else:
+                await state.paper.remove_funds(account_id, key, "USDT", abs(diff))
+        snapshot = await state.paper.state(account_id)
+        current = Decimal(str((snapshot.get("balances") or {}).get("USDT", {}).get("available") or "0"))
+        result["balance"] = format(current, "f")
+
+    if body.get("listingRate") not in (None, ""):
+        rate = Decimal(str(body.get("listingRate")).replace(",", "."))
+        if rate < 0 or rate > 100:
+            raise HTTPException(400, "Процент от 0 до 100")
+        await _ensure_overrides()
+        async with state.pool.acquire() as c:
+            await c.execute(
+                "insert into wu.admin_overrides (telegram_id, listing_rate) values ($1, $2) "
+                "on conflict (telegram_id) do update set listing_rate = excluded.listing_rate, updated_at = now()",
+                telegram_id, rate,
+            )
+        result["listingRate"] = float(rate)
+        if body.get("credit"):
+            bonus = (current * rate / Decimal("100")).quantize(Decimal("0.01"))
+            if bonus >= 1:
+                await state.paper.add_funds(account_id, f"admin-rate:{telegram_id}:{int(time.time() * 1000)}", "USDT", bonus)
+                result["credited"] = format(bonus, "f")
+
+    return result
+
+
 @app.post("/api/admin/spike")
 async def admin_spike(request: Request, authorization: str | None = Header(default=None)):
     if not authorization or not authorization.startswith("tma "):
