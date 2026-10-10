@@ -581,9 +581,9 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
 
   const isFutures = market === "futures";
   const pairs = isFutures ? FUTURES_PAIRS : SPOT_PAIRS;
-  const basePair = findPair(pairs, isFutures ? futuresKey : spotKey);
-  // Единый источник цен: пара с ценой на текущий тик
-  const pair = useMemo(() => livePair(basePair, now), [basePair, now]);
+  const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
+  const pair = useMemo(() => (basePair ? livePair(basePair, now) : null), [basePair, now]);
+  const openPositions = Array.isArray(positions) ? positions : [];
   const paper = account === "paper";
 
   return (
@@ -650,13 +650,14 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           />
         </div>
 
+        {pair && (
         <MarketCard
           key={basePair.key}
           pair={pair}
           exchange={exchange}
           onOpenPicker={() => setPickerOpen(true)}
           levels={(() => {
-            const pos = positions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
+            const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
             if (!pos) return [];
             return [
               { price: Number(pos.entry), label: "Вход", color: "#60A5FA" },
@@ -665,6 +666,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             ].filter(Boolean);
           })()}
         />
+        )}
 
         {!paper && !exchange && (
           <Notice icon={IconLink} className="animate-fade-up">
@@ -673,6 +675,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           </Notice>
         )}
 
+        {pair && (
         <div key={`${account}:${market}:${basePair.key}`}>
           {isFutures ? (
             <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
@@ -680,11 +683,12 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             <SpotForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
           )}
         </div>
+        )}
 
         {paper && isFutures && (
           <section className="wu-card p-4 animate-fade-up">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-white">Paper-позиции {positions.length ? `· ${positions.length}` : ""}</h2>
+              <h2 className="text-[15px] font-semibold text-white">Paper-позиции {openPositions.length ? `· ${openPositions.length}` : ""}</h2>
               <button type="button" onClick={() => goTab?.("assets")} className="text-xs font-medium text-accent-soft hover:text-white">
                 Портфель →
               </button>
