@@ -629,6 +629,8 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             </button>
           </div>
         )}
+
+        <div className="animate-fade-up">
           <Segmented
             size="lg"
             value={market}
