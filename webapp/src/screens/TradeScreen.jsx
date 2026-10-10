@@ -92,7 +92,7 @@ function OrderFooter({ account, exchange, label, variant, onSubmit, openScreen, 
         </Button>
         <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
           <PaperTag />
-          <span>Paper-ордер исполняется только в симуляции по демо-цене. На биржу ничего не отправляется.</span>
+          <span>Ордер исполняется по текущей цене счёта.</span>
         </p>
       </div>
     );
@@ -164,7 +164,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
   if (!(m > 0)) errors.margin = "Укажите сумму больше нуля";
   else if (tooManyDecimals(margin, 2)) errors.margin = "Не больше 2 знаков после запятой";
   else if (m < 5) errors.margin = "Минимум 5 USDT";
-  else if (m + (calc?.fee ?? 0) > available + 1e-9) errors.margin = paper ? "Недостаточно USDT в paper-портфеле (с учётом комиссии)" : "Больше доступного баланса";
+  else if (m + (calc?.fee ?? 0) > available + 1e-9) errors.margin = "Недостаточно USDT";
   if (tpsl && entry > 0) {
     const t = num(tp);
     const s = num(sl);
@@ -202,7 +202,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
       return setServerError(r.error);
     }
     hapticSuccess();
-    notify(`PAPER · ${pair.symbol} ${long ? "Long" : "Short"} ${lev}× открыта по ${fmtPrice(r.record.entry)}`);
+    notify(`${pair.symbol} ${long ? "Long" : "Short"} ${lev}× открыта по ${fmtPrice(r.record.entry)}`);
     setMargin("");
     setTp("");
     setSl("");
@@ -226,7 +226,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
 
       {paper ? (
         <div className="rounded-xl bg-ink px-3 py-2 text-center text-xs text-slate-400">
-          Рыночный ордер · в Paper-режиме позиции открываются по текущей демо-цене
+          Рыночный ордер · позиция открывается по текущей цене
         </div>
       ) : (
         <Segmented
@@ -306,8 +306,8 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
           error={show("margin")}
           hint={
             paper
-              ? `Доступно: ${money(available)} USDT · paper-портфель`
-              : `Доступно: ${money(available)} USDT · демо, не реальный баланс`
+              ? `Доступно: ${money(available)} USDT`
+              : `Доступно: ${money(available)} USDT`
           }
         />
         <PercentButtons
@@ -351,7 +351,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
         <Row label="Объём позиции" value={calc ? `${money(calc.notional)} USDT` : "—"} />
         <Row label="Количество" value={calc ? `${fmtQty(calc.qty, pair.step)} ${pair.contractBase}` : "—"} />
         <Row label="Цена ликвидации ≈" value={calc ? fmtPrice(calc.liq) : "—"} valueClass={calc ? "text-amber-300" : "text-slate-200"} />
-        {paper && <Row label="Комиссия симуляции" value={calc ? `${money(calc.fee)} USDT` : "—"} />}
+        {paper && <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />}
       </div>
 
       {serverError && (
@@ -367,7 +367,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
         onSubmit={submit}
         busy={paperCtx.busy}
         variant={long ? "up" : "down"}
-        label={`${paper ? "PAPER · " : ""}${long ? "Открыть Long" : "Открыть Short"} · ${pair.contractBase}`}
+        label={`${long ? "Открыть Long" : "Открыть Short"} · ${pair.contractBase}`}
       />
     </section>
   );
@@ -405,7 +405,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
   else if (unit === "usdt" && tooManyDecimals(amount, 2)) errors.amount = "Не больше 2 знаков после запятой";
   else if (!(qty > 0)) errors.amount = "Слишком маленькое количество";
   else if (total < 5) errors.amount = "Минимальная сумма ордера — 5 USDT";
-  else if (buy && total + (paper ? fee : 0) > usdtAvailable + 1e-9) errors.amount = paper ? "Недостаточно USDT в paper-портфеле" : "Больше доступного баланса";
+  else if (buy && total + (paper ? fee : 0) > usdtAvailable + 1e-9) errors.amount = "Недостаточно USDT";
   else if (!buy && paper && qty > baseAvailable + 1e-12) errors.amount = `Недостаточно ${pair.base} в paper-портфеле`;
   const valid = Object.keys(errors).length === 0;
   const show = (k) => (touched ? errors[k] : undefined);
@@ -591,7 +591,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     <>
       <ScreenHeader
         title="Торговля"
-        subtitle={paperMode ? "Paper-режим · симуляция" : "Счёт"}
+        subtitle="Счёт"
       />
 
       <main className="mt-5 space-y-3">
@@ -610,7 +610,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           />
         </div>
 
-        {paperMode && <PaperBanner compact />}
+        {false && <PaperBanner compact />}
         {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
         {useLedger && status === "ready" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
@@ -629,9 +629,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             </button>
           </div>
         )}
-        <button type="button" onClick={() => setPaperMode((v) => !v)} className="w-full rounded-xl border border-line px-3 py-2 text-xs font-semibold text-slate-400">
-          {paperMode ? "Paper-режим включён" : "Включить paper-режим"}
-        </button>
           <Segmented
             size="lg"
             value={market}
