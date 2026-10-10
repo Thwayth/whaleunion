@@ -4,6 +4,7 @@ import WalletCard from "../components/WalletCard";
 import PaperPortfolio from "../paper/PaperPortfolio";
 import { Button, Notice, ScreenHeader, Segmented } from "../components/ui";
 import { checkServerAdmin } from "../lib/admin";
+import { useConnections } from "../state/connection";
 
 /** Пустое состояние: ничего не подключено. */
 function EmptyState({ openScreen }) {
