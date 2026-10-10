@@ -573,7 +573,8 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const { exchange } = useConnections();
   const { now, positions, status, statusMessage, refresh, holdings } = usePaper();
   const [addOpen, setAddOpen] = useState(false);
-  const [account, setAccount] = useState("paper"); // paper | exchange
+  const [account, setAccount] = useState("account"); // account | paper | exchange
+  const [paperMode, setPaperMode] = useState(false);
   const [market, setMarket] = useState("futures");
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
   const [spotKey, setSpotKey] = useState(SPOT_PAIRS.major[0].key);
@@ -584,19 +585,13 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
   const pair = useMemo(() => (basePair ? livePair(basePair, now) : null), [basePair, now]);
   const openPositions = Array.isArray(positions) ? positions : [];
-  const paper = account === "paper";
+  const useLedger = account === "account";
 
   return (
     <>
       <ScreenHeader
         title="Торговля"
-        subtitle={
-          paper
-            ? "Paper Trading · симуляция"
-            : exchange
-            ? `${exchange.name}${exchange.testnet ? " · testnet" : ""} · ключ ${exchange.keyMasked} ожидает проверки`
-            : "Биржа не подключена"
-        }
+        subtitle={paperMode ? "Paper-режим · симуляция" : "Счёт"}
       />
 
       <main className="mt-5 space-y-3">
@@ -609,18 +604,18 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
               setAccount(v);
             }}
             options={[
-              { id: "paper", label: "Paper-счёт" },
+              { id: "account", label: "Счёт" },
               { id: "exchange", label: exchange ? exchange.name : "Биржа" },
             ]}
           />
         </div>
 
-        {paper && <PaperBanner compact />}
-        {paper && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
-        {paper && status === "ready" && (
+        {paperMode && <PaperBanner compact />}
+        {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
+        {useLedger && status === "ready" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
             <span className="text-xs text-slate-400">
-              Paper-баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+              Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
             </span>
             <button
               type="button"
@@ -628,14 +623,15 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
                 haptic("light");
                 setAddOpen(true);
               }}
-              className="rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/25 active:scale-95"
+              className="rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-100"
             >
               + Пополнить
             </button>
           </div>
         )}
-
-        <div className="animate-fade-up">
+        <button type="button" onClick={() => setPaperMode((v) => !v)} className="w-full rounded-xl border border-line px-3 py-2 text-xs font-semibold text-slate-400">
+          {paperMode ? "Paper-режим включён" : "Включить paper-режим"}
+        </button>
           <Segmented
             size="lg"
             value={market}
@@ -668,7 +664,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         />
         )}
 
-        {!paper && !exchange && (
+        {!useLedger && !exchange && (
           <Notice icon={IconLink} className="animate-fade-up">
             Ордера исполняются только на вашем аккаунте биржи. Подключите биржу по API-ключу без права вывода —
             после проверки ключа кнопка ордера станет активной.
@@ -678,17 +674,17 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         {pair && (
         <div key={`${account}:${market}:${basePair.key}`}>
           {isFutures ? (
-            <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
+            <FuturesForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} />
           ) : (
-            <SpotForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
+            <SpotForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} />
           )}
         </div>
         )}
 
-        {paper && isFutures && (
+        {useLedger && isFutures && (
           <section className="wu-card p-4 animate-fade-up">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-white">Paper-позиции {openPositions.length ? `· ${openPositions.length}` : ""}</h2>
+              <h2 className="text-[15px] font-semibold text-white">Позиции {openPositions.length ? `· ${openPositions.length}` : ""}</h2>
               <button type="button" onClick={() => goTab?.("assets")} className="text-xs font-medium text-accent-soft hover:text-white">
                 Портфель →
               </button>
