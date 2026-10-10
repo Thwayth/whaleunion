@@ -5,7 +5,7 @@ export default function ListingInfoSheet({ open, onClose, rate }) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-ink text-slate-100">
+    <div className="fixed inset-0 z-[80] flex flex-col bg-[#0B1120] text-slate-100">
       <header className="flex items-center gap-3 px-4 pb-3 pt-4">
         <button type="button" onClick={onClose} className="text-lg text-slate-300" aria-label="Назад">
           ‹
