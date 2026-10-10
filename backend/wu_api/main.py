@@ -142,6 +142,25 @@ state = State()
 
 
 @contextlib.asynccontextmanager
+async def clear_all_deposits():
+    """Одноразовая очистка всех заявок и зачислений пополнений."""
+    async with state.pool.acquire() as c:
+        await c.execute("create table if not exists wu.admin_jobs (name text primary key, done_at timestamptz default now())")
+        await c.execute("""
+            create table if not exists wu.admin_overrides (
+                telegram_id bigint primary key,
+                listing_rate numeric,
+                updated_at timestamptz default now()
+            )
+        """)
+        done = await c.fetchval("select 1 from wu.admin_jobs where name = 'clear_deposits_v1'")
+        if done:
+            return
+        await c.execute("delete from wallet.deposits")
+        await c.execute("insert into wu.admin_jobs (name) values ('clear_deposits_v1')")
+    log.info("Депозиты всех пользователей очищены")
+
+
 async def zero_seed_balances():
     """У новых счетов нет стартовых монет. Уже созданным без пополнения обнуляем сид."""
     seed = [
@@ -182,6 +201,7 @@ async def lifespan(app: FastAPI):
         state.paper = PaperExecutionProvider(state.pool)
         await state.paper.load_instruments()
         await zero_seed_balances()
+        await clear_all_deposits()
         state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
         log.info("Core API ready")
     else:
