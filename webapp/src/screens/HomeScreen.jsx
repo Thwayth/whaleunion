@@ -2,59 +2,207 @@ import { useEffect, useState } from "react";
 import ActionGrid from "../components/ActionGrid";
 import BalanceCard from "../components/BalanceCard";
 import Header from "../components/Header";
-import MarketCard from "../components/MarketCard";
-import StatCards from "../components/StatCards";
-import TradeHistory from "../components/TradeHistory";
+import { IconChevron, IconShield, IconWallet } from "../components/Icons";
 import BotScreen from "../components/BotScreen";
 import ListingInfoSheet from "../components/ListingInfoSheet";
-import { FUTURES_PAIRS, livePair } from "../data/markets";
+import Skeleton from "../components/Skeleton";
+import StatCards from "../components/StatCards";
+import TradeHistory from "../components/TradeHistory";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
+import { portfolioValue, initialState } from "../paper/services";
 import { isAdmin } from "../lib/admin";
-import { getTelegramUser } from "../lib/telegram";
-import { useConnections } from "../state/connection";
+import { getInitData, getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
+import { walletApi } from "../lib/walletApi";
+import { shortAddress, useConnections } from "../state/connection";
 
-export default function HomeScreen({ notify, openScreen }) {
+const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
+
+/** Главная: баланс, PNL, мини-статы, действия, последние сделки. */
+export default function HomeScreen({ notify, openScreen, goTab }) {
+  // Главная показывает торговый счёт — единый источник данных с «Активами» и «Торговлей»
   const paper = usePaper();
-  const { status } = useConnections();
+  const startValue = portfolioValue(initialState(), paper.now).total; // стартовый портфель по текущим ценам
+  const today = new Date().toDateString();
+  const data = {
+    exchange: null,
+    balance: paper.total,
+    change24h: { value: paper.total - startValue, pct: startValue ? ((paper.total - startValue) / startValue) * 100 : 0 },
+    unrealizedPnl: paper.unrealized,
+    realizedPnl: paper.realized,
+    openPositions: paper.positions.length,
+    tradesToday: paper.history.filter((h) => (h.type.startsWith("spot") || h.type.startsWith("fut")) && new Date(h.timestamp).toDateString() === today).length,
+    trades: paper.history
+      .filter((h) => h.type === "fut_close")
+      .slice(0, 10)
+      .map((h) => ({ id: h.id, symbol: h.symbol, side: h.side === "long" ? "LONG" : "SHORT", leverage: h.leverage, entry: h.entry, exit: h.exit, pnl: h.pnl, closedAt: h.timestamp })),
+  };
+  const loading = paper.busy;
+  const updatedAt = new Date(paper.now);
+  const refresh = paper.refresh;
+  const { exchange, wallet } = useConnections();
   const user = getTelegramUser();
-  const [botOpen, setBotOpen] = useState(false);
+  const [deposit, setDeposit] = useState(0);
+  const [rate, setRate] = useState(null);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  const pair = livePair(FUTURES_PAIRS.major[0], now);
-  const total = Number(paper.total) || 0;
+  const [botOpen, setBotOpen] = useState(false);
 
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 2000);
-    return () => clearInterval(id);
-  }, []);
+    walletApi.overview()
+      .then((overview) => setDeposit(Number(overview.balance.deposited) || 0))
+      .catch(() => setDeposit(0));
+    fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/me/override`, {
+      headers: { Authorization: `tma ${getInitData()}` },
+    })
+      .then((res) => res.json())
+      .then((data) => setRate(data.listingRate ?? null))
+      .catch(() => setRate(null));
+  }, [paper.now]);
+
+  const status = exchange ? { name: `${exchange.name}${exchange.testnet ? " testnet" : ""} · ключ ожидает проверки` } : null;
+
+  const handleRefresh = async () => {
+    if (loading) return;
+    haptic("light");
+    await refresh();
+    hapticSuccess();
+    notify("Баланс обновлён");
+  };
 
   return (
     <>
       <Header user={user} exchange={status} />
+
       <main className="mt-5 space-y-3">
+        <button
+          type="button"
+          onClick={() => openScreen("usdt")}
+          className="wu-card wu-press flex w-full items-center gap-3 border-violet-400/30 px-3.5 py-3 text-left animate-fade-up"
+          style={{ animationDelay: "40ms" }}
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-200">
+            <IconWallet size={19} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-slate-100">Кошелёк USDT</span>
+            <span className="block truncate text-[11px] text-slate-500">Пополнить · Вывести · История транзакций</span>
+          </span>
+          <IconChevron size={18} className="text-slate-600" />
+        </button>
+
         <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />
-        <BalanceCard
-          data={{
-            balance: total,
-            change24h: { value: Number(paper.unrealized) || 0, pct: total ? ((Number(paper.unrealized) || 0) / total) * 100 : 0 },
-            unrealizedPnl: Number(paper.unrealized) || 0,
-            realizedPnl: Number(paper.realized) || 0,
-          }}
-          loading={paper.status === "loading"}
-          onInfo={() => setInfoOpen(true)}
-        />
-        <StatCards openPositions={paper.positions?.length || 0} tradesToday={paper.history?.length || 0} />
-        <ActionGrid onConnect={() => openScreen("exchange")} connected={status === "connected"} />
-        <MarketCard pair={pair} onOpenPicker={() => notify("Вкладка Торговля")} exchange={status} />
-        <TradeHistory trades={paper.history || []} />
-        <button type="button" onClick={() => setBotOpen(true)} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">Бот</button>
-        {isAdmin(user) && (
-          <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">Админ</button>
+        {paper.status === "loading" ? (
+          <Skeleton />
+        ) : (
+          <>
+            {/* Цифры показываем только когда они пришли с сервера — никаких «0,00» и «−100 %» вне Telegram */}
+            {paper.status === "ready" && (
+              <>
+                <BalanceCard
+                  data={data}
+                  loading={loading}
+                  demo={false}
+                  changeLabel="за 24 ч"
+                  deposit={deposit}
+                  rate={rate}
+                  onInfo={() => setInfoOpen(true)}
+                />
+                <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
+            <button
+              type="button"
+              onClick={() => setBotOpen(true)}
+              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft text-sm font-semibold">B</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-slate-100">Бот</span>
+                <span className="block text-[11px] text-slate-500">Сессия на бумажном балансе</span>
+              </span>
+              <IconChevron size={18} className="text-slate-600" />
+            </button>
+
+
+              </>
+            )}
+            <ActionGrid
+              onRefresh={handleRefresh}
+              refreshing={loading}
+              onStrategies={() => {
+                haptic("light");
+                goTab("trade");
+              }}
+              onConnect={() => openScreen("exchange")}
+              onSupport={() => {
+                haptic("light");
+                openTelegramLink(`https://t.me/${BOT_USERNAME}`);
+              }}
+              connected={Boolean(exchange)}
+            />
+
+            {/* Второй способ подключения — свой кошелёк (только чтение) */}
+            <button
+              type="button"
+              onClick={() => openScreen("wallet")}
+              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left animate-fade-up"
+              style={{ animationDelay: "380ms" }}
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft">
+                <IconWallet size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-slate-100">
+                  {wallet ? "Мой кошелёк" : "Подключить кошелёк"}
+                </span>
+                <span className="block truncate text-[11px] text-slate-500">
+                  {wallet ? shortAddress(wallet.address) + " · только чтение" : "MetaMask, Trust, Rabby · только чтение баланса"}
+                </span>
+              </span>
+              <IconChevron size={18} className="text-slate-600" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setInfoOpen(true)}
+              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-slate-100">Условия начисления</span>
+                <span className="block text-[11px] text-slate-500">Пороги депозита</span>
+              </span>
+              <IconChevron size={18} className="text-slate-600" />
+            </button>
+
+            {paper.status === "ready" && (
+              <TradeHistory trades={data.trades} demo={false} emptyText="Закрытых сделок пока нет" />
+            )}
+
+            {updatedAt && (
+              <p className="text-center text-[11px] text-slate-600">
+                Обновлено в {updatedAt.toLocaleTimeString("ru-RU")}
+              </p>
+            )}
+          </>
         )}
+
+        <div className="flex gap-2.5 rounded-2xl border border-line/60 px-3.5 py-3 text-[11px] leading-relaxed text-slate-500">
+          <IconShield size={16} className="mt-0.5 shrink-0 text-accent-soft" />
+          <span>
+            Пополнение USDT в сетях TRC20 / BEP20 / ERC20 зачисляется автоматически по точной сумме из заявки в «Кошельке USDT».
+          </span>
+        </div>
       </main>
-      <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} />
-      {botOpen && <BotScreen balance={total} onClose={() => setBotOpen(false)} onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)} />}
+      {isAdmin(user) && (
+        <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">
+          Админ
+        </button>
+      )}
+      {botOpen && (
+        <BotScreen
+          balance={data.balance}
+          onClose={() => setBotOpen(false)}
+          onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
+        />
+      )}
     </>
   );
 }
