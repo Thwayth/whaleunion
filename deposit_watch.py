@@ -111,6 +111,24 @@ async def scan_once() -> list[dict]:
                 dep = await wallet.match_deposit(net, tx_hash, amount, ts)
                 if dep:
                     log.info("Зачислено пополнение #%s: %s USDT %s tx=%s", dep["id"], dep["amount"], net, tx_hash)
+                    try:
+                        from wu_api.core import PaperExecutionProvider, request_hash
+                        from wu_api.db import create_pool
+                        from wu_api.config import settings
+                        if not getattr(scan_once, "_paper", None) and settings.database_url:
+                            pool = await create_pool(settings.database_url)
+                            scan_once._paper = PaperExecutionProvider(pool)
+                        paper = getattr(scan_once, "_paper", None)
+                        if paper and dep.get("telegram_id"):
+                            account = await paper.ensure_account(int(dep["telegram_id"]), None, None)
+                            await paper.add_funds(
+                                account,
+                                f"deposit:{dep['id']}",
+                                "USDT",
+                                Decimal(str(dep["amount"])),
+                            )
+                    except Exception:
+                        log.exception("Не удалось зачислить пополнение в баланс счёта")
                     credited.append(dep)
     return credited
 
