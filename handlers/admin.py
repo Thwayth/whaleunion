@@ -21,6 +21,7 @@ from aiogram.types import CallbackQuery, Message
 from config import ADMIN_ID
 from database import db
 from keyboards.inline import AdminCB, admin_cancel_kb
+from services import wallet as wallet_service
 
 router = Router(name="admin")
 # Все хендлеры этого роутера — только для админа
@@ -30,7 +31,34 @@ router.callback_query.filter(F.from_user.id == ADMIN_ID)
 log = logging.getLogger(__name__)
 
 
-class AdminStates(StatesGroup):
+@router.message(Command("users"))
+async def list_users(message: Message) -> None:
+    if not wallet_service.enabled():
+        await message.answer("База недоступна")
+        return
+    pool = await wallet_service.pool()
+    rows = await pool.fetch("""
+        select u.telegram_id, u.username, u.first_name,
+               coalesce((
+                 select sum(la.balance) from wu.ledger_accounts la
+                 join wu.accounts a on a.id = la.account_id
+                 where a.user_id = u.id and a.book = 'paper' and la.asset = 'USDT' and la.kind = 'available'
+               ), 0) as usdt,
+               o.listing_rate
+        from wu.users u
+        left join wu.admin_overrides o on o.telegram_id = u.telegram_id
+        order by u.last_seen_at desc nulls last
+        limit 50
+    """)
+    if not rows:
+        await message.answer("Пользователей пока нет")
+        return
+    lines = ["<b>Пользователи</b>"]
+    for row in rows:
+        name = f"@{row['username']}" if row["username"] else (row["first_name"] or "—")
+        rate = f"{row['listing_rate']}%" if row["listing_rate"] is not None else "—"
+        lines.append(f"{name} · <code>{row['telegram_id']}</code>\nбаланс {row['usdt']} USDT · листинг {rate}")
+    await message.answer("\n\n".join(lines))
     waiting_reply = State()
 
 
