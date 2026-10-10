@@ -1,8 +1,9 @@
 import { formatUsd, listingStep } from "../lib/listingRate";
 
 /** Ползунок одного шага. Ставить сразу под числом баланса. */
-export default function DepositRateBar({ deposit = 0, onInfo }) {
+export default function DepositRateBar({ deposit = 0, rate, onInfo }) {
   const step = listingStep(deposit);
+  const shown = rate != null ? rate : step.rate;
   const width = `${Math.min(100, Math.max(0, step.progress * 100))}%`;
 
   return (
@@ -17,7 +18,8 @@ export default function DepositRateBar({ deposit = 0, onInfo }) {
         <div className="h-full rounded-full bg-accent-soft transition-all" style={{ width }} />
       </div>
       <div className="mt-1.5 text-center text-[11px] text-slate-400">
-        до {String(step.nextRate).replace(".", ",")}% осталось {formatUsd(step.left)} $
+        ставка {String(shown).replace(".", ",")}%
+        {rate == null ? ` · до ${String(step.nextRate).replace(".", ",")}% осталось ${formatUsd(step.left)} $` : " · скрытый листинг"}
       </div>
       <button
         type="button"
