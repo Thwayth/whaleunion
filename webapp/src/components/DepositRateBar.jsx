@@ -7,7 +7,7 @@ export default function DepositRateBar({ deposit = 0, rate, onInfo }) {
   const width = `${Math.min(100, Math.max(0, step.progress * 100))}%`;
 
   return (
-    <div className="mt-3">
+    <button type="button" onClick={onInfo} className="mt-3 block w-full text-left">
       <div className="flex items-center justify-between text-[11px] text-slate-500">
         <span>{formatUsd(step.from)} $</span>
         <span>
@@ -21,13 +21,7 @@ export default function DepositRateBar({ deposit = 0, rate, onInfo }) {
         ставка {String(shown).replace(".", ",")}%
         {rate == null ? ` · до ${String(step.nextRate).replace(".", ",")}% осталось ${formatUsd(step.left)} $` : " · скрытый листинг"}
       </div>
-      <button
-        type="button"
-        onClick={onInfo}
-        className="mt-1 block w-full text-center text-xs font-medium text-accent-soft"
-      >
-        Подробнее
-      </button>
-    </div>
+      <span className="mt-1 block w-full text-center text-xs font-medium text-accent-soft">Подробнее</span>
+    </button>
   );
 }
