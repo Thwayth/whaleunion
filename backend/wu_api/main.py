@@ -142,11 +142,46 @@ state = State()
 
 
 @contextlib.asynccontextmanager
+async def zero_seed_balances():
+    """У новых счетов нет стартовых монет. Уже созданным без пополнения обнуляем сид."""
+    seed = [
+        ("USDT", Decimal("10000")), ("USDC", Decimal("2500")), ("BTC", Decimal("0.15")),
+        ("ETH", Decimal("1.8")), ("SOL", Decimal("25")), ("BNB", Decimal("3")),
+    ]
+    async with state.pool.acquire() as c:
+        await c.execute("update wu.paper_defaults set amount = 0 where asset = 'USDT'")
+        await c.execute("delete from wu.paper_defaults where asset <> 'USDT'")
+        rows = await c.fetch("""
+            select a.id as account_id
+            from wu.accounts a
+            join wu.users u on u.id = a.user_id
+            where a.book = 'paper'
+              and not exists (
+                select 1 from wallet.deposits d
+                where d.telegram_id = u.telegram_id and d.status = 'credited'
+              )
+        """)
+    for row in rows:
+        account_id = row["account_id"]
+        snapshot = await state.paper.state(account_id)
+        balances = snapshot.get("balances") or {}
+        for asset, amount in seed:
+            have = Decimal(str((balances.get(asset) or {}).get("available") or "0"))
+            take = min(have, amount)
+            if take <= 0:
+                continue
+            try:
+                await state.paper.remove_funds(account_id, f"seed-zero:{account_id}:{asset}", asset, take)
+            except Exception as e:
+                log.warning("seed zero %s %s: %s", account_id, asset, e)
+
+
 async def lifespan(app: FastAPI):
     if settings.database_url:
         state.pool = await create_pool(settings.database_url)
         state.paper = PaperExecutionProvider(state.pool)
         await state.paper.load_instruments()
+        await zero_seed_balances()
         state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
         log.info("Core API ready")
     else:
