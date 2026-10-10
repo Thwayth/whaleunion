@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession } from "../lib/simSession";
+import { usePaper } from "../paper/PaperContext";
 import { signed } from "../lib/format";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
@@ -27,6 +28,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
   const [more, setMore] = useState(false);
   const [finishedId, setFinishedId] = useState(null);
+  const paper = usePaper();
 
   const view = replaySession(session, now);
   const picked = session?.position || null;
@@ -54,8 +56,13 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
   useEffect(() => {
     if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
     setFinishedId(picked.openedAt);
+    const result = Number(pnl);
+    if (Number.isFinite(result) && Math.abs(result) >= 1) {
+      const op = result > 0 ? "addFunds" : "removeFunds";
+      paper.run(op, { asset: "USDT", amount: Math.abs(result) }).catch(() => {});
+    }
     onFinish?.(pnl);
-  }, [picked, running, trades.length, finishedId, onFinish, pnl]);
+  }, [picked, running, trades.length, finishedId, onFinish, pnl, paper]);
 
   const start = (setup) => {
     const position = openFromSetup(setup);
