@@ -62,6 +62,8 @@ export default function AdminScreen({ onBack, notify }) {
     notify(data.credited ? `Начислено ${data.credited} USDT` : `Процент ${value}% сохранён`);
   };
 
+  const price = unitPrice(coin, now);
+
   const slide = async () => {
     const to = Number(String(target).replace(",", "."));
     if (!(to > 0)) {
