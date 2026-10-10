@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
@@ -18,6 +18,26 @@ import { PaperProvider } from "./paper/PaperContext";
  *   tab    — активный нижний таб (home | assets | trade)
  *   screen — экран поверх табов (exchange | wallet | usdt), без нижней панели
  */
+class ScreenGuard extends Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidUpdate(prev) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="wu-card p-5 text-sm text-slate-300">
+          Экран не открылся. Закройте вкладку и зайдите снова.
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function Shell() {
   const [tab, setTab] = useState("home");
   const [screen, setScreen] = useState(null);
@@ -78,7 +98,9 @@ function Shell() {
       }`}
     >
       {/* key — чтобы при смене экрана заново проигрывались анимации появления */}
-      <div key={screen || tab}>{content}</div>
+      <div key={screen || tab}>
+        <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
+      </div>
 
       {!screen && <BottomNav active={tab} onChange={goTab} />}
       <Toast message={toast} raised={!screen} />
