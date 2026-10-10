@@ -1,7 +1,7 @@
 import { LISTING_TIERS } from "../lib/listingRate";
 
 /** Полноэкраннаое описание. Открывается с «Подробнее» и «Условия начисления». */
-export default function ListingInfoSheet({ open, onClose }) {
+export default function ListingInfoSheet({ open, onClose, rate }) {
   if (!open) return null;
 
   return (
@@ -14,6 +14,14 @@ export default function ListingInfoSheet({ open, onClose }) {
       </header>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">
+        <section className="wu-card px-4 py-4">
+          <h2 className="text-base font-semibold">Ваша ставка</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">
+            {rate != null
+              ? `Сейчас для вашего аккаунта действует ставка ${String(rate).replace(".", ",")}% от скрытых листингов.`
+              : "Ставка считается от суммы депозита по таблице ниже. Администратор может назначить отдельный процент."}
+          </p>
+        </section>
         <section className="wu-card px-4 py-4">
           <h2 className="text-base font-semibold">Автоматическое участие</h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-300">
