@@ -203,6 +203,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
         />
       )}
+      <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} rate={rate} />
     </>
   );
 }
