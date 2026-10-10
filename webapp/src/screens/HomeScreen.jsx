@@ -115,8 +115,8 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             >
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft text-sm font-semibold">B</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-100">Бот</span>
-                <span className="block text-[11px] text-slate-500">Сессия на бумажном балансе</span>
+                <span className="block text-sm font-semibold text-slate-100">Торговый бот</span>
+                <span className="block text-[11px] text-slate-500">Автоматические сделки по вашему балансу</span>
               </span>
               <IconChevron size={18} className="text-slate-600" />
             </button>
