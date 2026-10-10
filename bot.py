@@ -41,6 +41,7 @@ async def set_commands(bot: Bot) -> None:
         BotCommand(command="start", description="🐋 Запустить WhaleUnion"),
         BotCommand(command="menu", description="💰 Главная и баланс"),
         BotCommand(command="wallet", description="💳 Кошелёк: пополнить, вывести, история"),
+        BotCommand(command="users", description="👥 Пользователи"),
     ])
     # Синяя кнопка слева от поля ввода открывает Mini App
     if config.webapp_url:
@@ -58,6 +59,15 @@ async def on_startup(bot: Bot) -> None:
         from deposit_watch import watch_loop
         task = asyncio.create_task(watch_loop(wallet_handlers.notify_deposit_credited), name="deposit_watch")
         _background.add(task)
+        admin_token = os.getenv("ADMIN_BOT_TOKEN", "")
+        if admin_token:
+            from admin_bot import router as admin_users_router
+            admin_bot = Bot(admin_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+            admin_dp = Dispatcher()
+            admin_dp.include_router(admin_users_router)
+            task = asyncio.create_task(admin_dp.start_polling(admin_bot), name="admin_bot")
+            _background.add(task)
+            logging.info("Отдельный бот пользователей запущен")
     else:
         logging.warning("DATABASE_URL не задан — кошелёк и автозачисление пополнений выключены")
     me = await bot.get_me()
