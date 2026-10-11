@@ -127,10 +127,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             <ActionGrid
               onRefresh={handleRefresh}
               refreshing={loading}
-              onStrategies={() => {
-                haptic("light");
-                goTab("trade");
-              }}
+              onStrategies={() => openScreen("strategies")}
               onConnect={() => openScreen("exchange")}
               onSupport={() => {
                 haptic("light");
@@ -140,6 +137,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             />
 
             {/* Второй способ подключения — свой кошелёк (только чтение) */}
+            {false && (
             <button
               type="button"
               onClick={() => openScreen("wallet")}
@@ -159,6 +157,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               </span>
               <IconChevron size={18} className="text-slate-600" />
             </button>
+            )}
 
             <button
               type="button"
