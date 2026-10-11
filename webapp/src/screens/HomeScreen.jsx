@@ -22,12 +22,11 @@ const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 export default function HomeScreen({ notify, openScreen, goTab }) {
   // Главная показывает торговый счёт — единый источник данных с «Активами» и «Торговлей»
   const paper = usePaper();
-  const startValue = portfolioValue(initialState(), paper.now).total; // стартовый портфель по текущим ценам
   const today = new Date().toDateString();
   const data = {
     exchange: null,
-    balance: paper.total,
-    change24h: { value: paper.total - startValue, pct: startValue ? ((paper.total - startValue) / startValue) * 100 : 0 },
+    balance: Math.max(paper.holdings?.USDT ?? 0, deposit),
+    change24h: { value: paper.realized, pct: paper.total ? (paper.realized / paper.total) * 100 : 0 },
     unrealizedPnl: paper.unrealized,
     realizedPnl: paper.realized,
     openPositions: paper.positions.length,
