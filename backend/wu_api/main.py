@@ -206,27 +206,17 @@ async def zero_seed_balances():
         if await c.fetchval("select to_regclass('wallet.deposits')"):
             await c.execute("delete from wallet.deposits")
         rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
-    seed = [
-        ("USDT", Decimal("10000")), ("USDC", Decimal("2500")), ("BTC", Decimal("0.15")),
-        ("ETH", Decimal("1.8")), ("SOL", Decimal("25")), ("BNB", Decimal("3")),
-    ]
     for row in rows:
         account_id = row["account_id"]
         try:
-            snapshot = await state.paper.state(account_id)
+            await c.execute("select wu.paper_reset($1, $2, $3)", account_id, f"full-zero-v1:{account_id}", "zero")
         except Exception as e:
-            log.warning("seed state %s: %s", account_id, e)
-            continue
-        balances = snapshot.get("balances") or {}
-        for asset, _amount in seed:
-            have = Decimal(str((balances.get(asset) or {}).get("available") or "0"))
-            if have <= 0:
-                continue
-            try:
-                await state.paper.remove_funds(account_id, f"seed-zero-v3:{account_id}:{asset}", asset, have)
-            except Exception as e:
-                log.warning("seed zero %s %s: %s", account_id, asset, e)
-    log.info("Стартовые балансы и депозиты обнулены")
+            log.warning("full zero %s: %s", account_id, e)
+    if await c.fetchval("select to_regclass('wallet.deposits')"):
+        await c.execute("delete from wallet.deposits")
+    if await c.fetchval("select to_regclass('wallet.balances')"):
+        await c.execute("update wallet.balances set available = 0, locked = 0")
+    log.info("Все балансы обнулены")
 
 
 async def lifespan(app: FastAPI):
