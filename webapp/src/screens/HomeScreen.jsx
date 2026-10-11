@@ -128,13 +128,11 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               onStrategies={() => openScreen("strategies")}
               onConnect={() => openScreen("exchange")}
               onSupport={() => {
-                haptic("light");
                 const url = `https://t.me/${BOT_USERNAME}`;
                 const tg = window.Telegram?.WebApp;
                 if (tg?.openTelegramLink) tg.openTelegramLink(url);
-                else if (tg?.openLink) tg.openLink(url);
                 else openTelegramLink(url);
-                notify("Открываю чат поддержки");
+                setTimeout(() => tg?.close?.(), 200);
               }}
               connected={Boolean(exchange)}
             />
