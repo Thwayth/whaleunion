@@ -230,89 +230,40 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
   );
 }
 
-function DepositSheet({ open, onClose, networks, notify, initialInvoice }) {
+function DepositSheet({ open, onClose, networks, notify }) {
   const [net, setNet] = useState(networks[0] || "trc20");
-  const [amount, setAmount] = useState("");
+  const [info, setInfo] = useState(null);
   const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [invoice, setInvoice] = useState(null);
 
   useEffect(() => {
-    if (open) {
-      setInvoice(initialInvoice || null);
-      setAmount("");
-      setError(null);
-    }
-  }, [open, initialInvoice]);
-
-  const parsed = cleanAmount(amount, 2);
-
-  async function create() {
-    if (!parsed) return setError("Введите сумму, например 50");
-    if (Number(parsed) < 1) return setError("Минимум — 1 USDT");
-    setBusy(true);
+    if (!open) return;
     setError(null);
-    try {
-      const inv = await walletApi.createDeposit(net, parsed);
-      haptic("medium");
-      setInvoice(inv);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+    setInfo(null);
+    walletApi.depositAddress(net)
+      .then(setInfo)
+      .catch((e) => setError(e.message));
+  }, [open, net]);
 
   return (
-    <Sheet open={open} onClose={onClose} title={invoice ? "Оплата заявки" : "Пополнение USDT"}>
-      {invoice ? (
-        <DepositInvoice invoice={invoice} onUpdate={setInvoice} onClose={onClose} notify={notify} />
-      ) : (
+    <Sheet open={open} onClose={onClose} title="Пополнение USDT">
+      <div>
+        <div className="mb-1.5 text-xs font-medium text-slate-400">Сеть</div>
+        <Segmented
+          size="lg"
+          value={net}
+          onChange={setNet}
+          options={networks.map((n) => ({ id: n, label: NETWORKS[n]?.short || n }))}
+        />
+      </div>
+      {info?.address ? (
         <>
-          <div>
-            <div className="mb-1.5 text-xs font-medium text-slate-400">Сеть перевода</div>
-            <Segmented
-              size="lg"
-              value={net}
-              onChange={(v) => {
-                setNet(v);
-                setError(null);
-              }}
-              options={networks.map((n) => ({ id: n, label: NETWORKS[n]?.short || n }))}
-            />
-          </div>
-          <Field
-            label="Сумма"
-            suffix="USDT"
-            inputMode="decimal"
-            placeholder="50"
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value.replace(/[^\d.,]/g, ""));
-              setError(null);
-            }}
-            hint="От 1 до 100 000 USDT. Комиссию сети платит отправитель."
-          />
-          <div className="grid grid-cols-4 gap-2">
-            {["20", "50", "100", "500"].map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setAmount(v)}
-                className="rounded-xl border border-line bg-ink py-2 text-sm text-slate-300 transition active:scale-95"
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          <FormError>{error}</FormError>
-          <Button className="w-full" disabled={busy || !parsed} onClick={create}>
-            {busy ? "Создаём заявку…" : "Получить адрес и сумму"}
-          </Button>
-          <p className="text-center text-[11px] leading-relaxed text-slate-500">
-            Мы добавим к сумме несколько тысячных — по ним перевод найдётся и зачислится автоматически.
+          <CopyRow label="Адрес" value={info.address} notify={notify} />
+          <p className="text-center text-[12px] leading-relaxed text-slate-400">
+            Отправьте любую сумму USDT в сети {NETWORKS[net]?.short}. Она зачислится на баланс автоматически.
           </p>
         </>
+      ) : (
+        <p className="text-center text-sm text-slate-500">{error || "Загружаем адрес…"}</p>
       )}
     </Sheet>
   );
@@ -747,7 +698,6 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
         }}
         networks={w.data?.networks?.deposit ?? ["trc20", "bep20", "erc20"]}
         notify={notify}
-        initialInvoice={depInvoice}
       />
       <WithdrawSheet open={wdOpen} onClose={() => setWdOpen(false)} info={w.data} onDone={w.reload} notify={notify} />
     </>
