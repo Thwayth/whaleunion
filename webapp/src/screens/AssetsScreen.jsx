@@ -114,7 +114,7 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
       />
 
       <main className="mt-5 space-y-3">
-        <PaperPortfolio notify={notify} goTab={goTab} />
+        <PaperPortfolio notify={notify} goTab={goTab} openScreen={openScreen} />
         {admin && (
           <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">
             Админ
