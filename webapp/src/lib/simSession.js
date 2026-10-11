@@ -40,8 +40,7 @@ export async function loadSetups(balance) {
     const leverage = pick(LEVERAGES);
     const minutes = 40 + Math.floor(Math.random() * 110);
     const free = Math.max(0, Number(balance) || 0);
-    if (free < 5) continue;
-    const margin = round2(Math.min(free, Math.max(1, free * (0.1 + Math.random() * 0.15))));
+    const margin = round2(Math.min(Math.max(free, 5), Math.max(1, (free || 25) * (0.1 + Math.random() * 0.15))));
     const tpPct = round2(Math.min(1.2, Math.max(0.35, Math.abs(change) / 8)));
     const slPct = round2(Math.min(0.8, Math.max(0.25, tpPct * 0.7)));
     setups.push({
