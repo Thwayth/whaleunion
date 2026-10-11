@@ -184,18 +184,25 @@ async def open_channel(tg_id: int, network: str) -> dict:
 
 
 async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> dict | None:
-    """Любой входящий перевод на адрес сети → последнему, кто открыл пополнение."""
+    """Любой входящий перевод → последнему, кто открыл пополнение. Один tx — одно зачисление."""
     if not tx_hash or amount <= 0:
         return None
     async with (await pool()).acquire() as c:
+        await c.execute(
+            "insert into wallet.seen_txs (network, tx_hash) "
+            "select network, tx_hash from wallet.deposits where tx_hash is not null and tx_hash <> '' "
+            "on conflict do nothing"
+        )
         await c.execute(
             "create table if not exists wallet.listeners ("
             "telegram_id bigint not null, network text not null, opened_at timestamptz default now(), "
             "primary key (telegram_id, network))"
         )
-        used = await c.fetchval(
-            "select 1 from wallet.deposits where network = $1 and tx_hash = $2", network, tx_hash)
-        if used:
+        fresh = await c.fetchval(
+            "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing returning tx_hash",
+            network, tx_hash,
+        )
+        if not fresh:
             return None
         row = await c.fetchrow(
             "select telegram_id from wallet.listeners where network = $1 and opened_at > now() - interval '6 hours' "
