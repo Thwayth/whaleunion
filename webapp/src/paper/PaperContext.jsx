@@ -76,7 +76,7 @@ function adaptState(s) {
     symbol: h.symbol ? String(h.symbol).replace(/-PERP$/, "").replace("-", "") : h.symbol,
     leverage: h.leverage != null ? Number(h.leverage) : h.leverage,
   }));
-  return { holdings: clean, positions, history };
+  return { holdings: withoutSeed(holdings), positions, history };
 }
 
 class ApiError extends Error {
