@@ -13,7 +13,7 @@ import { portfolioValue } from "./services";
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const TICK_MS = 2000;
 const POLL_OPEN_MS = 4000; // пока есть открытые позиции — подтягиваем состояние (автозакрытие TP/SL)
-const POLL_IDLE_MS = 30000;
+const POLL_IDLE_MS = 5000;
 
 // Поля, которые сервер присылает строками (деньги) — для отображения переводим в числа
 const NUMERIC = new Set([
@@ -192,6 +192,11 @@ export function PaperProvider({ children }) {
   // Первая загрузка
   useEffect(() => {
     refresh();
+    const onShow = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
   }, [refresh]);
 
   // Часы (для живых цен) — по серверному времени
