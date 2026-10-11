@@ -378,6 +378,38 @@ async def _ensure_overrides():
         """)
 
 
+@app.post("/api/me/hello")
+async def hello(authorization: str | None = Header(default=None)):
+    """Первый вход: счёт, кошелёк и одно уведомление админу."""
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    account_id = await _provider().ensure_account(user.id, user.username, user.first_name)
+    first = False
+    async with state.pool.acquire() as c:
+        await c.execute("create table if not exists wu.first_seen (telegram_id bigint primary key, seen_at timestamptz default now())")
+        inserted = await c.fetchval(
+            "insert into wu.first_seen (telegram_id) values ($1) on conflict do nothing returning telegram_id",
+            user.id,
+        )
+        first = bool(inserted)
+    if first and settings.bot_token:
+        admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+        if admin_id:
+            name = " ".join(p for p in [user.first_name, f"@{user.username}" if user.username else ""] if p)
+            text = f"Новый пользователь\n{name}\nid: {user.id}\nсчёт: {account_id}"
+            try:
+                async with __import__("aiohttp").ClientSession() as session:
+                    await session.post(
+                        f"https://api.telegram.org/bot{settings.bot_token}/sendMessage",
+                        json={"chat_id": admin_id, "text": text},
+                        timeout=8,
+                    )
+            except Exception:
+                log.exception("Не удалось уведомить админа о новом пользователе")
+    return {"first": first, "accountId": account_id}
+
+
 @app.get("/api/me/override")
 async def my_override(authorization: str | None = Header(default=None)):
     if not authorization or not authorization.startswith("tma "):
