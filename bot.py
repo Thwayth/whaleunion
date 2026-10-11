@@ -54,20 +54,13 @@ async def on_startup(bot: Bot) -> None:
     await db.connect()
     await set_commands(bot)
     wallet_handlers.set_bot(bot)
-    # Автозачисление пополнений: нужен Postgres (схема wallet)
     if wallet_service.enabled():
-        from deposit_watch import watch_loop
-        task = asyncio.create_task(watch_loop(wallet_handlers.notify_deposit_credited), name="deposit_watch")
-        _background.add(task)
-        admin_token = os.getenv("ADMIN_BOT_TOKEN", "")
-        if admin_token:
-            from admin_bot import router as admin_users_router
-            admin_bot = Bot(admin_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-            admin_dp = Dispatcher()
-            admin_dp.include_router(admin_users_router)
-            task = asyncio.create_task(admin_dp.start_polling(admin_bot), name="admin_bot")
+        try:
+            from deposit_watch import watch_loop
+            task = asyncio.create_task(watch_loop(wallet_handlers.notify_deposit_credited), name="deposit_watch")
             _background.add(task)
-            logging.info("Отдельный бот пользователей запущен")
+        except Exception:
+            logging.exception("Автозачисление не запущено")
     else:
         logging.warning("DATABASE_URL не задан — кошелёк и автозачисление пополнений выключены")
     me = await bot.get_me()
@@ -106,31 +99,34 @@ async def run_bot() -> None:
 
 
 async def main() -> None:
-    # 1. Миграции до старта API: схема всегда соответствует коду
     dsn = os.getenv("DATABASE_URL", "")
     if dsn:
-        applied = await run_migrations(dsn)
-        logging.info("Миграции применены: %s", applied or "новых нет")
+        try:
+            applied = await run_migrations(dsn)
+            logging.info("Миграции применены: %s", applied or "новых нет")
+        except Exception:
+            logging.exception("Миграции не применились, API всё равно стартует")
     else:
         logging.warning("DATABASE_URL не задан — Core API будет недоступно (/health работает)")
 
-    # 2. Core API на $PORT
     port = int(os.getenv("PORT", "8080"))
     server = uvicorn.Server(uvicorn.Config(core_api, host="0.0.0.0", port=port, log_level="info", proxy_headers=True))
-    tasks = {asyncio.create_task(server.serve(), name="api")}
-
-    # 3. Бот — если есть токен
+    api_task = asyncio.create_task(server.serve(), name="api")
+    tasks = {api_task}
     if config.bot_token:
         tasks.add(asyncio.create_task(run_bot(), name="bot"))
     else:
-        logging.error("❌ BOT_TOKEN не задан: бот не запущен, проверка initData в API работать не будет")
+        logging.error("BOT_TOKEN не задан: бот не запущен")
 
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-    for t in pending:
-        t.cancel()
-    for t in done:
-        if t.exception():
-            raise t.exception()
+    if api_task in done:
+        for t in pending:
+            t.cancel()
+        if api_task.exception():
+            raise api_task.exception()
+        return
+    logging.error("Бот остановился: %s. API продолжает работать", done.pop().exception())
+    await asyncio.wait(pending)
 
 
 if __name__ == "__main__":
