@@ -62,10 +62,10 @@ async def deposit_status(deposit_id: int, tg: int = Depends(telegram_id)):
 
 
 @router.get("/api/deposit-address/{network}")
-async def deposit_address(network: str):
+async def deposit_address(network: str, tg: int = Depends(telegram_id)):
     if network not in wallet.ADDRESSES:
         raise HTTPException(404, "Сеть не найдена")
-    return {"network": network, "address": wallet.ADDRESSES[network]}
+    return await wallet.open_channel(tg, network)
 
 
 @router.get("/api/wallet")
