@@ -96,7 +96,7 @@ async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[s
 async def scan_once() -> list[dict]:
     """Один проход: истечь старые заявки, зачислить найденные переводы."""
     await wallet.expire_deposits()
-    networks = [n for n in await wallet.networks_to_watch() if n in wallet.AUTO_DEPOSIT_NETWORKS]
+    networks = list(wallet.AUTO_DEPOSIT_NETWORKS)
     if not networks:
         return []
     credited: list[dict] = []
@@ -108,7 +108,9 @@ async def scan_once() -> list[dict]:
                 log.warning("Не удалось получить переводы %s: %s", net, e)
                 continue
             for tx_hash, amount, ts in txs:
-                dep = await wallet.match_deposit(net, tx_hash, amount, ts)
+                dep = await wallet.credit_any(net, tx_hash, amount, ts)
+                if not dep:
+                    dep = await wallet.match_deposit(net, tx_hash, amount, ts)
                 if dep:
                     log.info("Зачислено пополнение #%s: %s USDT %s tx=%s", dep["id"], dep["amount"], net, tx_hash)
                     try:
