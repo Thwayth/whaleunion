@@ -21,7 +21,9 @@ function Action({ label, icon, onClick, primary }) {
       className="group flex flex-col items-center gap-1.5 rounded-2xl py-1 transition active:scale-95"
     >
       <span
-        className={`grid h-12 w-12 place-items-center rounded-2xl text-lg font-semibold transition duration-200 group-hover:-translate-y-0.5 ${primary ? "bg-accent text-white shadow-glow" : "border border-line bg-card text-accent-soft group-hover:border-accent/40"}`}
+        className={`grid h-12 w-12 place-items-center rounded-2xl text-lg font-semibold transition duration-200 group-hover:-translate-y-0.5 ${
+          primary ? "bg-accent text-white shadow-glow" : "border border-line bg-card text-accent-soft group-hover:border-accent/40"
+        }`}
       >
         {icon}
       </span>
@@ -32,13 +34,13 @@ function Action({ label, icon, onClick, primary }) {
 
 export default function PaperPortfolio({ notify, goTab }) {
   const { total, assetsTotal, margin, unrealized, realized, rows, positions, status, statusMessage, refresh } = usePaper();
-  const [sheet, setSheet] = useState(null);
+  const [sheet, setSheet] = useState(null); // add | swap | remove | reset
   const [sheetAsset, setSheetAsset] = useState(undefined);
   const open = (name, asset) => {
     setSheetAsset(asset);
     setSheet(name);
   };
-  const visibleRows = rows.filter((r) => r.amount > 0 || ["USDT", "USDC", "BTC", "ETH", "SOL", "BNB"].includes(r.symbol));
+  const visibleRows = rows.filter((r) => r.amount > 0 || ["USDT", "BTC", "ETH", "SOL", "TRX", "BNB"].includes(r.symbol));
 
   return (
     <>
@@ -47,6 +49,8 @@ export default function PaperPortfolio({ notify, goTab }) {
 
       {status === "ready" && (
       <>
+
+      {/* Итог портфеля */}
       <section
         className="relative overflow-hidden rounded-3xl border border-violet-400/25 bg-gradient-to-br from-[#1E1B3A] via-card to-card p-5 animate-fade-up"
         style={{ animationDelay: "40ms" }}
@@ -55,6 +59,7 @@ export default function PaperPortfolio({ notify, goTab }) {
         <div className="relative">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-slate-400">Портфель</span>
+            
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="text-[34px] font-bold leading-none tracking-tight text-white tabular-nums">{fmtUsd(total)}</span>
@@ -78,6 +83,7 @@ export default function PaperPortfolio({ notify, goTab }) {
         </div>
       </section>
 
+      {/* Действия */}
       <section className="grid grid-cols-4 gap-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
         <Action label="Пополнить" icon="+" primary onClick={() => open("add")} />
         <Action label="Swap" icon="⇅" onClick={() => open("swap")} />
@@ -85,6 +91,7 @@ export default function PaperPortfolio({ notify, goTab }) {
         <Action label="Сбросить" icon="↺" onClick={() => open("reset")} />
       </section>
 
+      {/* Активы */}
       <section className="wu-card p-2 animate-fade-up" style={{ animationDelay: "120ms" }}>
         <div className="flex items-center justify-between px-2.5 pb-1 pt-2">
           <h2 className="text-[15px] font-semibold text-white">Активы</h2>
@@ -107,7 +114,7 @@ export default function PaperPortfolio({ notify, goTab }) {
                       <span className="text-sm font-semibold text-white tabular-nums">{r.value != null ? `${fmtUsd(r.value)} $` : "нет цены"}</span>
                     </span>
                     <span className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span className="truncate">{r.name}</span>
+                      <span className="truncate">{r.networks?.length ? r.networks.join(" · ") : r.name}</span>
                       <span className="tabular-nums">
                         {fmtAmount(r.symbol, r.amount)} {r.symbol}
                       </span>
@@ -123,6 +130,7 @@ export default function PaperPortfolio({ notify, goTab }) {
         </ul>
       </section>
 
+      {/* Позиции */}
       <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "160ms" }}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-white">Позиции {positions.length ? `· ${positions.length}` : ""}</h2>
@@ -133,10 +141,12 @@ export default function PaperPortfolio({ notify, goTab }) {
         <PaperPositions notify={notify} />
       </section>
 
+      {/* История */}
       <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "200ms" }}>
         <h2 className="mb-3 text-[15px] font-semibold text-white">История</h2>
         <PaperHistory limit={50} />
       </section>
+
       </>
       )}
 
