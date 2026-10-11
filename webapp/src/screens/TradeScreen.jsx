@@ -536,10 +536,10 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
           hint={
             paper
               ? buy
-                ? `Доступно: ${money(usdtAvailable)} USDT · paper-портфель`
+                ? `Доступно: ${money(usdtAvailable)} USDT`
                 : `В paper-портфеле: ${fmtAmount(pair.base, baseAvailable ?? 0)} ${pair.base}`
               : buy
-              ? `Доступно: ${money(usdtAvailable)} USDT · демо, не реальный баланс`
+              ? `Доступно: ${money(usdtAvailable)} USDT`
               : undefined
           }
         />
@@ -550,7 +550,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
         <Row label="Цена" value={price > 0 ? `${fmtPrice(price)} USDT` : "—"} />
         <Row label="Количество" value={qty ? `${fmtQty(qty, pair.step)} ${pair.base}` : "—"} />
         <Row label={buy ? "Сумма к оплате ≈" : "Получите ≈"} value={total ? `${money(buy ? total + (paper ? fee : 0) : total - (paper ? fee : 0))} USDT` : "—"} />
-        {paper && <Row label="Комиссия симуляции" value={total ? `${money(fee)} USDT` : "—"} />}
+        {paper && <Row label="Комиссия" value={total ? `${money(fee)} USDT` : "—"} />}
       </div>
 
       {serverError && (
@@ -611,7 +611,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
               type="button"
               onClick={() => {
                 haptic("light");
-                setAddOpen(true);
+                openScreen("usdt");
               }}
               className="rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-100"
             >
@@ -689,7 +689,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         )}
       </main>
 
-      <AddFundsSheet open={addOpen} onClose={() => setAddOpen(false)} initialAsset="USDT" />
+      <AddFundsSheet open={false} onClose={() => setAddOpen(false)} initialAsset="USDT" />
       <PairSheet
         key={market}
         open={pickerOpen}
