@@ -156,7 +156,9 @@ async def clear_all_deposits():
         done = await c.fetchval("select 1 from wu.admin_jobs where name = 'clear_deposits_v1'")
         if done:
             return
-        await c.execute("delete from wallet.deposits")
+        has_wallet = await c.fetchval("select to_regclass('wallet.deposits')")
+        if has_wallet:
+            await c.execute("delete from wallet.deposits")
         await c.execute("insert into wu.admin_jobs (name) values ('clear_deposits_v1')")
     log.info("Депозиты всех пользователей очищены")
 
@@ -191,8 +193,11 @@ async def lifespan(app: FastAPI):
         state.pool = await create_pool(settings.database_url)
         state.paper = PaperExecutionProvider(state.pool)
         await state.paper.load_instruments()
-        await zero_seed_balances()
-        await clear_all_deposits()
+        try:
+            await zero_seed_balances()
+            await clear_all_deposits()
+        except Exception:
+            log.exception("Очистка стартовых балансов не выполнена, сервис продолжает работу")
         state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
         log.info("Core API ready")
     else:
