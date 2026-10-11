@@ -8,6 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getInitData } from "../lib/telegram";
 import { loadHoldingsOverride } from "../lib/admin";
+import { portfolioValue } from "./services";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const TICK_MS = 2000;
