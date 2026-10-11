@@ -7,7 +7,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getInitData } from "../lib/telegram";
-import { MODE, portfolioValue } from "./services";
+import { loadHoldingsOverride } from "../lib/admin";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const TICK_MS = 2000;
@@ -37,6 +37,17 @@ function plain(n, maxDecimals = 8) {
 }
 
 /** Ответ сервера → состояние для UI (тот же формат, что был у локального paper-слоя). */
+const SEED = { USDT: 10000, USDC: 2500, BTC: 0.15, ETH: 1.8, SOL: 25, BNB: 3 };
+
+function withoutSeed(holdings) {
+  const next = { ...holdings };
+  for (const [asset, amount] of Object.entries(SEED)) {
+    if (next[asset] != null) next[asset] = Math.max(0, Number(next[asset]) - amount);
+    if (!next[asset]) delete next[asset];
+  }
+  return next;
+}
+
 function adaptState(s) {
   const st = toNumbers(s);
   const holdings = {};
@@ -64,7 +75,7 @@ function adaptState(s) {
     symbol: h.symbol ? String(h.symbol).replace(/-PERP$/, "").replace("-", "") : h.symbol,
     leverage: h.leverage != null ? Number(h.leverage) : h.leverage,
   }));
-  return { holdings, positions, history };
+  return { holdings: clean, positions, history };
 }
 
 class ApiError extends Error {
@@ -225,14 +236,23 @@ export function PaperProvider({ children }) {
     [apply]
   );
 
+  const [adminTick, setAdminTick] = useState(0);
+  useEffect(() => {
+    const sync = () => setAdminTick((n) => n + 1);
+    window.addEventListener("wu-admin", sync);
+    return () => window.removeEventListener("wu-admin", sync);
+  }, []);
+
   const value = useMemo(() => {
-    const v = portfolioValue(state, now);
+    const override = loadHoldingsOverride();
+    const holdings = override ? { ...state.holdings, ...override } : state.holdings;
+    const v = portfolioValue({ ...state, holdings }, now);
     return {
       mode: MODE,
       now,
       status,
       statusMessage,
-      holdings: state.holdings,
+      holdings,
       positions: state.positions,
       history: state.history,
       ...v,
@@ -241,7 +261,7 @@ export function PaperProvider({ children }) {
       refresh,
       lastAuto,
     };
-  }, [state, now, status, statusMessage, busy, run, refresh, lastAuto]);
+  }, [state, now, status, statusMessage, busy, run, refresh, lastAuto, adminTick]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
