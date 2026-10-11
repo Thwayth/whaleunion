@@ -164,46 +164,61 @@ async def clear_all_deposits():
 
 
 async def zero_seed_balances():
-    """Обнулить депозиты, выводы, историю и торговые балансы. Каждый шаг отдельно."""
+    """Обнулить депозиты, выводы и торговые балансы. Каждый шаг отдельно."""
+    notes = []
     state.wipe = "running"
     try:
         async with state.pool.acquire() as c:
-            await c.execute("update wu.paper_defaults set amount = 0")
-            await c.execute("""
-                create or replace function wu.paper_reset(p_account bigint, p_key text, p_hash text)
-                returns jsonb language plpgsql as $$
-                declare v_prev jsonb; v_tx bigint; v_entries jsonb;
-                begin
-                  v_prev := wu._begin(p_account, p_key, p_hash);
-                  if v_prev is not null then return v_prev; end if;
-                  update wu.positions set status = 'closed', close_reason = 'reset', closed_at = now(), realized_pnl = 0
-                   where account_id = p_account and status = 'open';
-                  select coalesce(jsonb_agg(x), '[]'::jsonb) into v_entries from (
-                    select jsonb_build_object('la', id, 'side', 'D', 'amount', balance, 'memo', 'reset') as x
-                      from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0
-                    union all
-                    select jsonb_build_object('la', wu._la('paper', null, asset, 'system_issuance'), 'side', 'C', 'amount', sum(balance), 'memo', 'reset')
-                      from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0 group by asset
-                  ) s;
-                  v_tx := wu._post('paper', p_account, 'paper_reset', p_key, '{}'::jsonb, v_entries);
-                  return wu._finish(p_account, p_key, p_hash, 'reset', v_tx, '{}'::jsonb);
-                end $$
-            """)
-            if await c.fetchval("select to_regclass('wallet.deposits')"):
-                await c.execute("delete from wallet.deposits")
-            if await c.fetchval("select to_regclass('wallet.withdrawals')"):
-                await c.execute("delete from wallet.withdrawals")
-            rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
-        for row in rows:
-            account_id = row["account_id"]
             try:
-                await state.paper.reset(account_id, f"full-zero-v4:{account_id}")
+                await c.execute("update wu.paper_defaults set amount = 0")
+                notes.append("defaults")
             except Exception as e:
-                log.warning("reset %s: %s", account_id, e)
-        state.wipe = "done"
-        log.info("Балансы и история очищены")
-    except Exception:
-        state.wipe = "failed"
+                notes.append(f"defaults:{e}")
+            try:
+                if await c.fetchval("select to_regclass('wallet.deposits')"):
+                    await c.execute("delete from wallet.deposits")
+                if await c.fetchval("select to_regclass('wallet.withdrawals')"):
+                    await c.execute("delete from wallet.withdrawals")
+                notes.append("wallet")
+            except Exception as e:
+                notes.append(f"wallet:{e}")
+            try:
+                await c.execute("""
+                    create or replace function wu.paper_reset(p_account bigint, p_key text, p_hash text)
+                    returns jsonb language plpgsql as $$
+                    declare v_prev jsonb; v_tx bigint; v_entries jsonb;
+                    begin
+                      v_prev := wu._begin(p_account, p_key, p_hash);
+                      if v_prev is not null then return v_prev; end if;
+                      update wu.positions set status = 'closed', close_reason = 'reset', closed_at = now(), realized_pnl = 0
+                       where account_id = p_account and status = 'open';
+                      select coalesce(jsonb_agg(x), '[]'::jsonb) into v_entries from (
+                        select jsonb_build_object('la', id, 'side', 'D', 'amount', balance, 'memo', 'reset') as x
+                          from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0
+                        union all
+                        select jsonb_build_object('la', wu._la('paper', null, asset, 'system_issuance'), 'side', 'C', 'amount', sum(balance), 'memo', 'reset')
+                          from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0 group by asset
+                      ) s;
+                      v_tx := wu._post('paper', p_account, 'paper_reset', p_key, '{}'::jsonb, v_entries);
+                      return wu._finish(p_account, p_key, p_hash, 'reset', v_tx, '{}'::jsonb);
+                    end $$
+                """)
+                notes.append("reset-fn")
+            except Exception as e:
+                notes.append(f"reset-fn:{e}")
+            rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
+        reset_ok = 0
+        for row in rows:
+            try:
+                await state.paper.reset(row["account_id"], f"full-zero-v5:{row['account_id']}")
+                reset_ok += 1
+            except Exception as e:
+                notes.append(f"acc{row['account_id']}:{e}")
+        notes.append(f"reset:{reset_ok}/{len(rows)}")
+        state.wipe = " ".join(notes)
+        log.info("Очистка: %s", state.wipe)
+    except Exception as e:
+        state.wipe = f"failed: {e} | {' '.join(notes)}"
         log.exception("Очистка балансов упала")
 
 
@@ -310,7 +325,7 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-wipe2", "wipe": getattr(state, "wipe", "pending")}
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-fix", "wipe": getattr(state, "wipe", "pending")}
 
 
 @app.get("/health/ready")
