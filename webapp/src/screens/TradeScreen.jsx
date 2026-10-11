@@ -595,22 +595,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
       />
 
       <main className="mt-5 space-y-3">
-        {/* Счёт: Paper или биржа пользователя */}
-        <div className="animate-fade-up">
-          <Segmented
-            value={account}
-            onChange={(v) => {
-              haptic("light");
-              setAccount(v);
-            }}
-            options={[
-              { id: "account", label: "Счёт" },
-              { id: "exchange", label: exchange ? exchange.name : "Биржа" },
-            ]}
-          />
-        </div>
-
-        {false && <PaperBanner compact />}
         {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
         {useLedger && status === "ready" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
