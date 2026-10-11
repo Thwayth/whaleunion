@@ -474,7 +474,21 @@ async def admin_spike(request: Request, authorization: str | None = Header(defau
 
 
 @app.get("/api/paper/state")
-async def paper_state(account_id: int = Depends(current_account)):
+async def paper_state(account_id: int = Depends(current_account), authorization: str | None = Header(default=None)):
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+        async with state.pool.acquire() as c:
+            rows = await c.fetch(
+                "select id, amount from wallet.deposits where telegram_id = $1 and status = 'credited'",
+                user.id,
+            )
+        for row in rows:
+            try:
+                await _provider().add_funds(account_id, f"deposit:{row['id']}", "USDT", Decimal(str(row["amount"])))
+            except Exception:
+                pass
+    except Exception:
+        log.exception("sync deposits")
     return respond({"state": await _provider().state(account_id), "serverTime": int(time.time() * 1000)})
 
 
