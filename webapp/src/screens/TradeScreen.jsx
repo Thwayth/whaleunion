@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import MarketCard from "../components/MarketCard";
 import PairSheet from "../components/PairSheet";
 import { IconAlert, IconLink, IconLock, IconShield } from "../components/Icons";
@@ -125,7 +125,7 @@ const notSentText = "Ордер проверен, но не отправлен: 
 
 // ---------- Фьючерсы ----------
 
-function FuturesForm({ pair, account, exchange, openScreen, notify }) {
+function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }) {
   const paperCtx = usePaper();
   const paper = account === "paper";
   const available = paper ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
@@ -139,6 +139,11 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
   const [tpsl, setTpsl] = useState(false);
   const [tp, setTp] = useState("");
   const [sl, setSl] = useState("");
+  useEffect(() => {
+    if (!chartPrice) return;
+    setTpsl(true);
+    setTp(String(chartPrice));
+  }, [chartPrice]);
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState(null);
 
@@ -579,6 +584,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
   const [spotKey, setSpotKey] = useState(SPOT_PAIRS.major[0].key);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [chartPrice, setChartPrice] = useState(null);
 
   const isFutures = market === "futures";
   const pairs = isFutures ? FUTURES_PAIRS : SPOT_PAIRS;
@@ -635,6 +641,11 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           pair={pair}
           exchange={exchange}
           onOpenPicker={() => setPickerOpen(true)}
+          onPickPrice={(price) => {
+            haptic("light");
+            setChartPrice(price);
+            notify(`Тейк: ${fmtPrice(price)}`);
+          }}
           levels={(() => {
             const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
             if (!pos) return [];
@@ -642,6 +653,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
               { price: Number(pos.entry), label: "Вход", color: "#60A5FA" },
               pos.tp ? { price: Number(pos.tp), label: "TP", color: "#22C55E" } : null,
               pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
+              chartPrice ? { price: Number(chartPrice), label: "TP", color: "#22C55E" } : null,
             ].filter(Boolean);
           })()}
         />
@@ -657,7 +669,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         {pair && (
         <div key={`${account}:${market}:${basePair.key}`}>
           {isFutures ? (
-            <FuturesForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} />
+            <FuturesForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} chartPrice={chartPrice} />
           ) : (
             <SpotForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} />
           )}
