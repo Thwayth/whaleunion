@@ -20,8 +20,13 @@ const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 
 /** Главная: баланс, PNL, мини-статы, действия, последние сделки. */
 export default function HomeScreen({ notify, openScreen, goTab }) {
-  // Главная показывает торговый счёт — единый источник данных с «Активами» и «Торговлей»
   const paper = usePaper();
+  const { exchange, wallet } = useConnections();
+  const user = getTelegramUser();
+  const [deposit, setDeposit] = useState(0);
+  const [rate, setRate] = useState(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [botOpen, setBotOpen] = useState(false);
   const today = new Date().toDateString();
   const data = {
     exchange: null,
@@ -39,12 +44,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const loading = paper.busy;
   const updatedAt = new Date(paper.now);
   const refresh = paper.refresh;
-  const { exchange, wallet } = useConnections();
-  const user = getTelegramUser();
-  const [deposit, setDeposit] = useState(0);
-  const [rate, setRate] = useState(null);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [botOpen, setBotOpen] = useState(false);
 
   useEffect(() => {
     walletApi.overview()
