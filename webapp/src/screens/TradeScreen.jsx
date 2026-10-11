@@ -128,7 +128,7 @@ const notSentText = "Ордер проверен, но не отправлен: 
 function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }) {
   const paperCtx = usePaper();
   const paper = account === "paper";
-  const available = paper ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
+  const available = Math.max(paper ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT, 0);
 
   const [side, setSide] = useState("long");
   const [typeRaw, setType] = useState("market");
