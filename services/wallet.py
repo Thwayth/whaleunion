@@ -22,6 +22,8 @@ import asyncpg
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from wu_api.db import CoreError, _init_connection, translate  # noqa: E402
 
+# ---------------------------------------------------------------- сети и адреса
+
 ADDRESSES = {
     "bep20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
     "erc20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
@@ -36,7 +38,9 @@ NETWORK_TITLES = {
     "sol": "USDT Solana",
 }
 
+# Сети, где поступления проверяются автоматически (см. deposit_watch.py)
 AUTO_DEPOSIT_NETWORKS = ("trc20", "bep20", "erc20")
+# Сети, в которые принимаем заявки на вывод
 WITHDRAW_NETWORKS = ("trc20", "bep20", "erc20", "sol")
 
 _ADDRESS_RE = {
@@ -46,7 +50,7 @@ _ADDRESS_RE = {
     "sol": re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$"),
 }
 
-DEPOSIT_TTL = 60 * 60
+DEPOSIT_TTL = 60 * 60  # хвост суммы закреплён за заявкой на 60 минут
 
 
 def _dec_env(name: str, default: str) -> Decimal:
@@ -65,6 +69,7 @@ class WithdrawRules:
         return self.fees.get(network, Decimal("0"))
 
 
+# Минимум и комиссия сети — из окружения Render, чтобы менять без деплоя кода
 RULES = WithdrawRules(
     min_amount=_dec_env("WITHDRAW_MIN", "10"),
     fees={net: _dec_env(f"WITHDRAW_FEE_{net.upper()}", "0") for net in WITHDRAW_NETWORKS},
@@ -72,6 +77,7 @@ RULES = WithdrawRules(
 
 
 def parse_amount(text: str) -> Decimal | None:
+    """'10', '10,5', '10.50 usdt' → Decimal; иначе None."""
     s = (text or "").strip().lower().replace("usdt", "").replace(" ", "").replace(",", ".")
     try:
         d = Decimal(s)
@@ -86,6 +92,8 @@ def valid_address(network: str, address: str) -> bool:
     rx = _ADDRESS_RE.get(network)
     return bool(rx and rx.match(address.strip()))
 
+
+# ---------------------------------------------------------------- пул
 
 _pool: asyncpg.Pool | None = None
 
@@ -130,6 +138,8 @@ async def _val(sql: str, *args):
         raise translate(e) from e
 
 
+# ---------------------------------------------------------------- баланс и история
+
 async def balance(tg_id: int) -> dict:
     return await _row("select * from wallet.balance($1::bigint)", tg_id)
 
@@ -145,7 +155,61 @@ async def open_withdrawals(tg_id: int) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+# ---------------------------------------------------------------- пополнения
+
 async def create_deposit(tg_id: int, network: str, amount: Decimal) -> dict:
+    if network not in ADDRESSES:
+        raise CoreError("WU400", "Неизвестная сеть")
+    return await _row(
+        "select * from wallet.create_deposit($1::bigint, $2::text, $3::numeric, $4::text, $5::int)",
+        tg_id, network, amount, ADDRESSES[network], DEPOSIT_TTL)
+
+
+async def open_channel(tg_id: int, network: str) -> dict:
+    """Пользователь открыл пополнение: любая сумма на адрес этой сети зачислится ему."""
+    if network not in ADDRESSES:
+        raise CoreError("WU400", "Неизвестная сеть")
+    async with (await pool()).acquire() as c:
+        await c.execute(
+            "create table if not exists wallet.listeners ("
+            "telegram_id bigint not null, network text not null, opened_at timestamptz default now(), "
+            "primary key (telegram_id, network))"
+        )
+        await c.execute(
+            "insert into wallet.listeners (telegram_id, network, opened_at) values ($1, $2, now()) "
+            "on conflict (telegram_id, network) do update set opened_at = now()",
+            tg_id, network,
+        )
+    return {"network": network, "address": ADDRESSES[network], "title": NETWORK_TITLES.get(network, network)}
+
+
+async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> dict | None:
+    """Любой входящий перевод на адрес сети → последнему, кто открыл пополнение."""
+    if not tx_hash or amount <= 0:
+        return None
+    async with (await pool()).acquire() as c:
+        await c.execute(
+            "create table if not exists wallet.listeners ("
+            "telegram_id bigint not null, network text not null, opened_at timestamptz default now(), "
+            "primary key (telegram_id, network))"
+        )
+        used = await c.fetchval(
+            "select 1 from wallet.deposits where network = $1 and tx_hash = $2", network, tx_hash)
+        if used:
+            return None
+        row = await c.fetchrow(
+            "select telegram_id from wallet.listeners where network = $1 and opened_at > now() - interval '6 hours' "
+            "order by opened_at desc limit 1",
+            network,
+        )
+        if not row:
+            return None
+        credited = await c.fetchrow(
+            "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
+            "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
+            row["telegram_id"], network, amount, ADDRESSES[network], tx_hash,
+        )
+    return dict(credited) if credited else None
     if network not in ADDRESSES:
         raise CoreError("WU400", "Неизвестная сеть")
     return await _row(
@@ -168,6 +232,7 @@ async def expire_deposits() -> int:
 
 
 async def networks_to_watch() -> list[str]:
+    """Сети, где есть открытые или недавно истёкшие (≤ 24 ч) заявки."""
     async with (await pool()).acquire() as c:
         rows = await c.fetch(
             "select distinct network from wallet.deposits "
@@ -187,6 +252,8 @@ async def manual_credit(tg_id: int, amount: Decimal, network: str, tx_hash: str 
         "select * from wallet.manual_credit($1::bigint, $2::numeric, $3::text, $4::text, $5::text, $6::bigint)",
         tg_id, amount, network, tx_hash, note, admin_id)
 
+
+# ---------------------------------------------------------------- выводы
 
 async def request_withdrawal(tg_id: int, key: str, network: str, amount: Decimal, address: str) -> dict:
     if network not in WITHDRAW_NETWORKS:
