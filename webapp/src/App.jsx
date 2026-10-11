@@ -3,7 +3,7 @@ import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
 import { haptic, showBackButton } from "./lib/telegram";
-import AdminScreen from "./screens/AdminScreen";
+import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
 import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
 import ConnectWalletScreen from "./screens/ConnectWalletScreen";
@@ -87,6 +87,7 @@ function Shell() {
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
   else if (screen === "usdt") content = <UsdtWalletScreen {...nav} />;
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
+  else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
   else content = <HomeScreen {...nav} />;
