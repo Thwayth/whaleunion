@@ -250,7 +250,7 @@ async def lifespan(app: FastAPI):
         await state.pool.close()
 
 
-app = FastAPI(title="WhaleUnion Core API", version="1.0.0", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="WhaleUnion Core API", version="2026-10-11-wipe", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 import sys
 from pathlib import Path
@@ -330,7 +330,7 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-fastboot"}
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-wipe"}
 
 
 @app.get("/health/ready")
