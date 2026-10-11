@@ -162,24 +162,15 @@ async def clear_all_deposits():
 
 
 async def zero_seed_balances():
-    """У новых счетов нет стартовых монет. Уже созданным без пополнения обнуляем сид."""
+    """Стартовый набор больше не выдаётся. У всех текущих счетов его снимаем."""
     seed = [
         ("USDT", Decimal("10000")), ("USDC", Decimal("2500")), ("BTC", Decimal("0.15")),
         ("ETH", Decimal("1.8")), ("SOL", Decimal("25")), ("BNB", Decimal("3")),
     ]
     async with state.pool.acquire() as c:
-        await c.execute("update wu.paper_defaults set amount = 0 where asset = 'USDT'")
+        await c.execute("update wu.paper_defaults set amount = 0")
         await c.execute("delete from wu.paper_defaults where asset <> 'USDT'")
-        rows = await c.fetch("""
-            select a.id as account_id
-            from wu.accounts a
-            join wu.users u on u.id = a.user_id
-            where a.book = 'paper'
-              and not exists (
-                select 1 from wallet.deposits d
-                where d.telegram_id = u.telegram_id and d.status = 'credited'
-              )
-        """)
+        rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
     for row in rows:
         account_id = row["account_id"]
         snapshot = await state.paper.state(account_id)
@@ -190,7 +181,7 @@ async def zero_seed_balances():
             if take <= 0:
                 continue
             try:
-                await state.paper.remove_funds(account_id, f"seed-zero:{account_id}:{asset}", asset, take)
+                await state.paper.remove_funds(account_id, f"seed-zero-v2:{account_id}:{asset}", asset, take)
             except Exception as e:
                 log.warning("seed zero %s %s: %s", account_id, asset, e)
 
