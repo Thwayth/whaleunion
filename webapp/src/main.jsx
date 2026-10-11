@@ -4,10 +4,14 @@ import App from "./App";
 import { initTelegram } from "./lib/telegram";
 import "./index.css";
 
-initTelegram();
-
-ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+try {
+  initTelegram();
+  ReactDOM.createRoot(document.getElementById("root")).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+} catch (error) {
+  const root = document.getElementById("root");
+  if (root) root.textContent = `Не удалось открыть биржу: ${error.message}`;
+}
