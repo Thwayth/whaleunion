@@ -733,7 +733,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
             </section>
 
             <Notice icon={IconShield} className="animate-fade-up">
-              Здесь USDT, которые вы перевели на платформу. Выводы обрабатываются вручную, статус придёт в бот.
+              Здесь USDT, которые вы перевели на платформу. Вывод отправляется автоматически.
             </Notice>
           </>
         )}
