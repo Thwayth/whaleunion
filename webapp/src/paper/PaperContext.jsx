@@ -41,12 +41,7 @@ function plain(n, maxDecimals = 8) {
 const SEED = { USDT: 10000, USDC: 2500, BTC: 0.15, ETH: 1.8, SOL: 25, BNB: 3 };
 
 function withoutSeed(holdings) {
-  const next = { ...holdings };
-  for (const [asset, amount] of Object.entries(SEED)) {
-    if (next[asset] != null) next[asset] = Math.max(0, Number(next[asset]) - amount);
-    if (!next[asset]) delete next[asset];
-  }
-  return next;
+  return holdings;
 }
 
 function adaptState(s) {
