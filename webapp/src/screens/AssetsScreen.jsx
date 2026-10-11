@@ -114,34 +114,15 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
       />
 
       <main className="mt-5 space-y-3">
-        <div className="animate-fade-up">
-          <Segmented
-            size="lg"
-            value={source}
-            onChange={setSource}
-            options={[
-              { id: "paper", label: "Счёт" },
-              { id: "exchange", label: "Биржа" },
-              { id: "wallet", label: "Кошелёк" },
-            ]}
-          />
-        </div>
-
-        {source === "paper" && <PaperPortfolio notify={notify} goTab={goTab} />}
+        <PaperPortfolio notify={notify} goTab={goTab} />
         {admin && (
           <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">
             Админ
           </button>
         )}
 
-        {source === "exchange" &&
-          (exchange ? <ExchangeAssets exchange={exchange} openScreen={openScreen} /> : <EmptyState openScreen={openScreen} />)}
-
-        {source === "wallet" &&
-          (wallet ? <WalletAssets wallet={wallet} notify={notify} /> : <EmptyState openScreen={openScreen} />)}
-
         <Notice icon={IconShield} className="animate-fade-up">
-          Активы счёта, биржи и кошелька.
+          Баланс счёта. Сеть выбирается при пополнении.
         </Notice>
       </main>
     </>
