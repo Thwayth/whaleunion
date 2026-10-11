@@ -189,14 +189,20 @@ async def zero_seed_balances():
 
 
 async def lifespan(app: FastAPI):
-    if settings.database_url:
-        state.pool = await create_pool(settings.database_url)
-        state.paper = PaperExecutionProvider(state.pool)
-        await state.paper.load_instruments()
-        state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
-        log.info("Core API ready")
-    else:
-        log.warning("DATABASE_URL не задан — /api недоступно")
+    async def boot():
+        if not settings.database_url:
+            log.warning("DATABASE_URL не задан — /api недоступно")
+            return
+        try:
+            state.pool = await create_pool(settings.database_url)
+            state.paper = PaperExecutionProvider(state.pool)
+            await state.paper.load_instruments()
+            state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
+            log.info("Core API ready")
+        except Exception:
+            log.exception("База не подключилась, /health всё равно отвечает")
+
+    asyncio.create_task(boot())
     yield
     if state.trigger_task:
         state.trigger_task.cancel()
@@ -284,7 +290,7 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-boot"}
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-fastboot"}
 
 
 @app.get("/health/ready")
