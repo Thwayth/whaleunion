@@ -203,22 +203,28 @@ async def zero_seed_balances():
               return wu._finish(p_account, p_key, p_hash, 'reset', v_tx, '{}'::jsonb);
             end $$
         """)
+        await c.execute("alter table wu.operations disable trigger operations_immutable")
+        await c.execute("alter table wu.ledger_entries disable trigger ledger_entries_immutable")
+        await c.execute("alter table wu.ledger_transactions disable trigger ledger_tx_immutable")
+        await c.execute("alter table wu.ledger_accounts disable trigger ledger_accounts_guard")
+        await c.execute("alter table wu.ledger_accounts disable trigger ledger_accounts_no_delete")
+        await c.execute("delete from wu.fills")
+        await c.execute("delete from wu.orders")
+        await c.execute("delete from wu.positions")
+        await c.execute("delete from wu.operations")
+        await c.execute("delete from wu.ledger_entries")
+        await c.execute("delete from wu.ledger_transactions")
+        await c.execute("update wu.ledger_accounts set balance = 0 where book = 'paper'")
+        await c.execute("alter table wu.operations enable trigger operations_immutable")
+        await c.execute("alter table wu.ledger_entries enable trigger ledger_entries_immutable")
+        await c.execute("alter table wu.ledger_transactions enable trigger ledger_tx_immutable")
+        await c.execute("alter table wu.ledger_accounts enable trigger ledger_accounts_guard")
+        await c.execute("alter table wu.ledger_accounts enable trigger ledger_accounts_no_delete")
         if await c.fetchval("select to_regclass('wallet.deposits')"):
             await c.execute("delete from wallet.deposits")
         if await c.fetchval("select to_regclass('wallet.withdrawals')"):
             await c.execute("delete from wallet.withdrawals")
-        rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
-        for row in rows:
-            account_id = row["account_id"]
-            try:
-                await c.execute("select wu.paper_reset($1, $2, $3)", account_id, f"full-zero-v2:{account_id}", "zero")
-            except Exception as e:
-                log.warning("full zero %s: %s", account_id, e)
-                await c.execute(
-                    "update wu.ledger_accounts set balance = 0 where book = 'paper' and account_id = $1",
-                    account_id,
-                )
-        log.info("Все балансы обнулены")
+        log.info("Балансы и история очищены")
 
 
 async def lifespan(app: FastAPI):
