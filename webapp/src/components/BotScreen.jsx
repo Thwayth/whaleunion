@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession } from "../lib/simSession";
 import { usePaper } from "../paper/PaperContext";
-import { signed } from "../lib/format";
+import { openTradePng } from "../lib/tradePng";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
 
@@ -152,6 +152,24 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
                 </div>
                 <p className="mt-1 text-slate-400">{trade.reason} · маржа {trade.margin} USDT · {trade.source}</p>
                 <p className="mt-1 text-slate-500">ТВХ {trade.entry} · ТП {trade.tp} · СЛ {trade.sl} · выход {trade.exit}</p>
+                <button
+                  type="button"
+                  onClick={() => openTradePng({
+                    id: trade.id,
+                    symbol: trade.symbol,
+                    side: trade.side,
+                    leverage: trade.leverage,
+                    entry: trade.entry,
+                    exit: trade.exit,
+                    pnl: trade.pnl,
+                    margin: trade.margin,
+                    pct: trade.margin ? (trade.pnl / trade.margin) * 100 : 0,
+                    time: new Date(trade.closedAt || Date.now()).toISOString().slice(0, 16).replace("T", " "),
+                  })}
+                  className="mt-2 text-[11px] font-semibold text-accent-soft"
+                >
+                  PNG
+                </button>
               </article>
             ))}
           </>
