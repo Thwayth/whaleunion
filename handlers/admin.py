@@ -31,6 +31,10 @@ router.callback_query.filter(F.from_user.id == ADMIN_ID)
 log = logging.getLogger(__name__)
 
 
+class AdminStates(StatesGroup):
+    waiting_reply = State()
+
+
 @router.message(Command("users"))
 async def list_users(message: Message) -> None:
     if not wallet_service.enabled():
@@ -59,7 +63,6 @@ async def list_users(message: Message) -> None:
         rate = f"{row['listing_rate']}%" if row["listing_rate"] is not None else "—"
         lines.append(f"{name} · <code>{row['telegram_id']}</code>\nбаланс {row['usdt']} USDT · листинг {rate}")
     await message.answer("\n\n".join(lines))
-    waiting_reply = State()
 
 
 async def deliver_reply(bot: Bot, admin_msg: Message, user_id: int) -> None:
