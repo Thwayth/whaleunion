@@ -1,5 +1,5 @@
 // Кошелёк реальных USDT: баланс, пополнение по точной сумме, вывод, история транзакций.
-// Отдельно от Paper-портфеля: здесь только то, что реально пришло на адрес платформы.
+// Здесь только то, что реально пришло на адрес платформы.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
@@ -733,8 +733,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
             </section>
 
             <Notice icon={IconShield} className="animate-fade-up">
-              Здесь реальные USDT, которые вы перевели на платформу. Тренировочный (Paper) баланс — отдельный и не
-              выводится. Выводы обрабатываются вручную, статус придёт в бот.
+              Здесь USDT, которые вы перевели на платформу. Выводы обрабатываются вручную, статус придёт в бот.
             </Notice>
           </>
         )}
