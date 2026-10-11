@@ -205,18 +205,20 @@ async def zero_seed_balances():
         """)
         if await c.fetchval("select to_regclass('wallet.deposits')"):
             await c.execute("delete from wallet.deposits")
+        if await c.fetchval("select to_regclass('wallet.withdrawals')"):
+            await c.execute("delete from wallet.withdrawals")
         rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
-    for row in rows:
-        account_id = row["account_id"]
-        try:
-            await c.execute("select wu.paper_reset($1, $2, $3)", account_id, f"full-zero-v1:{account_id}", "zero")
-        except Exception as e:
-            log.warning("full zero %s: %s", account_id, e)
-    if await c.fetchval("select to_regclass('wallet.deposits')"):
-        await c.execute("delete from wallet.deposits")
-    if await c.fetchval("select to_regclass('wallet.balances')"):
-        await c.execute("update wallet.balances set available = 0, locked = 0")
-    log.info("Все балансы обнулены")
+        for row in rows:
+            account_id = row["account_id"]
+            try:
+                await c.execute("select wu.paper_reset($1, $2, $3)", account_id, f"full-zero-v2:{account_id}", "zero")
+            except Exception as e:
+                log.warning("full zero %s: %s", account_id, e)
+                await c.execute(
+                    "update wu.ledger_accounts set balance = 0 where book = 'paper' and account_id = $1",
+                    account_id,
+                )
+        log.info("Все балансы обнулены")
 
 
 async def lifespan(app: FastAPI):
