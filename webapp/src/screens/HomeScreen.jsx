@@ -199,6 +199,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           balance={data.balance}
           onClose={() => setBotOpen(false)}
           onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
+          onDeposit={() => openScreen("usdt")}
         />
       )}
       <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} rate={rate} />
