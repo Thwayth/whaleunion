@@ -24,7 +24,7 @@ import aiohttp
 from services import wallet
 from services.wallet import ADDRESSES
 
-log = logging.getLogger("deposit_watch")
+_seen: set[str] = set()
 
 USDT = {
     "bep20": "0x55d398326f99059fF775485246999027B3197955",
@@ -108,6 +108,10 @@ async def scan_once() -> list[dict]:
                 log.warning("Не удалось получить переводы %s: %s", net, e)
                 continue
             for tx_hash, amount, ts in txs:
+                key = f"{net}:{tx_hash}"
+                if key in _seen:
+                    continue
+                _seen.add(key)
                 dep = await wallet.credit_any(net, tx_hash, amount, ts)
                 if not dep:
                     dep = await wallet.match_deposit(net, tx_hash, amount, ts)
