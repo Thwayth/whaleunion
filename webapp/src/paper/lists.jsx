@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { fmtPrice } from "../data/markets";
+import { openTradePng } from "../lib/tradePng";
 import { tradeTime } from "../lib/format";
 import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
@@ -194,7 +195,29 @@ export function PaperHistory({ limit }) {
                     <span className="truncate">{d.label}</span>
                   </div>
                 </div>
-                <div className="shrink-0 text-right text-[10px] text-slate-500">{tradeTime(h.timestamp)}</div>
+                <div className="shrink-0 text-right text-[10px] text-slate-500">
+                  <div>{tradeTime(h.timestamp)}</div>
+                  {(h.type === "fut_close" || h.type === "spot_fill") && (
+                    <button
+                      type="button"
+                      onClick={() => openTradePng({
+                        id: h.id,
+                        symbol: h.symbol,
+                        side: h.side,
+                        leverage: h.leverage,
+                        entry: h.entry,
+                        exit: h.exit,
+                        pnl: h.pnl,
+                        margin: h.margin,
+                        pct: h.margin ? (h.pnl / h.margin) * 100 : 0,
+                        time: new Date(h.timestamp).toISOString().slice(0, 16).replace("T", " "),
+                      })}
+                      className="mt-1 text-[11px] font-semibold text-accent-soft"
+                    >
+                      PNG
+                    </button>
+                  )}
+                </div>
               </li>
             );
           })}
