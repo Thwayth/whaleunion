@@ -249,7 +249,7 @@ export function PaperProvider({ children }) {
     const holdings = override ? { ...state.holdings, ...override } : state.holdings;
     const v = portfolioValue({ ...state, holdings }, now);
     return {
-      mode: MODE,
+      mode: "paper",
       now,
       status,
       statusMessage,
