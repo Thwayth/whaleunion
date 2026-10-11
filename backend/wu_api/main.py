@@ -193,11 +193,6 @@ async def lifespan(app: FastAPI):
         state.pool = await create_pool(settings.database_url)
         state.paper = PaperExecutionProvider(state.pool)
         await state.paper.load_instruments()
-        try:
-            await zero_seed_balances()
-            await clear_all_deposits()
-        except Exception:
-            log.exception("Очистка стартовых балансов не выполнена, сервис продолжает работу")
         state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
         log.info("Core API ready")
     else:
