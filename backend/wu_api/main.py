@@ -289,7 +289,7 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False}
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-boot"}
 
 
 @app.get("/health/ready")
