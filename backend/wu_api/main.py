@@ -164,28 +164,69 @@ async def clear_all_deposits():
 
 
 async def zero_seed_balances():
-    """Стартовый набор больше не выдаётся. У всех текущих счетов его снимаем."""
+    """Никому не выдаём стартовый портфель. Текущие счета и депозиты обнуляем."""
+    async with state.pool.acquire() as c:
+        await c.execute("update wu.paper_defaults set amount = 0")
+        await c.execute("""
+            create or replace function wu.ensure_paper_account(p_telegram_id bigint, p_username text, p_first_name text)
+            returns bigint language plpgsql as $$
+            declare v_user bigint; v_acc bigint;
+            begin
+              insert into wu.users (telegram_id, username, first_name)
+              values (p_telegram_id, p_username, p_first_name)
+              on conflict (telegram_id) do update set username = excluded.username,
+                                                      first_name = excluded.first_name, last_seen_at = now()
+              returning id into v_user;
+              insert into wu.accounts (user_id, book) values (v_user, 'paper')
+              on conflict (user_id, book) do nothing;
+              select id into v_acc from wu.accounts where user_id = v_user and book = 'paper';
+              return v_acc;
+            end $$
+        """)
+        await c.execute("""
+            create or replace function wu.paper_reset(p_account bigint, p_key text, p_hash text)
+            returns jsonb language plpgsql as $$
+            declare v_prev jsonb; v_tx bigint; v_entries jsonb;
+            begin
+              v_prev := wu._begin(p_account, p_key, p_hash);
+              if v_prev is not null then return v_prev; end if;
+              update wu.positions set status = 'closed', close_reason = 'reset', closed_at = now(), realized_pnl = 0
+               where account_id = p_account and status = 'open';
+              select coalesce(jsonb_agg(x), '[]'::jsonb) into v_entries from (
+                select jsonb_build_object('la', id, 'side', 'D', 'amount', balance, 'memo', 'reset') as x
+                  from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0
+                union all
+                select jsonb_build_object('la', wu._la('paper', null, asset, 'system_issuance'), 'side', 'C', 'amount', sum(balance), 'memo', 'reset')
+                  from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0 group by asset
+              ) s;
+              v_tx := wu._post('paper', p_account, 'paper_reset', p_key, '{}'::jsonb, v_entries);
+              return wu._finish(p_account, p_key, p_hash, 'reset', v_tx, '{}'::jsonb);
+            end $$
+        """)
+        if await c.fetchval("select to_regclass('wallet.deposits')"):
+            await c.execute("delete from wallet.deposits")
+        rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
     seed = [
         ("USDT", Decimal("10000")), ("USDC", Decimal("2500")), ("BTC", Decimal("0.15")),
         ("ETH", Decimal("1.8")), ("SOL", Decimal("25")), ("BNB", Decimal("3")),
     ]
-    async with state.pool.acquire() as c:
-        await c.execute("update wu.paper_defaults set amount = 0")
-        await c.execute("delete from wu.paper_defaults where asset <> 'USDT'")
-        rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
     for row in rows:
         account_id = row["account_id"]
-        snapshot = await state.paper.state(account_id)
+        try:
+            snapshot = await state.paper.state(account_id)
+        except Exception as e:
+            log.warning("seed state %s: %s", account_id, e)
+            continue
         balances = snapshot.get("balances") or {}
-        for asset, amount in seed:
+        for asset, _amount in seed:
             have = Decimal(str((balances.get(asset) or {}).get("available") or "0"))
-            take = min(have, amount)
-            if take <= 0:
+            if have <= 0:
                 continue
             try:
-                await state.paper.remove_funds(account_id, f"seed-zero-v2:{account_id}:{asset}", asset, take)
+                await state.paper.remove_funds(account_id, f"seed-zero-v3:{account_id}:{asset}", asset, have)
             except Exception as e:
                 log.warning("seed zero %s %s: %s", account_id, asset, e)
+    log.info("Стартовые балансы и депозиты обнулены")
 
 
 async def lifespan(app: FastAPI):
@@ -198,6 +239,7 @@ async def lifespan(app: FastAPI):
             state.paper = PaperExecutionProvider(state.pool)
             await state.paper.load_instruments()
             state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
+            asyncio.create_task(zero_seed_balances())
             log.info("Core API ready")
         except Exception:
             log.exception("База не подключилась, /health всё равно отвечает")
