@@ -41,16 +41,8 @@ export default function ActionGrid({ onRefresh, refreshing, onStrategies, onConn
         spinning={refreshing}
         delay={240}
       />
-      <Action icon={IconStrategy} label="Стратегии" hint="Запуск, TP/SL" onClick={onStrategies} delay={280} />
-      <Action
-        icon={IconLink}
-        label={connected ? "Биржа" : "Подключить биржу"}
-        hint={connected ? "Подключена" : "Без права вывода"}
-        onClick={onConnect}
-        primary={!connected}
-        delay={320}
-      />
-      <Action icon={IconSupport} label="Поддержка" hint="Ответим в чате" onClick={onSupport} delay={360} />
+      <Action icon={IconStrategy} label="Стратегии" hint="Инструкции и сетапы" onClick={onStrategies} delay={280} />
+      <Action icon={IconSupport} label="Поддержка" hint="Ответим в чате" onClick={onSupport} delay={320} />
     </section>
   );
 }
