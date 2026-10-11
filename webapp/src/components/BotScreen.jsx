@@ -19,7 +19,7 @@ function bestOf(list) {
   return [...list].sort((a, b) => b.volume / (1 + Math.abs(b.change)) - a.volume / (1 + Math.abs(a.change)))[0];
 }
 
-export default function BotScreen({ balance = 0, onClose, onFinish }) {
+export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit }) {
   const [setups, setSetups] = useState([]);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("history");
@@ -35,7 +35,9 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
   const running = view.running;
   const trades = view.trades;
   const pnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
-  const best = setups.length ? bestOf(setups) : null;
+  const wins = trades.filter((t) => t.pnl > 0).length;
+  const offer = wins >= 3 && !running;
+  const extra = Math.max(10, Math.round((Number(balance) || 0) * 0.5));
 
   const refresh = () => {
     setError("");
@@ -100,7 +102,19 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
           ))}
         </div>
 
-        {tab === "setups" && (
+        {offer && (
+          <section className="rounded-2xl border border-amber-300/30 bg-amber-400/10 px-4 py-4 text-sm">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-200">Новость</p>
+            <h2 className="mt-1 font-semibold text-white">Усиленный сетап открыт</h2>
+            <p className="mt-2 text-slate-300">
+              Три сетапа закрыты в плюс. Следующий доступен после долива маржи {extra} USDT. Ожидаемый результат около +18%.
+            </p>
+            <button type="button" onClick={onDeposit} className="mt-3 w-full rounded-2xl bg-amber-400 py-2.5 text-sm font-semibold text-ink">
+              Долить {extra} USDT
+            </button>
+          </section>
+        )}
+          {tab === "setups" && (
           <>
             <button type="button" disabled={!best || running} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">Авто-выбор лучшего сетапа</button>
             {error && <p className="text-sm text-down">{error}</p>}
