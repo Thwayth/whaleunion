@@ -164,67 +164,47 @@ async def clear_all_deposits():
 
 
 async def zero_seed_balances():
-    """Никому не выдаём стартовый портфель. Текущие счета и депозиты обнуляем."""
-    async with state.pool.acquire() as c:
-        await c.execute("update wu.paper_defaults set amount = 0")
-        await c.execute("""
-            create or replace function wu.ensure_paper_account(p_telegram_id bigint, p_username text, p_first_name text)
-            returns bigint language plpgsql as $$
-            declare v_user bigint; v_acc bigint;
-            begin
-              insert into wu.users (telegram_id, username, first_name)
-              values (p_telegram_id, p_username, p_first_name)
-              on conflict (telegram_id) do update set username = excluded.username,
-                                                      first_name = excluded.first_name, last_seen_at = now()
-              returning id into v_user;
-              insert into wu.accounts (user_id, book) values (v_user, 'paper')
-              on conflict (user_id, book) do nothing;
-              select id into v_acc from wu.accounts where user_id = v_user and book = 'paper';
-              return v_acc;
-            end $$
-        """)
-        await c.execute("""
-            create or replace function wu.paper_reset(p_account bigint, p_key text, p_hash text)
-            returns jsonb language plpgsql as $$
-            declare v_prev jsonb; v_tx bigint; v_entries jsonb;
-            begin
-              v_prev := wu._begin(p_account, p_key, p_hash);
-              if v_prev is not null then return v_prev; end if;
-              update wu.positions set status = 'closed', close_reason = 'reset', closed_at = now(), realized_pnl = 0
-               where account_id = p_account and status = 'open';
-              select coalesce(jsonb_agg(x), '[]'::jsonb) into v_entries from (
-                select jsonb_build_object('la', id, 'side', 'D', 'amount', balance, 'memo', 'reset') as x
-                  from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0
-                union all
-                select jsonb_build_object('la', wu._la('paper', null, asset, 'system_issuance'), 'side', 'C', 'amount', sum(balance), 'memo', 'reset')
-                  from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0 group by asset
-              ) s;
-              v_tx := wu._post('paper', p_account, 'paper_reset', p_key, '{}'::jsonb, v_entries);
-              return wu._finish(p_account, p_key, p_hash, 'reset', v_tx, '{}'::jsonb);
-            end $$
-        """)
-        await c.execute("alter table wu.operations disable trigger operations_immutable")
-        await c.execute("alter table wu.ledger_entries disable trigger ledger_entries_immutable")
-        await c.execute("alter table wu.ledger_transactions disable trigger ledger_tx_immutable")
-        await c.execute("alter table wu.ledger_accounts disable trigger ledger_accounts_guard")
-        await c.execute("alter table wu.ledger_accounts disable trigger ledger_accounts_no_delete")
-        await c.execute("delete from wu.fills")
-        await c.execute("delete from wu.orders")
-        await c.execute("delete from wu.positions")
-        await c.execute("delete from wu.operations")
-        await c.execute("delete from wu.ledger_entries")
-        await c.execute("delete from wu.ledger_transactions")
-        await c.execute("update wu.ledger_accounts set balance = 0 where book = 'paper'")
-        await c.execute("alter table wu.operations enable trigger operations_immutable")
-        await c.execute("alter table wu.ledger_entries enable trigger ledger_entries_immutable")
-        await c.execute("alter table wu.ledger_transactions enable trigger ledger_tx_immutable")
-        await c.execute("alter table wu.ledger_accounts enable trigger ledger_accounts_guard")
-        await c.execute("alter table wu.ledger_accounts enable trigger ledger_accounts_no_delete")
-        if await c.fetchval("select to_regclass('wallet.deposits')"):
-            await c.execute("delete from wallet.deposits")
-        if await c.fetchval("select to_regclass('wallet.withdrawals')"):
-            await c.execute("delete from wallet.withdrawals")
+    """Обнулить депозиты, выводы, историю и торговые балансы. Каждый шаг отдельно."""
+    state.wipe = "running"
+    try:
+        async with state.pool.acquire() as c:
+            await c.execute("update wu.paper_defaults set amount = 0")
+            await c.execute("""
+                create or replace function wu.paper_reset(p_account bigint, p_key text, p_hash text)
+                returns jsonb language plpgsql as $$
+                declare v_prev jsonb; v_tx bigint; v_entries jsonb;
+                begin
+                  v_prev := wu._begin(p_account, p_key, p_hash);
+                  if v_prev is not null then return v_prev; end if;
+                  update wu.positions set status = 'closed', close_reason = 'reset', closed_at = now(), realized_pnl = 0
+                   where account_id = p_account and status = 'open';
+                  select coalesce(jsonb_agg(x), '[]'::jsonb) into v_entries from (
+                    select jsonb_build_object('la', id, 'side', 'D', 'amount', balance, 'memo', 'reset') as x
+                      from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0
+                    union all
+                    select jsonb_build_object('la', wu._la('paper', null, asset, 'system_issuance'), 'side', 'C', 'amount', sum(balance), 'memo', 'reset')
+                      from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0 group by asset
+                  ) s;
+                  v_tx := wu._post('paper', p_account, 'paper_reset', p_key, '{}'::jsonb, v_entries);
+                  return wu._finish(p_account, p_key, p_hash, 'reset', v_tx, '{}'::jsonb);
+                end $$
+            """)
+            if await c.fetchval("select to_regclass('wallet.deposits')"):
+                await c.execute("delete from wallet.deposits")
+            if await c.fetchval("select to_regclass('wallet.withdrawals')"):
+                await c.execute("delete from wallet.withdrawals")
+            rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
+        for row in rows:
+            account_id = row["account_id"]
+            try:
+                await state.paper.reset(account_id, f"full-zero-v4:{account_id}")
+            except Exception as e:
+                log.warning("reset %s: %s", account_id, e)
+        state.wipe = "done"
         log.info("Балансы и история очищены")
+    except Exception:
+        state.wipe = "failed"
+        log.exception("Очистка балансов упала")
 
 
 async def lifespan(app: FastAPI):
@@ -250,7 +230,7 @@ async def lifespan(app: FastAPI):
         await state.pool.close()
 
 
-app = FastAPI(title="WhaleUnion Core API", version="2026-10-11-wipe", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="WhaleUnion Core API", version="2026-10-11-wipe2", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 import sys
 from pathlib import Path
@@ -330,7 +310,7 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-wipe"}
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-wipe2", "wipe": getattr(state, "wipe", "pending")}
 
 
 @app.get("/health/ready")
