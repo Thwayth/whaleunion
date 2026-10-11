@@ -36,12 +36,13 @@ function niceTicks(min, max, count = 4) {
   return ticks;
 }
 
-export default function CandleChart({ candles, tfId, levels = [] }) {
+export default function CandleChart({ candles, tfId, levels = [], onPickPrice }) {
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(340);
-  const [hover, setHover] = useState(null); // индекс свечи под курсором
+  const [hover, setHover] = useState(null);
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState(0);
 
-  // Ширина по контейнеру
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -50,36 +51,52 @@ export default function CandleChart({ candles, tfId, levels = [] }) {
     return () => ro.disconnect();
   }, []);
 
+  const view = useMemo(() => {
+    const count = Math.max(12, Math.round(candles.length / zoom));
+    const end = Math.max(count, candles.length - offset);
+    const start = Math.max(0, end - count);
+    return candles.slice(start, end);
+  }, [candles, zoom, offset]);
+
   const geo = useMemo(() => {
     const plotW = width - AXIS_W;
-    const lo = Math.min(...candles.map((c) => c.l));
-    const hi = Math.max(...candles.map((c) => c.h));
+    const lo = Math.min(...view.map((c) => c.l));
+    const hi = Math.max(...view.map((c) => c.h));
     const pad = (hi - lo) * 0.08;
     const min = lo - pad;
     const max = hi + pad;
     const y = (p) => PAD_TOP + (1 - (p - min) / (max - min)) * (PRICE_H - PAD_TOP);
-    const slot = plotW / candles.length;
+    const slot = plotW / view.length;
     const body = Math.max(2, Math.min(9, slot * 0.62));
     const x = (i) => i * slot + slot / 2;
-    const vmax = Math.max(...candles.map((c) => c.v));
+    const vmax = Math.max(...view.map((c) => c.v));
     const vy = (v) => H - 4 - (v / vmax) * (H - 4 - VOL_TOP);
-    return { plotW, min, max, y, slot, body, x, vy, ticks: niceTicks(min, max) };
-  }, [candles, width]);
+    const priceAt = (py) => max - ((py - PAD_TOP) / (PRICE_H - PAD_TOP)) * (max - min);
+    return { plotW, min, max, y, slot, body, x, vy, priceAt, ticks: niceTicks(min, max) };
+  }, [view, width]);
 
-  const last = candles[candles.length - 1];
+  const last = view[view.length - 1];
   const lastUp = last.c >= last.o;
-  const shown = hover != null ? candles[hover] : null;
+  const shown = hover != null ? view[hover] : null;
 
   const onPointer = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - rect.left;
     if (px > geo.plotW) return setHover(null);
-    const i = Math.min(candles.length - 1, Math.max(0, Math.floor(px / geo.slot)));
+    const i = Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot)));
     setHover(i);
   };
 
+  const pick = (e) => {
+    if (!onPickPrice) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const py = e.clientY - rect.top;
+    if (py < PAD_TOP || py > PRICE_H) return;
+    onPickPrice(Number(geo.priceAt(py).toFixed(4)));
+  };
+
   // Подписи времени: 4 равномерные отметки
-  const timeMarks = [0.12, 0.38, 0.64, 0.9].map((f) => Math.round(f * (candles.length - 1)));
+  const timeMarks = [0.12, 0.38, 0.64, 0.9].map((f) => Math.round(f * (view.length - 1)));
 
   return (
     <div ref={wrapRef} className="relative select-none" style={{ touchAction: "pan-y" }}>
@@ -94,7 +111,7 @@ export default function CandleChart({ candles, tfId, levels = [] }) {
             <span className="text-slate-200">C {fmtPrice(shown.c)}</span>
           </>
         ) : (
-          <span className="text-slate-500">Коснитесь графика, чтобы увидеть цены свечи</span>
+          <span className="text-slate-500">Тап по графику ставит тейк · −/+ приближает</span>
         )}
       </div>
 
@@ -104,6 +121,11 @@ export default function CandleChart({ candles, tfId, levels = [] }) {
         className="mt-5 block"
         onPointerMove={onPointer}
         onPointerDown={onPointer}
+        onClick={pick}
+        onWheel={(e) => {
+          e.preventDefault();
+          setZoom((z) => Math.min(6, Math.max(1, z + (e.deltaY < 0 ? 0.4 : -0.4))));
+        }}
         onPointerLeave={() => setHover(null)}
         role="img"
         aria-label="Свечной график цены"
@@ -120,7 +142,7 @@ export default function CandleChart({ candles, tfId, levels = [] }) {
         <line x1={0} x2={geo.plotW} y1={VOL_TOP - 6} y2={VOL_TOP - 6} stroke={GRID} />
 
         {/* Объём */}
-        {candles.map((c, i) => (
+        {view.map((c, i) => (
           <rect
             key={`v${i}`}
             x={geo.x(i) - geo.body / 2}
@@ -134,7 +156,7 @@ export default function CandleChart({ candles, tfId, levels = [] }) {
         ))}
 
         {/* Свечи */}
-        {candles.map((c, i) => {
+        {view.map((c, i) => {
           const up = c.c >= c.o;
           const color = up ? UP : DOWN;
           const top = geo.y(Math.max(c.o, c.c));
@@ -199,7 +221,7 @@ export default function CandleChart({ candles, tfId, levels = [] }) {
         {/* Время */}
         {timeMarks.map((i) => (
           <text key={`t${i}`} x={geo.x(i)} y={H + 14} textAnchor="middle" fontSize="9.5" fill={AXIS_TEXT}>
-            {timeLabel(candles[i].t, tfId)}
+            {timeLabel(view[i].t, tfId)}
           </text>
         ))}
         {shown && (
@@ -217,6 +239,11 @@ export default function CandleChart({ candles, tfId, levels = [] }) {
           </g>
         )}
       </svg>
+      <div className="mt-1 flex justify-end gap-1">
+        <button type="button" onClick={() => setZoom((z) => Math.max(1, z - 0.5))} className="rounded-lg bg-ink px-2.5 py-1 text-[11px] text-slate-300">−</button>
+        <button type="button" onClick={() => setZoom((z) => Math.min(6, z + 0.5))} className="rounded-lg bg-ink px-2.5 py-1 text-[11px] text-slate-300">+</button>
+        <button type="button" onClick={() => { setZoom(1); setOffset(0); }} className="rounded-lg bg-ink px-2.5 py-1 text-[11px] text-slate-300">сброс</button>
+      </div>
     </div>
   );
 }
