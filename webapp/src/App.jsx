@@ -2,7 +2,8 @@ import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
-import { haptic, showBackButton } from "./lib/telegram";
+import Onboarding from "./components/Onboarding";
+import { getInitData, getTelegramUser, haptic, showBackButton } from "./lib/telegram";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
 import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
@@ -39,7 +40,25 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
-  const [tab, setTab] = useState("home");
+  const [guide, setGuide] = useState(false);
+
+  useEffect(() => {
+    const user = getTelegramUser();
+    const key = `wu-guide-${user?.id || "local"}`;
+    if (!localStorage.getItem(key)) setGuide(true);
+    const init = getInitData();
+    if (!init) return;
+    fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/me/hello`, {
+      method: "POST",
+      headers: { Authorization: `tma ${init}` },
+    }).catch(() => {});
+  }, []);
+
+  const finishGuide = () => {
+    const user = getTelegramUser();
+    localStorage.setItem(`wu-guide-${user?.id || "local"}`, "1");
+    setGuide(false);
+  };
   const [screen, setScreen] = useState(null);
 
   // Тосты
@@ -103,6 +122,7 @@ function Shell() {
         <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
       </div>
 
+      {guide && <Onboarding onDone={finishGuide} />}
       {!screen && <BottomNav active={tab} onChange={goTab} />}
       <Toast message={toast} raised={!screen} />
     </div>
