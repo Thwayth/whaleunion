@@ -32,7 +32,7 @@ function Action({ label, icon, onClick, primary }) {
   );
 }
 
-export default function PaperPortfolio({ notify, goTab }) {
+export default function PaperPortfolio({ notify, goTab, openScreen }) {
   const { total, assetsTotal, margin, unrealized, realized, rows, positions, status, statusMessage, refresh } = usePaper();
   const [sheet, setSheet] = useState(null); // add | swap | remove | reset
   const [sheetAsset, setSheetAsset] = useState(undefined);
@@ -85,7 +85,7 @@ export default function PaperPortfolio({ notify, goTab }) {
 
       {/* Действия */}
       <section className="grid grid-cols-4 gap-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
-        <Action label="Пополнить" icon="+" primary onClick={() => open("add")} />
+        <Action label="Пополнить" icon="+" primary onClick={() => (openScreen ? openScreen("usdt") : open("add"))} />
         <Action label="Swap" icon="⇅" onClick={() => open("swap")} />
         <Action label="Убрать" icon="−" onClick={() => open("remove")} />
         <Action label="Сбросить" icon="↺" onClick={() => open("reset")} />
