@@ -35,8 +35,8 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     unrealizedPnl: paper.unrealized,
     realizedPnl: paper.realized,
     openPositions: paper.positions.length,
-    tradesToday: paper.history.filter((h) => (h.type.startsWith("spot") || h.type.startsWith("fut")) && new Date(h.timestamp).toDateString() === today).length,
-    trades: paper.history
+    tradesToday: (paper.history || []).filter((h) => (h.type?.startsWith("spot") || h.type?.startsWith("fut")) && new Date(h.timestamp).toDateString() === today).length,
+    trades: (paper.history || [])
       .filter((h) => h.type === "fut_close")
       .slice(0, 10)
       .map((h) => ({ id: h.id, symbol: h.symbol, side: h.side === "long" ? "LONG" : "SHORT", leverage: h.leverage, entry: h.entry, exit: h.exit, pnl: h.pnl, closedAt: h.timestamp })),
@@ -129,7 +129,12 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               onConnect={() => openScreen("exchange")}
               onSupport={() => {
                 haptic("light");
-                openTelegramLink(`https://t.me/${BOT_USERNAME}`);
+                const url = `https://t.me/${BOT_USERNAME}`;
+                const tg = window.Telegram?.WebApp;
+                if (tg?.openTelegramLink) tg.openTelegramLink(url);
+                else if (tg?.openLink) tg.openLink(url);
+                else openTelegramLink(url);
+                notify("Открываю чат поддержки");
               }}
               connected={Boolean(exchange)}
             />
