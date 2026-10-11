@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession } from "../lib/simSession";
 import { usePaper } from "../paper/PaperContext";
 import { openTradePng } from "../lib/tradePng";
+import { signed } from "../lib/format";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
 
@@ -22,7 +23,7 @@ function bestOf(list) {
 export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit }) {
   const [setups, setSetups] = useState([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("history");
+  const [tab, setTab] = useState("setups");
   const [session, setSession] = useState(() => loadSession());
   const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
@@ -38,6 +39,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   const wins = trades.filter((t) => t.pnl > 0).length;
   const offer = wins >= 3 && !running;
   const extra = Math.max(10, Math.round((Number(balance) || 0) * 0.5));
+  const best = setups.length ? bestOf(setups) : null;
 
   const refresh = () => {
     setError("");
@@ -118,6 +120,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
           <>
             <button type="button" disabled={!best || running} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">Авто-выбор лучшего сетапа</button>
             {error && <p className="text-sm text-down">{error}</p>}
+            {!setups.length && !error && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Сетапы загружаются</p>}
             {setups.map((setup) => (
               <button key={setup.id} type="button" disabled={running} onClick={() => start(setup)} className="wu-card w-full px-4 py-3 text-left disabled:opacity-60">
                 <div className="flex items-center justify-between">
