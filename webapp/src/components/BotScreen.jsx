@@ -65,6 +65,10 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
   }, [picked, running, trades.length, finishedId, onFinish, pnl, paper]);
 
   const start = (setup) => {
+    if ((Number(balance) || 0) < Number(setup.margin)) {
+      setError(`Недостаточно баланса: нужно ${setup.margin} USDT, есть ${balance}`);
+      return;
+    }
     const position = openFromSetup(setup);
     position.endsAt = position.openedAt + setup.minutes * 60 * 1000;
     const next = { position };
@@ -119,7 +123,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish }) {
             {picked && (
               <section className="wu-card px-4 py-4 text-sm">
                 <div className="flex items-center justify-between"><h2 className="font-semibold">{picked.symbol}</h2><span>{picked.side} · {picked.leverage}x</span></div>
-                <p className="mt-2 text-slate-400">Маржа {picked.margin} USDT · {picked.source}</p>
+                <p className="mt-2 text-slate-400">Маржа {picked.margin} USDT из баланса {balance} USDT · {picked.source}</p>
                 <p className="mt-1 text-[12px] text-slate-500">ТВХ {priceText(picked.entry)} · ТП {priceText(picked.tp)} · СЛ {priceText(picked.sl)}</p>
                 <p className="mt-1 text-[12px] text-slate-500">{running ? "Сессия идёт, даже если закрыть приложение" : "Сессия завершена"}</p>
                 {running && <button type="button" onClick={stop} className="mt-3 w-full rounded-2xl border border-line py-2.5 text-sm">Остановить</button>}
