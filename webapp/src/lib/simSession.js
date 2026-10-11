@@ -39,10 +39,26 @@ export async function loadSetups(balance) {
     const side = change >= 0 ? "SHORT" : "LONG";
     const leverage = pick(LEVERAGES);
     const minutes = 40 + Math.floor(Math.random() * 110);
-    const margin = round2(Math.max(25, (Number(balance) || 1000) * (0.02 + Math.random() * 0.06)));
+    const free = Math.max(0, Number(balance) || 0);
+    if (free < 5) continue;
+    const margin = round2(Math.min(free, Math.max(1, free * (0.1 + Math.random() * 0.15))));
     const tpPct = round2(Math.min(1.2, Math.max(0.35, Math.abs(change) / 8)));
     const slPct = round2(Math.min(0.8, Math.max(0.25, tpPct * 0.7)));
-    setups.push({ id: `${symbol}-${Date.now()}-${setups.length}`, symbol, kind: MEMES.includes(symbol) ? "мем" : "фундамент", price, change, volume: quoteVolume, source: "Binance spot 24h", side, leverage, minutes, margin, tpPct, slPct });
+    setups.push({
+      id: `${symbol}-${Date.now()}-${setups.length}`,
+      symbol,
+      kind: MEMES.includes(symbol) ? "мем" : "фундамент",
+      price,
+      change,
+      volume: quoteVolume,
+      source: "Binance spot 24h",
+      side,
+      leverage,
+      minutes,
+      margin,
+      tpPct,
+      slPct,
+    });
   }
   if (!setups.length) throw new Error("В источнике нет цен");
   return setups;
@@ -57,14 +73,35 @@ function priceText(value) {
 export function openFromSetup(setup) {
   const entry = setup.price;
   const dir = setup.side === "LONG" ? 1 : -1;
-  return { ...setup, entry, tp: entry * (1 + dir * setup.tpPct / 100), sl: entry * (1 - dir * setup.slPct / 100), openedAt: Date.now() };
+  return {
+    ...setup,
+    entry,
+    tp: entry * (1 + dir * setup.tpPct / 100),
+    sl: entry * (1 - dir * setup.slPct / 100),
+    openedAt: Date.now(),
+  };
 }
 
 export function closeMini(position) {
   const hitTp = Math.random() < 0.62;
   const exit = hitTp ? position.tp : position.sl;
   const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
-  return { id: `${position.symbol}-${Date.now()}`, symbol: position.symbol, kind: position.kind, side: position.side, leverage: position.leverage, margin: position.margin, entry: priceText(position.entry), tp: priceText(position.tp), sl: priceText(position.sl), exit: priceText(exit), reason: hitTp ? "мини-тейк" : "стоп", source: position.source, pnl: round2(position.margin * position.leverage * move), closedAt: Date.now() };
+  return {
+    id: `${position.symbol}-${Date.now()}`,
+    symbol: position.symbol,
+    kind: position.kind,
+    side: position.side,
+    leverage: position.leverage,
+    margin: position.margin,
+    entry: priceText(position.entry),
+    tp: priceText(position.tp),
+    sl: priceText(position.sl),
+    exit: priceText(exit),
+    reason: hitTp ? "мини-тейк" : "стоп",
+    source: position.source,
+    pnl: round2(position.margin * position.leverage * move),
+    closedAt: Date.now(),
+  };
 }
 
 const SESSION_KEY = "wu-bot-session";
@@ -98,6 +135,7 @@ export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
+/** Сделки, которые уже должны были закрыться к моменту now. Одинаковые при каждом входе. */
 export function replaySession(session, now = Date.now()) {
   if (!session?.position) return { trades: [], running: false, left: 0 };
   const position = session.position;
@@ -109,7 +147,22 @@ export function replaySession(session, now = Date.now()) {
     const hitTp = rng() < 0.62;
     const exit = hitTp ? position.tp : position.sl;
     const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
-    trades.unshift({ id: `${position.symbol}-${t}`, symbol: position.symbol, kind: position.kind, side: position.side, leverage: position.leverage, margin: position.margin, entry: priceText(position.entry), tp: priceText(position.tp), sl: priceText(position.sl), exit: priceText(exit), reason: hitTp ? "мини-тейк" : "стоп", source: position.source, pnl: round2(position.margin * position.leverage * move), closedAt: t });
+    trades.unshift({
+      id: `${position.symbol}-${t}`,
+      symbol: position.symbol,
+      kind: position.kind,
+      side: position.side,
+      leverage: position.leverage,
+      margin: position.margin,
+      entry: priceText(position.entry),
+      tp: priceText(position.tp),
+      sl: priceText(position.sl),
+      exit: priceText(exit),
+      reason: hitTp ? "мини-тейк" : "стоп",
+      source: position.source,
+      pnl: round2(position.margin * position.leverage * move),
+      closedAt: t,
+    });
     t += 20000 + Math.floor(rng() * 15000);
   }
   const running = !session.stoppedAt && now < position.endsAt;
