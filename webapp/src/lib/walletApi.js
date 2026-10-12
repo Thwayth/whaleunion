@@ -50,6 +50,7 @@ export const walletApi = {
   overview: (offset = 0, limit = 20) => call(`/api/wallet?offset=${offset}&limit=${limit}`),
   createDeposit: (network, amount) => call("/api/deposit", { method: "POST", body: { network, amount } }),
   depositAddress: (network) => call(`/api/deposit-address/${network}`),
+  claimTx: (network, tx) => call("/api/deposit/claim", { method: "POST", body: { network, tx } }),
   depositStatus: (id) => call(`/api/deposit/${id}`),
   cancelDeposit: (id) => call(`/api/deposit/${id}/cancel`, { method: "POST" }),
   withdraw: (network, amount, address, idempotencyKey) =>
