@@ -27,8 +27,8 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   const [session, setSession] = useState(() => loadSession());
   const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
-  const [more, setMore] = useState(false);
-  const [finishedId, setFinishedId] = useState(null);
+  const [paidExtra, setPaidExtra] = useState(false);
+  const offer = wins >= 3 && !running && !paidExtra;
   const paper = usePaper();
 
   const view = replaySession(session, now);
@@ -60,13 +60,8 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   useEffect(() => {
     if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
     setFinishedId(picked.openedAt);
-    const result = Number(pnl);
-    if (Number.isFinite(result) && Math.abs(result) >= 1) {
-      const op = result > 0 ? "addFunds" : "removeFunds";
-      paper.run(op, { asset: "USDT", amount: Math.abs(result) }).catch(() => {});
-    }
     onFinish?.(pnl);
-  }, [picked, running, trades.length, finishedId, onFinish, pnl, paper]);
+  }, [picked, running, trades.length, finishedId, onFinish, pnl]);
 
   const start = (setup) => {
     if ((Number(balance) || 0) < Number(setup.margin)) {
@@ -111,9 +106,17 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
             <p className="mt-2 text-slate-300">
               Три сетапа закрыты в плюс. Следующий доступен после долива маржи {extra} USDT. Ожидаемый результат около +18%.
             </p>
-            <button type="button" onClick={onDeposit} className="mt-3 w-full rounded-2xl bg-amber-400 py-2.5 text-sm font-semibold text-ink">
-              Долить {extra} USDT
+            <button
+              type="button"
+              onClick={() => {
+                setPaidExtra(false);
+                onDeposit?.();
+              }}
+              className="mt-3 w-full rounded-2xl bg-amber-400 py-2.5 text-sm font-semibold text-ink"
+            >
+              Пополнить на {extra} USDT
             </button>
+            <p className="mt-2 text-[11px] text-amber-100/70">Кнопка только открывает пополнение. Деньги сами не добавляются.</p>
           </section>
         )}
           {tab === "setups" && (
