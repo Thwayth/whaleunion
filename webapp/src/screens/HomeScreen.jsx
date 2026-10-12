@@ -28,10 +28,14 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [botOpen, setBotOpen] = useState(false);
   const today = new Date().toDateString();
+
+  // Общий баланс = полный портфель (как на экране Активы)
+  const totalBalance = paper.total || 0;
+
   const data = {
     exchange: null,
-    balance: Math.max(paper.holdings?.USDT ?? 0, deposit),
-    change24h: { value: paper.realized, pct: paper.total ? (paper.realized / paper.total) * 100 : 0 },
+    balance: totalBalance,
+    change24h: { value: paper.realized, pct: totalBalance ? (paper.realized / totalBalance) * 100 : 0 },
     unrealizedPnl: paper.unrealized,
     realizedPnl: paper.realized,
     openPositions: paper.positions.length,
@@ -101,7 +105,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
                   loading={loading}
                   demo={false}
                   changeLabel="за 24 ч"
-                  deposit={data.balance}
+                  deposit={totalBalance}
                   rate={rate}
                   onInfo={() => setInfoOpen(true)}
                 />
@@ -198,7 +202,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
       )}
       {botOpen && (
         <BotScreen
-          balance={data.balance}
+          balance={totalBalance}
           onClose={() => setBotOpen(false)}
           onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
           onDeposit={() => openScreen("usdt")}
