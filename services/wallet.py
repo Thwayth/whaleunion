@@ -218,7 +218,30 @@ async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> di
     return dict(credited) if credited else None
 
 
-async def get_deposit(deposit_id: int, tg_id: int | None = None) -> dict | None:
+async def claim_tx(tg_id: int, network: str, tx_hash: str, amount: Decimal) -> dict:
+    """Зачислить конкретный перевод тому, кто прислал его hash. Один tx — один человек."""
+    if network not in ADDRESSES or not tx_hash or amount <= 0:
+        raise CoreError("WU400", "Неверный перевод")
+    async with (await pool()).acquire() as c:
+        await ensure_wallet_tables(c)
+        used = await c.fetchrow(
+            "select telegram_id from wallet.deposits where network = $1 and tx_hash = $2 and status = 'credited'",
+            network, tx_hash,
+        )
+        if used:
+            if int(used["telegram_id"]) == tg_id:
+                return dict(used)
+            raise CoreError("WU409", "Этот перевод уже зачислен другому счёту")
+        row = await c.fetchrow(
+            "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
+            "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
+            tg_id, network, amount, ADDRESSES[network], tx_hash,
+        )
+        await c.execute(
+            "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing",
+            network, tx_hash,
+        )
+    return dict(row)
     if tg_id is None:
         return await _row("select * from wallet.deposits where id = $1", deposit_id)
     return await _row("select * from wallet.deposits where id = $1 and telegram_id = $2", deposit_id, tg_id)
