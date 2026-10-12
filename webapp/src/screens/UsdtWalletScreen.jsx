@@ -17,6 +17,7 @@ import {
   walletApi,
   when,
 } from "../lib/walletApi";
+import { usePaper } from "../paper/PaperContext";
 
 const PAGE = 20;
 
@@ -552,6 +553,7 @@ function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
 
 export default function UsdtWalletScreen({ closeScreen, notify }) {
   const w = useWallet();
+  const paper = usePaper();
   const [depOpen, setDepOpen] = useState(false);
   const [depInvoice, setDepInvoice] = useState(null);
   const [wdOpen, setWdOpen] = useState(false);
@@ -560,6 +562,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
   const [moreBusy, setMoreBusy] = useState(false);
 
   const b = w.data?.balance;
+  const available = Math.max(Number(b?.available ?? 0), Number(paper.holdings?.USDT ?? 0));
   const items = w.items.filter((it) => filter === "all" || it.kind === filter);
 
   async function cancelWithdrawal(it) {
@@ -622,7 +625,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
               <span className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-accent/20 blur-3xl" />
               <div className="text-xs text-slate-400">Доступно к выводу</div>
               <div className="mt-1 text-[32px] font-semibold tracking-tight text-white">
-                {usdt(b.available)} <span className="text-base font-medium text-slate-400">USDT</span>
+                {usdt(available)} <span className="text-base font-medium text-slate-400">USDT</span>
               </div>
               {Number(b.pending_out) > 0 && (
                 <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-300">
@@ -653,7 +656,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
                   variant="secondary"
                   onClick={() => {
                     haptic("light");
-                    if (Number(b.available) < Number(w.data.withdraw.min)) {
+                    if (available < Number(w.data.withdraw.min)) {
                       notify(`Минимальная сумма вывода — ${usdt(w.data.withdraw.min)} USDT`);
                       return;
                     }
@@ -742,7 +745,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
         networks={w.data?.networks?.deposit ?? ["trc20", "bep20", "erc20"]}
         notify={notify}
       />
-      <WithdrawSheet open={wdOpen} onClose={() => setWdOpen(false)} info={w.data} onDone={w.reload} notify={notify} />
+      <WithdrawSheet open={wdOpen} onClose={() => setWdOpen(false)} info={w.data && { ...w.data, balance: { ...w.data.balance, available } }} onDone={w.reload} notify={notify} />
     </>
   );
 }
