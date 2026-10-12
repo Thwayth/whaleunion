@@ -61,7 +61,19 @@ async def deposit_status(deposit_id: int, tg: int = Depends(telegram_id)):
     return _deposit_out(dep)
 
 
-@router.get("/api/deposit-address/{network}")
+class ClaimIn(BaseModel):
+    network: str = Field(pattern="^(bep20|erc20|trc20)$")
+    tx: str = Field(min_length=16, max_length=80)
+
+
+@router.post("/api/deposit/claim")
+async def claim_deposit(body: ClaimIn, tg: int = Depends(telegram_id)):
+    from deposit_watch import find_tx
+    amount = await find_tx(body.network, body.tx.strip())
+    if amount is None:
+        raise HTTPException(404, "Перевод на наш адрес не найден. Проверьте сеть и TXID")
+    dep = await wallet.claim_tx(tg, body.network, body.tx.strip(), amount)
+    return _deposit_out(dep)
 async def deposit_address(network: str, tg: int = Depends(telegram_id)):
     if network not in wallet.ADDRESSES:
         raise HTTPException(404, "Сеть не найдена")
