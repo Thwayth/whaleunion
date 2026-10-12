@@ -74,6 +74,9 @@ async def claim_deposit(body: ClaimIn, tg: int = Depends(telegram_id)):
         raise HTTPException(404, "Перевод на наш адрес не найден. Проверьте сеть и TXID")
     dep = await wallet.claim_tx(tg, body.network, body.tx.strip(), amount)
     return _deposit_out(dep)
+
+
+@router.get("/api/deposit-address/{network}")
 async def deposit_address(network: str, tg: int = Depends(telegram_id)):
     if network not in wallet.ADDRESSES:
         raise HTTPException(404, "Сеть не найдена")
