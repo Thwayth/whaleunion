@@ -1,8 +1,5 @@
 """
-WhaleUnion — точка входа: Core API (FastAPI) + Telegram-бот.
-
-На Render рекомендуется webhook (ставь WEBHOOK_URL=https://твой-сервис.onrender.com).
-Polling оставлен как fallback.
+WhaleUnion — точка входа: Core API (FastAPI) + Telegram-бот (polling).
 """
 import asyncio
 import logging
@@ -15,9 +12,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo, Update
-from fastapi import Request
-from fastapi.responses import JSONResponse
+from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from config import config
 from database import db
@@ -32,8 +27,6 @@ from wu_api.migrate import run_migrations  # noqa: E402
 
 _status = {"bot": "starting"}
 _background: set[asyncio.Task] = set()
-_bot: Bot | None = None
-_dp: Dispatcher | None = None
 
 
 async def set_commands(bot: Bot) -> None:
@@ -89,46 +82,6 @@ async def run_bot_polling() -> None:
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=False)
 
 
-async def setup_webhook_bot(app) -> None:
-    global _bot, _dp
-    webhook_url = os.getenv("WEBHOOK_URL", "").rstrip("/")
-    if not webhook_url:
-        raise RuntimeError("WEBHOOK_URL не задан")
-
-    _bot = Bot(token=config.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-    _dp = Dispatcher(storage=MemoryStorage())
-    _dp.errors.register(global_error_handler)
-    _dp.include_routers(*get_routers())
-
-    @app.post("/webhook")
-    async def telegram_webhook(request: Request):
-        logging.info("Webhook update received")
-        try:
-            data = await request.json()
-            update = Update.model_validate(data, context={"bot": _bot})
-            await _dp.feed_update(_bot, update)
-        except Exception:
-            logging.exception("Ошибка обработки webhook update")
-        return JSONResponse({"ok": True})
-
-    @app.get("/webhook/info")
-    async def webhook_info():
-        if not _bot:
-            return {"ok": False, "error": "bot not ready"}
-        info = await _bot.get_webhook_info()
-        return {"ok": True, "url": info.url, "pending": info.pending_update_count, "last_error": info.last_error_message}
-
-    # Устанавливаем webhook сразу, до запуска сервера
-    try:
-        await on_startup(_bot)
-        result = await _bot.set_webhook(f"{webhook_url}/webhook", drop_pending_updates=True)
-        logging.info("set_webhook result: %s | url=%s/webhook", result, webhook_url)
-        info = await _bot.get_webhook_info()
-        logging.info("Webhook info after set: url=%s pending=%s last_error=%s", info.url, info.pending_update_count, info.last_error_message)
-    except Exception:
-        logging.exception("Не удалось установить webhook")
-
-
 async def main() -> None:
     dsn = os.getenv("DATABASE_URL", "")
     if dsn:
@@ -141,16 +94,6 @@ async def main() -> None:
         logging.warning("DATABASE_URL не задан — Core API будет недоступно (/health работает)")
 
     port = int(os.getenv("PORT", "8080"))
-    webhook_url = os.getenv("WEBHOOK_URL", "").rstrip("/")
-
-    if webhook_url and config.bot_token:
-        logging.info("Запуск в режиме webhook")
-        await setup_webhook_bot(core_api)
-        config_uvicorn = uvicorn.Config(core_api, host="0.0.0.0", port=port, log_level="info", proxy_headers=True)
-        server = uvicorn.Server(config_uvicorn)
-        await server.serve()
-        return
-
     server = uvicorn.Server(uvicorn.Config(core_api, host="0.0.0.0", port=port, log_level="info", proxy_headers=True))
     api_task = asyncio.create_task(server.serve(), name="api")
     tasks = {api_task}
