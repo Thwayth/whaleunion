@@ -170,7 +170,7 @@ async def zero_seed_balances():
     try:
         async with state.pool.acquire() as c:
             try:
-                await c.execute("update wu.paper_defaults set amount = 0")
+                await c.execute("delete from wu.paper_defaults")
                 notes.append("defaults")
             except Exception as e:
                 notes.append(f"defaults:{e}")
