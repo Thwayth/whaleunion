@@ -92,9 +92,8 @@ async def run_bot() -> None:
     dp.errors.register(global_error_handler)  # глобальный обработчик ошибок
     dp.include_routers(*get_routers())
 
-    # Пропускаем апдейты, накопившиеся пока бот был выключен
+    # Polling: на Render один процесс, webhook потребует отдельный маршрут приёма апдейтов.
     await bot.delete_webhook(drop_pending_updates=True)
-    # Сигналы (SIGTERM от Render) обрабатывает uvicorn — он и останавливает весь процесс
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=False)
 
 
