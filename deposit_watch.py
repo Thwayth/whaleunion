@@ -94,7 +94,17 @@ async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[s
     return []  # sol — ручная проверка
 
 
-async def scan_once() -> list[dict]:
+async def find_tx(network: str, tx_hash: str) -> Decimal | None:
+    """Найти входящий USDT на наш адрес по hash. None, если перевода нет."""
+    if not tx_hash:
+        return None
+    async with aiohttp.ClientSession() as session:
+        txs = await incoming(session, network)
+    want = tx_hash.lower()
+    for found, amount, _ts in txs:
+        if (found or "").lower() == want:
+            return amount
+    return None
     """Один проход: истечь старые заявки, зачислить найденные переводы."""
     await wallet.expire_deposits()
     networks = list(wallet.AUTO_DEPOSIT_NETWORKS)
