@@ -16,7 +16,6 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo, Update
-from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
@@ -27,17 +26,17 @@ from handlers.errors import global_error_handler
 from handlers import wallet as wallet_handlers
 from services import wallet as wallet_service
 
-# Core API живёт в backend/ (пакет wu_api)
 sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
 from wu_api.main import app as core_api  # noqa: E402
 from wu_api.migrate import run_migrations  # noqa: E402
 
 _status = {"bot": "starting"}
 _background: set[asyncio.Task] = set()
+_bot: Bot | None = None
+_dp: Dispatcher | None = None
 
 
 async def set_commands(bot: Bot) -> None:
-    """Команды в меню Telegram (кнопка «Меню» слева от поля ввода)."""
     await bot.set_my_commands([
         BotCommand(command="start", description="🐳 Запустить WhaleUnion"),
         BotCommand(command="menu", description="💰 Главная и баланс"),
@@ -80,58 +79,50 @@ async def on_shutdown(bot: Bot) -> None:
 
 
 async def run_bot_polling() -> None:
-    bot = Bot(
-        token=config.bot_token,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
+    bot = Bot(token=config.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage())
-
     dp.startup.register(on_startup)
     dp.shutdown.register(on_shutdown)
     dp.errors.register(global_error_handler)
     dp.include_routers(*get_routers())
-
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), handle_signals=False)
 
 
-async def setup_webhook_bot(app) -> tuple[Bot, Dispatcher]:
-    """Настраивает webhook внутри FastAPI."""
+async def setup_webhook_bot(app) -> None:
+    global _bot, _dp
     webhook_url = os.getenv("WEBHOOK_URL", "").rstrip("/")
     if not webhook_url:
         raise RuntimeError("WEBHOOK_URL не задан")
 
-    bot = Bot(
-        token=config.bot_token,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
-    dp = Dispatcher(storage=MemoryStorage())
+    _bot = Bot(token=config.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    _dp = Dispatcher(storage=MemoryStorage())
+    _dp.errors.register(global_error_handler)
+    _dp.include_routers(*get_routers())
 
-    dp.startup.register(on_startup)
-    dp.shutdown.register(on_shutdown)
-    dp.errors.register(global_error_handler)
-    dp.include_routers(*get_routers())
-
-    # Регистрируем webhook endpoint в FastAPI
     @app.post("/webhook")
     async def telegram_webhook(request: Request):
-        update = Update.model_validate(await request.json(), context={"bot": bot})
-        await dp.feed_update(bot, update)
+        try:
+            data = await request.json()
+            update = Update.model_validate(data, context={"bot": _bot})
+            await _dp.feed_update(_bot, update)
+        except Exception:
+            logging.exception("Ошибка обработки webhook update")
         return JSONResponse({"ok": True})
 
-    # Устанавливаем webhook при старте
     @app.on_event("startup")
-    async def _set_webhook():
-        await bot.set_webhook(f"{webhook_url}/webhook", drop_pending_updates=True)
-        await on_startup(bot)
+    async def _on_startup():
+        await on_startup(_bot)
+        await _bot.set_webhook(f"{webhook_url}/webhook", drop_pending_updates=True)
         logging.info("Webhook установлен: %s/webhook", webhook_url)
 
     @app.on_event("shutdown")
-    async def _remove_webhook():
-        await bot.delete_webhook()
-        await on_shutdown(bot)
-
-    return bot, dp
+    async def _on_shutdown():
+        try:
+            await _bot.delete_webhook()
+        except Exception:
+            pass
+        await on_shutdown(_bot)
 
 
 async def main() -> None:
@@ -151,13 +142,11 @@ async def main() -> None:
     if webhook_url and config.bot_token:
         logging.info("Запуск в режиме webhook")
         await setup_webhook_bot(core_api)
-        # Запускаем FastAPI (он сам поднимет webhook endpoint)
         config_uvicorn = uvicorn.Config(core_api, host="0.0.0.0", port=port, log_level="info", proxy_headers=True)
         server = uvicorn.Server(config_uvicorn)
         await server.serve()
         return
 
-    # Fallback: API + polling бот в одном процессе
     server = uvicorn.Server(uvicorn.Config(core_api, host="0.0.0.0", port=port, log_level="info", proxy_headers=True))
     api_task = asyncio.create_task(server.serve(), name="api")
     tasks = {api_task}
