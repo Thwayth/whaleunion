@@ -24,6 +24,7 @@ import aiohttp
 from services import wallet
 from services.wallet import ADDRESSES
 
+log = logging.getLogger("deposit_watch")
 _seen: set[str] = set()
 
 USDT = {
