@@ -233,38 +233,81 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
 function DepositSheet({ open, onClose, networks, notify }) {
   const [net, setNet] = useState(networks[0] || "trc20");
   const [info, setInfo] = useState(null);
+  const [qr, setQr] = useState("");
+  const [tx, setTx] = useState("");
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setInfo(null);
+    setQr("");
     walletApi.depositAddress(net)
-      .then(setInfo)
+      .then((data) => {
+        setInfo(data);
+        if (data?.address) {
+          QRCode.toDataURL(data.address, { width: 320, margin: 1, color: { dark: "#111111", light: "#ffffff" } })
+            .then(setQr)
+            .catch(() => setQr(""));
+        }
+      })
       .catch((e) => setError(e.message));
   }, [open, net]);
 
+  async function claim() {
+    if (tx.trim().length < 16) return setError("Вставьте TXID перевода");
+    setBusy(true);
+    setError(null);
+    try {
+      const dep = await walletApi.claimTx(net, tx.trim());
+      hapticSuccess();
+      notify(`Зачислено ${usdt(dep.amount)} USDT`);
+      setTx("");
+      onClose();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Sheet open={open} onClose={onClose} title="Пополнение USDT">
-      <div>
-        <div className="mb-1.5 text-xs font-medium text-slate-400">Сеть</div>
-        <Segmented
-          size="lg"
-          value={net}
-          onChange={setNet}
-          options={networks.map((n) => ({ id: n, label: NETWORKS[n]?.short || n }))}
-        />
+    <Sheet open={open} onClose={onClose} title="Пополнение">
+      <div className="grid grid-cols-3 gap-2">
+        {networks.map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => setNet(n)}
+            className={`rounded-2xl border py-2.5 text-sm ${net === n ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-300"}`}
+          >
+            {NETWORKS[n]?.short || n}
+          </button>
+        ))}
       </div>
-      {info?.address ? (
-        <>
-          <CopyRow label="Адрес" value={info.address} notify={notify} />
-          <p className="text-center text-[12px] leading-relaxed text-slate-400">
-            Отправьте любую сумму USDT в сети {NETWORKS[net]?.short}. Она зачислится на баланс автоматически.
-          </p>
-        </>
+      {qr ? (
+        <img src={qr} alt="QR адреса" className="mx-auto h-52 w-52 rounded-2xl bg-white p-2" />
       ) : (
         <p className="text-center text-sm text-slate-500">{error || "Загружаем адрес…"}</p>
       )}
+      <div>
+        <div className="mb-1.5 text-xs text-slate-500">Адрес для пополнения</div>
+        <div className="break-all rounded-2xl border border-line bg-ink px-3 py-3 font-mono text-[13px] text-slate-100">
+          {info?.address || "—"}
+        </div>
+      </div>
+      <Button className="w-full bg-[#d7ebe3] text-ink hover:bg-[#d7ebe3]" onClick={() => info?.address && navigator.clipboard.writeText(info.address).then(() => notify("Адрес скопирован"))}>
+        Скопировать адрес
+      </Button>
+      <p className="text-center text-[12px] leading-relaxed text-slate-500">
+        Отправьте любую сумму USDT в сети {NETWORKS[net]?.short}. Заявку создавать не нужно.
+      </p>
+      <Field label="Уже перевели? TXID" placeholder="Вставьте hash транзакции" value={tx} onChange={(e) => setTx(e.target.value.trim())} />
+      <FormError>{error}</FormError>
+      <Button variant="secondary" className="w-full" disabled={busy} onClick={claim}>
+        {busy ? "Проверяем перевод…" : "Зачислить по TXID"}
+      </Button>
     </Sheet>
   );
 }
