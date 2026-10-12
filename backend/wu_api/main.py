@@ -162,7 +162,7 @@ async def lifespan(app: FastAPI):
         await state.pool.close()
 
 
-app = FastAPI(title="WhaleUnion Core API", version="2026-10-12-no-wipe", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="WhaleUnion Core API", version="2026-10-12-routes-restored", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 import sys
 from pathlib import Path
@@ -242,7 +242,7 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "real", "live": True, "version": "2026-10-12-no-wipe"}
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "real", "live": True, "version": "2026-10-12-routes-restored"}
 
 
 @app.get("/health/ready")
@@ -397,3 +397,81 @@ async def admin_spike(request: Request, authorization: str | None = Header(defau
     seconds = max(3, min(seconds, 120))
     spike = set_spike(asset, price, seconds)
     return {"ok": True, "spike": spike, "serverTime": int(time.time() * 1000)}
+
+
+# ---------------------------------------------------------------- торговые маршруты (фронт их ждёт)
+
+@app.get("/api/paper/state")
+async def paper_state(account_id: int = Depends(current_account)):
+    return await _with_state(account_id, {})
+
+
+@app.post("/api/paper/funds/add")
+async def paper_add_funds(
+    body: FundsBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().add_funds(account_id, key, body.asset, body.amount)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/funds/remove")
+async def paper_remove_funds(
+    body: FundsBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().remove_funds(account_id, key, body.asset, body.amount)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/swap")
+async def paper_swap(
+    body: SwapBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().swap(account_id, key, body.fromAsset, body.toAsset, body.amount)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/reset")
+async def paper_reset(
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().reset(account_id, key)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/spot/orders")
+async def paper_spot_order(
+    body: SpotBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().spot_order(account_id, key, body.instrument, body.side, body.qty, body.limitPrice)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/perp/positions")
+async def paper_open_position(
+    body: OpenBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().open_position(
+        account_id, key, body.instrument, body.side, body.leverage, body.margin, body.tp, body.sl
+    )
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/perp/positions/{position_id}/close")
+async def paper_close_position(
+    position_id: str,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().close_position(account_id, key, position_id)
+    return await _with_state(account_id, result)
