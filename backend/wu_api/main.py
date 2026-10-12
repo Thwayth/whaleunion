@@ -7,7 +7,6 @@ WhaleUnion Core API (FastAPI).
 Деньги в запросах и ответах — строки.
 """
 import asyncio
-import contextlib
 import json
 import logging
 import os
@@ -141,87 +140,6 @@ class State:
 state = State()
 
 
-@contextlib.asynccontextmanager
-async def clear_all_deposits():
-    """Одноразовая очистка всех заявок и зачислений пополнений."""
-    async with state.pool.acquire() as c:
-        await c.execute("create table if not exists wu.admin_jobs (name text primary key, done_at timestamptz default now())")
-        await c.execute("""
-            create table if not exists wu.admin_overrides (
-                telegram_id bigint primary key,
-                listing_rate numeric,
-                updated_at timestamptz default now()
-            )
-        """)
-        done = await c.fetchval("select 1 from wu.admin_jobs where name = 'clear_deposits_v1'")
-        if done:
-            return
-        has_wallet = await c.fetchval("select to_regclass('wallet.deposits')")
-        if has_wallet:
-            await c.execute("delete from wallet.deposits")
-        await c.execute("insert into wu.admin_jobs (name) values ('clear_deposits_v1')")
-    log.info("Депозиты всех пользователей очищены")
-
-
-async def zero_seed_balances():
-    """Обнулить депозиты, выводы и торговые балансы. Каждый шаг отдельно."""
-    notes = []
-    state.wipe = "running"
-    try:
-        async with state.pool.acquire() as c:
-            try:
-                await c.execute("delete from wu.paper_defaults")
-                notes.append("defaults")
-            except Exception as e:
-                notes.append(f"defaults:{e}")
-            try:
-                if await c.fetchval("select to_regclass('wallet.deposits')"):
-                    await c.execute("delete from wallet.deposits")
-                if await c.fetchval("select to_regclass('wallet.withdrawals')"):
-                    await c.execute("delete from wallet.withdrawals")
-                notes.append("wallet")
-            except Exception as e:
-                notes.append(f"wallet:{e}")
-            try:
-                await c.execute("""
-                    create or replace function wu.paper_reset(p_account bigint, p_key text, p_hash text)
-                    returns jsonb language plpgsql as $$
-                    declare v_prev jsonb; v_tx bigint; v_entries jsonb;
-                    begin
-                      v_prev := wu._begin(p_account, p_key, p_hash);
-                      if v_prev is not null then return v_prev; end if;
-                      update wu.positions set status = 'closed', close_reason = 'reset', closed_at = now(), realized_pnl = 0
-                       where account_id = p_account and status = 'open';
-                      select coalesce(jsonb_agg(x), '[]'::jsonb) into v_entries from (
-                        select jsonb_build_object('la', id, 'side', 'D', 'amount', balance, 'memo', 'reset') as x
-                          from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0
-                        union all
-                        select jsonb_build_object('la', wu._la('paper', null, asset, 'system_issuance'), 'side', 'C', 'amount', sum(balance), 'memo', 'reset')
-                          from wu.ledger_accounts where book = 'paper' and account_id = p_account and balance > 0 group by asset
-                      ) s;
-                      v_tx := wu._post('paper', p_account, 'paper_reset', p_key, '{}'::jsonb, v_entries);
-                      return wu._finish(p_account, p_key, p_hash, 'reset', v_tx, '{}'::jsonb);
-                    end $$
-                """)
-                notes.append("reset-fn")
-            except Exception as e:
-                notes.append(f"reset-fn:{e}")
-            rows = await c.fetch("select id as account_id from wu.accounts where book = 'paper'")
-        reset_ok = 0
-        for row in rows:
-            try:
-                await state.paper.reset(row["account_id"], f"full-zero-v5:{row['account_id']}")
-                reset_ok += 1
-            except Exception as e:
-                notes.append(f"acc{row['account_id']}:{e}")
-        notes.append(f"reset:{reset_ok}/{len(rows)}")
-        state.wipe = " ".join(notes)
-        log.info("Очистка: %s", state.wipe)
-    except Exception as e:
-        state.wipe = f"failed: {e} | {' '.join(notes)}"
-        log.exception("Очистка балансов упала")
-
-
 async def lifespan(app: FastAPI):
     async def boot():
         if not settings.database_url:
@@ -232,7 +150,6 @@ async def lifespan(app: FastAPI):
             state.paper = PaperExecutionProvider(state.pool)
             await state.paper.load_instruments()
             state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
-            asyncio.create_task(zero_seed_balances())
             log.info("Core API ready")
         except Exception:
             log.exception("База не подключилась, /health всё равно отвечает")
@@ -245,7 +162,7 @@ async def lifespan(app: FastAPI):
         await state.pool.close()
 
 
-app = FastAPI(title="WhaleUnion Core API", version="2026-10-11-wipe2", lifespan=lifespan, docs_url=None, redoc_url=None)
+app = FastAPI(title="WhaleUnion Core API", version="2026-10-12-no-wipe", lifespan=lifespan, docs_url=None, redoc_url=None)
 
 import sys
 from pathlib import Path
@@ -287,7 +204,7 @@ def _provider() -> PaperExecutionProvider:
 
 
 async def current_account(authorization: str | None = Header(default=None)) -> int:
-    """Проверить initData и вернуть id paper-счёта. Доверяем ТОЛЬКО проверенным данным."""
+    """Проверить initData и вернуть id счёта. Доверяем ТОЛЬКО проверенным данным."""
     if not authorization or not authorization.startswith("tma "):
         raise HTTPException(401, "Требуется авторизация Telegram")
     try:
@@ -325,7 +242,7 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "paper", "live": False, "version": "2026-10-11-fix", "wipe": getattr(state, "wipe", "pending")}
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "real", "live": True, "version": "2026-10-12-no-wipe"}
 
 
 @app.get("/health/ready")
@@ -450,119 +367,33 @@ async def admin_user(request: Request, authorization: str | None = Header(defaul
         if target < 0:
             raise HTTPException(400, "Баланс не может быть отрицательным")
         diff = (target - current).quantize(Decimal("0.01"))
-        if abs(diff) >= Decimal("1"):
-            key = f"admin:{telegram_id}:{int(time.time() * 1000)}"
+        if abs(diff) >= Decimal("0.01"):
+            key = f"admin-set:{telegram_id}:{int(time.time())}"
             if diff > 0:
-                left = diff
-                while left > 0:
-                    chunk = min(left, Decimal("999999"))
-                    await state.paper.add_funds(account_id, f"{key}:{left}", "USDT", chunk)
-                    left -= chunk
+                await state.paper.add_funds(account_id, key, "USDT", diff)
             else:
-                await state.paper.remove_funds(account_id, key, "USDT", abs(diff))
-        snapshot = await state.paper.state(account_id)
-        current = Decimal(str((snapshot.get("balances") or {}).get("USDT", {}).get("available") or "0"))
-        result["balance"] = format(current, "f")
-
-    if body.get("listingRate") not in (None, ""):
-        rate = Decimal(str(body.get("listingRate")).replace(",", "."))
-        if rate < 0 or rate > 100:
-            raise HTTPException(400, "Процент от 0 до 100")
-        await _ensure_overrides()
-        async with state.pool.acquire() as c:
-            await c.execute(
-                "insert into wu.admin_overrides (telegram_id, listing_rate) values ($1, $2) "
-                "on conflict (telegram_id) do update set listing_rate = excluded.listing_rate, updated_at = now()",
-                telegram_id, rate,
-            )
-        result["listingRate"] = float(rate)
-        if body.get("credit"):
-            bonus = (current * rate / Decimal("100")).quantize(Decimal("0.01"))
-            if bonus >= 1:
-                await state.paper.add_funds(account_id, f"admin-rate:{telegram_id}:{int(time.time() * 1000)}", "USDT", bonus)
-                result["credited"] = format(bonus, "f")
+                await state.paper.remove_funds(account_id, key, "USDT", -diff)
+            result["balance"] = format(target, "f")
+            result["adjusted"] = format(diff, "f")
 
     return result
 
 
 @app.post("/api/admin/spike")
 async def admin_spike(request: Request, authorization: str | None = Header(default=None)):
-    if not authorization or not authorization.startswith("tma "):
-        raise HTTPException(401, "Требуется авторизация Telegram")
-    try:
-        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
-    except AuthError as e:
-        raise HTTPException(401, str(e))
-    admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
-    if not admin_id or user.id != admin_id:
-        raise HTTPException(403, "Только админ")
+    """Пролив цены на терминале (временный spike). Только админ."""
+    await _require_admin(authorization)
     body = await request.json()
-    asset = str(body.get("asset") or "").upper()
-    price = float(body.get("price") or 0)
-    seconds = float(body.get("seconds") or 8)
-    if asset not in {"BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "PEPE", "WIF"} or not price > 0:
-        raise HTTPException(400, "Неверная монета или цена")
-    return set_spike(asset, price, min(seconds, 30))
-
-
-@app.get("/api/paper/state")
-async def paper_state(account_id: int = Depends(current_account), authorization: str | None = Header(default=None)):
-    try:
-        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
-        async with state.pool.acquire() as c:
-            rows = await c.fetch(
-                "select id, amount from wallet.deposits where telegram_id = $1 and status = 'credited'",
-                user.id,
-            )
-        for row in rows:
-            try:
-                await _provider().add_funds(account_id, f"deposit:{row['id']}", "USDT", Decimal(str(row["amount"])))
-            except Exception:
-                pass
-    except Exception:
-        log.exception("sync deposits")
-    return respond({"state": await _provider().state(account_id), "serverTime": int(time.time() * 1000)})
-
-
-@app.post("/api/paper/funds/add")
-async def funds_add(body: FundsBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
-    return await _with_state(account_id, await _provider().add_funds(account_id, key, body.asset, body.amount))
-
-
-@app.post("/api/paper/funds/remove")
-async def funds_remove(body: FundsBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
-    return await _with_state(account_id, await _provider().remove_funds(account_id, key, body.asset, body.amount))
-
-
-@app.post("/api/paper/swap")
-async def swap(body: SwapBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
-    if not (_ASSET.match(body.fromAsset) and _ASSET.match(body.toAsset)):
+    asset = str(body.get("asset") or "").upper().strip()
+    if not asset or not _ASSET.match(asset):
         raise HTTPException(400, "Неверный актив")
-    return await _with_state(account_id, await _provider().swap(account_id, key, body.fromAsset, body.toAsset, body.amount))
-
-
-@app.post("/api/paper/reset")
-async def reset(account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
-    return await _with_state(account_id, await _provider().reset(account_id, key))
-
-
-@app.post("/api/paper/spot/orders")
-async def spot_order(body: SpotBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
-    if not _INSTRUMENT.match(body.instrument):
-        raise HTTPException(400, "Неверный инструмент")
-    return await _with_state(account_id, await _provider().spot_order(account_id, key, body.instrument, body.side, body.qty, body.limitPrice))
-
-
-@app.post("/api/paper/perp/positions")
-async def open_position(body: OpenBody, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
-    if not _INSTRUMENT.match(body.instrument):
-        raise HTTPException(400, "Неверный инструмент")
-    return await _with_state(
-        account_id,
-        await _provider().open_position(account_id, key, body.instrument, body.side, body.leverage, body.margin, body.tp, body.sl),
-    )
-
-
-@app.post("/api/paper/perp/positions/{position_id}/close")
-async def close_position(position_id: str, account_id: int = Depends(current_account), key: str = Depends(idempotency_key)):
-    return await _with_state(account_id, await _provider().close_position(account_id, key, position_id))
+    try:
+        price = float(body.get("price") or 0)
+        seconds = int(body.get("seconds") or 15)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Неверная цена или время")
+    if price <= 0:
+        raise HTTPException(400, "Цена должна быть > 0")
+    seconds = max(3, min(seconds, 120))
+    spike = set_spike(asset, price, seconds)
+    return {"ok": True, "spike": spike, "serverTime": int(time.time() * 1000)}
