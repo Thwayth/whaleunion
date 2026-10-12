@@ -101,7 +101,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
                   loading={loading}
                   demo={false}
                   changeLabel="за 24 ч"
-                  deposit={deposit}
+                  deposit={data.balance}
                   rate={rate}
                   onInfo={() => setInfoOpen(true)}
                 />
