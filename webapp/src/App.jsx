@@ -3,6 +3,7 @@ import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
 import Onboarding from "./components/Onboarding";
+import Splash from "./components/Splash";
 import { getInitData, getTelegramUser, haptic, showBackButton } from "./lib/telegram";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
@@ -41,6 +42,12 @@ class ScreenGuard extends Component {
 
 function Shell() {
   const [guide, setGuide] = useState(false);
+  const [splash, setSplash] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSplash(false), 1700);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const user = getTelegramUser();
@@ -122,6 +129,7 @@ function Shell() {
         <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
       </div>
 
+      {splash && <Splash />}
       {guide && <Onboarding onDone={finishGuide} />}
       {!screen && <BottomNav active={tab} onChange={goTab} />}
       <Toast message={toast} raised={!screen} />
