@@ -1,19 +1,14 @@
-import { useEffect, useState } from "react";
 import ActionGrid from "../components/ActionGrid";
 import BalanceCard from "../components/BalanceCard";
 import Header from "../components/Header";
 import { IconChevron, IconShield, IconWallet } from "../components/Icons";
-import BotScreen from "../components/BotScreen";
-import ListingInfoSheet from "../components/ListingInfoSheet";
 import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
 import { portfolioValue, initialState } from "../paper/services";
-import { isAdmin } from "../lib/admin";
-import { getInitData, getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
-import { walletApi } from "../lib/walletApi";
+import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { shortAddress, useConnections } from "../state/connection";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
@@ -23,14 +18,10 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const paper = usePaper();
   const { exchange, wallet } = useConnections();
   const user = getTelegramUser();
-  const [deposit, setDeposit] = useState(0);
-  const [rate, setRate] = useState(null);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [botOpen, setBotOpen] = useState(false);
   const today = new Date().toDateString();
   const data = {
     exchange: null,
-    balance: Math.max(paper.holdings?.USDT ?? 0, deposit),
+    balance: paper.holdings?.USDT ?? 0,
     change24h: { value: paper.realized, pct: paper.total ? (paper.realized / paper.total) * 100 : 0 },
     unrealizedPnl: paper.unrealized,
     realizedPnl: paper.realized,
@@ -44,18 +35,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const loading = paper.busy;
   const updatedAt = new Date(paper.now);
   const refresh = paper.refresh;
-
-  useEffect(() => {
-    walletApi.overview()
-      .then((overview) => setDeposit(Number(overview.balance.deposited) || 0))
-      .catch(() => setDeposit(0));
-    fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/me/override`, {
-      headers: { Authorization: `tma ${getInitData()}` },
-    })
-      .then((res) => res.json())
-      .then((data) => setRate(data.listingRate ?? null))
-      .catch(() => setRate(null));
-  }, [paper.now]);
 
   const status = exchange ? { name: `${exchange.name}${exchange.testnet ? " testnet" : ""} · ключ ожидает проверки` } : null;
 
@@ -101,25 +80,8 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
                   loading={loading}
                   demo={false}
                   changeLabel="за 24 ч"
-                  deposit={data.balance}
-                  rate={rate}
-                  onInfo={() => setInfoOpen(true)}
                 />
                 <StatCards openPositions={data.openPositions} tradesToday={data.tradesToday} />
-            <button
-              type="button"
-              onClick={() => setBotOpen(true)}
-              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft text-sm font-semibold">B</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-100">Торговый бот</span>
-                <span className="block text-[11px] text-slate-500">Автоматические сделки по вашему балансу</span>
-              </span>
-              <IconChevron size={18} className="text-slate-600" />
-            </button>
-
-
               </>
             )}
             <ActionGrid
@@ -160,18 +122,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
             </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setInfoOpen(true)}
-              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-100">Условия начисления</span>
-                <span className="block text-[11px] text-slate-500">Пороги депозита</span>
-              </span>
-              <IconChevron size={18} className="text-slate-600" />
-            </button>
-
             {paper.status === "ready" && (
               <TradeHistory trades={data.trades} demo={false} emptyText="Закрытых сделок пока нет" />
             )}
@@ -191,20 +141,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           </span>
         </div>
       </main>
-      {isAdmin(user) && (
-        <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">
-          Админ
-        </button>
-      )}
-      {botOpen && (
-        <BotScreen
-          balance={data.balance}
-          onClose={() => setBotOpen(false)}
-          onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
-          onDeposit={() => openScreen("usdt")}
-        />
-      )}
-      <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} rate={rate} />
     </>
   );
 }

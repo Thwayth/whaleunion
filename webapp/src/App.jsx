@@ -1,7 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
-import { setSpikes } from "./lib/admin";
 import Onboarding from "./components/Onboarding";
 import Splash from "./components/Splash";
 import { getInitData, getTelegramUser, haptic, showBackButton } from "./lib/telegram";
@@ -10,7 +9,6 @@ import AssetsScreen from "./screens/AssetsScreen";
 import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
 import ConnectWalletScreen from "./screens/ConnectWalletScreen";
 import HomeScreen from "./screens/HomeScreen";
-import AdminScreen from "./screens/AdminScreen";
 import TradeScreen from "./screens/TradeScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import { ConnectionProvider } from "./state/connection";
@@ -92,29 +90,12 @@ function Shell() {
   // Нативная кнопка «Назад» Telegram на вложенных экранах
   useEffect(() => (screen ? showBackButton(closeScreen) : undefined), [screen, closeScreen]);
 
-  // Каждый переход — наверх страницы
-  useEffect(() => {
-    const pull = async () => {
-      try {
-        const res = await fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/market/spikes`);
-        const data = await res.json();
-        setSpikes(data.spikes || {});
-      } catch {
-        /* график останется на обычной цене */
-      }
-    };
-    pull();
-    const id = setInterval(pull, 2000);
-    return () => clearInterval(id);
-  }, []);
-
   const nav = { notify, openScreen, closeScreen, goTab };
 
   let content;
   if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
   else if (screen === "usdt") content = <UsdtWalletScreen {...nav} />;
-  else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;

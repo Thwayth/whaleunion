@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { money, pct, signed, tone } from "../lib/format";
 import { IconArrowDown, IconArrowUp } from "./Icons";
-import DepositRateBar from "./DepositRateBar";
 
 /** Плавный «доезд» числа до нового значения (ease-out, ~0.8 c). */
 function useCountUp(target, duration = 800) {
@@ -44,14 +43,11 @@ function PnlCell({ label, value }) {
   );
 }
 
-/** Главная карточка: общий баланс, ползунок депозита, изменение за 24ч, PNL. */
+/** Главная карточка: общий баланс, изменение за 24ч, PNL. */
 export default function BalanceCard({
   data,
   loading,
   changeLabel = "за 24 ч",
-  deposit = 0,
-  rate,
-  onInfo,
 }) {
   const animated = useCountUp(data.balance);
   const [whole, cents] = money(animated).split(",");
@@ -82,8 +78,6 @@ export default function BalanceCard({
           </span>
           <span className="text-sm font-medium text-accent-soft">USDT</span>
         </div>
-
-        <DepositRateBar deposit={deposit} rate={rate} onInfo={onInfo} />
 
         <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-ink/50 px-2.5 py-1 text-xs">
           <span className={`font-semibold ${tone(ch.value)}`}>

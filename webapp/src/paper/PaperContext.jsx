@@ -7,7 +7,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getInitData } from "../lib/telegram";
-import { loadHoldingsOverride } from "../lib/admin";
 import { portfolioValue } from "./services";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
@@ -237,17 +236,9 @@ export function PaperProvider({ children }) {
     [apply]
   );
 
-  const [adminTick, setAdminTick] = useState(0);
-  useEffect(() => {
-    const sync = () => setAdminTick((n) => n + 1);
-    window.addEventListener("wu-admin", sync);
-    return () => window.removeEventListener("wu-admin", sync);
-  }, []);
-
   const value = useMemo(() => {
-    const override = loadHoldingsOverride();
-    const holdings = override ? { ...state.holdings, ...override } : state.holdings;
-    const v = portfolioValue({ ...state, holdings }, now);
+    const holdings = state.holdings;
+    const v = portfolioValue(state, now);
     return {
       mode: "paper",
       now,
@@ -262,7 +253,7 @@ export function PaperProvider({ children }) {
       refresh,
       lastAuto,
     };
-  }, [state, now, status, statusMessage, busy, run, refresh, lastAuto, adminTick]);
+  }, [state, now, status, statusMessage, busy, run, refresh, lastAuto]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

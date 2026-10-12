@@ -3,7 +3,6 @@ import { IconCoins, IconKey, IconLink, IconShield, IconWallet } from "../compone
 import WalletCard from "../components/WalletCard";
 import PaperPortfolio from "../paper/PaperPortfolio";
 import { Button, Notice, ScreenHeader, Segmented } from "../components/ui";
-import { checkServerAdmin } from "../lib/admin";
 import { useConnections } from "../state/connection";
 
 /** Пустое состояние: ничего не подключено. */
@@ -92,8 +91,6 @@ function WalletAssets({ wallet, notify }) {
 
 export default function AssetsScreen({ openScreen, notify, goTab }) {
   const { exchange, wallet } = useConnections();
-  const [admin, setAdmin] = useState(false);
-  useEffect(() => { checkServerAdmin().then(setAdmin); }, []);
   const [source, setSource] = useState("paper");
 
   return (
@@ -115,11 +112,6 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
 
       <main className="mt-5 space-y-3">
         <PaperPortfolio notify={notify} goTab={goTab} openScreen={openScreen} />
-        {admin && (
-          <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">
-            Админ
-          </button>
-        )}
 
         <Notice icon={IconShield} className="animate-fade-up">
           Баланс счёта. Сеть выбирается при пополнении.
