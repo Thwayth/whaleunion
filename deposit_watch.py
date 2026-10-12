@@ -105,6 +105,9 @@ async def find_tx(network: str, tx_hash: str) -> Decimal | None:
         if (found or "").lower() == want:
             return amount
     return None
+
+
+async def scan_once() -> list[dict]:
     """Один проход: истечь старые заявки, зачислить найденные переводы."""
     await wallet.expire_deposits()
     networks = list(wallet.AUTO_DEPOSIT_NETWORKS)
@@ -129,7 +132,7 @@ async def find_tx(network: str, tx_hash: str) -> Decimal | None:
                 if dep:
                     log.info("Зачислено пополнение #%s: %s USDT %s tx=%s", dep["id"], dep["amount"], net, tx_hash)
                     try:
-                        from wu_api.core import PaperExecutionProvider, request_hash
+                        from wu_api.core import PaperExecutionProvider
                         from wu_api.db import create_pool
                         from wu_api.config import settings
                         if not getattr(scan_once, "_paper", None) and settings.database_url:
