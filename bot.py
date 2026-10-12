@@ -102,6 +102,7 @@ async def setup_webhook_bot(app) -> None:
 
     @app.post("/webhook")
     async def telegram_webhook(request: Request):
+        logging.info("Webhook update received")
         try:
             data = await request.json()
             update = Update.model_validate(data, context={"bot": _bot})
@@ -110,19 +111,33 @@ async def setup_webhook_bot(app) -> None:
             logging.exception("Ошибка обработки webhook update")
         return JSONResponse({"ok": True})
 
+    @app.get("/webhook/info")
+    async def webhook_info():
+        if not _bot:
+            return {"ok": False, "error": "bot not ready"}
+        info = await _bot.get_webhook_info()
+        return {"ok": True, "url": info.url, "pending": info.pending_update_count, "last_error": info.last_error_message}
+
     @app.on_event("startup")
     async def _on_startup():
-        await on_startup(_bot)
-        await _bot.set_webhook(f"{webhook_url}/webhook", drop_pending_updates=True)
-        logging.info("Webhook установлен: %s/webhook", webhook_url)
+        try:
+            await on_startup(_bot)
+            result = await _bot.set_webhook(f"{webhook_url}/webhook", drop_pending_updates=True)
+            logging.info("set_webhook result: %s | url=%s/webhook", result, webhook_url)
+            info = await _bot.get_webhook_info()
+            logging.info("Webhook info: url=%s pending=%s", info.url, info.pending_update_count)
+        except Exception:
+            logging.exception("Не удалось установить webhook")
 
     @app.on_event("shutdown")
     async def _on_shutdown():
         try:
-            await _bot.delete_webhook()
+            if _bot:
+                await _bot.delete_webhook()
         except Exception:
             pass
-        await on_shutdown(_bot)
+        if _bot:
+            await on_shutdown(_bot)
 
 
 async def main() -> None:
