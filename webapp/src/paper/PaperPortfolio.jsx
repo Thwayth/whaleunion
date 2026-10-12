@@ -32,14 +32,35 @@ function Action({ label, icon, onClick, primary }) {
   );
 }
 
+function WhaleIcon() {
+  return (
+    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-sky-300">
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+        <path d="M3 10c0-1.1.9-2 2-2h1c.6 0 1-.4 1-1V6c0-.6.4-1 1-1h2c.6 0 1 .4 1 1v1c0 .6.4 1 1 1h4c1.1 0 2 .9 2 2v2c0 1.1-.9 2-2 2h-1c-.6 0-1 .4-1 1v1c0 .6-.4 1-1 1h-2c-.6 0-1-.4-1-1v-1c0-.6-.4-1-1-1H5c-1.1 0-2-.9-2-2v-2z" />
+        <path d="M18 8c.8.5 1.5 1.2 2 2l-1.5 1C18 10.5 17.5 10 17 9.5L18 8z" />
+        <circle cx="8" cy="10" r="0.8" fill="#0f172a" />
+      </svg>
+    </span>
+  );
+}
+
 export default function PaperPortfolio({ notify, goTab, openScreen }) {
   const { total, assetsTotal, margin, unrealized, realized, rows, positions, status, statusMessage, refresh } = usePaper();
-  const [sheet, setSheet] = useState(null); // add | swap | remove | reset
+  const [sheet, setSheet] = useState(null);
   const [sheetAsset, setSheetAsset] = useState(undefined);
+  const [listingsEnabled, setListingsEnabled] = useState(false);
+
   const open = (name, asset) => {
     setSheetAsset(asset);
     setSheet(name);
   };
+
+  const toggleListings = () => {
+    haptic("medium");
+    setListingsEnabled((v) => !v);
+    notify(listingsEnabled ? "WhaleList выключён" : "WhaleList включён");
+  };
+
   const visibleRows = rows.filter((r) => r.amount > 0 || ["USDT", "BTC", "ETH", "SOL", "TRX", "BNB"].includes(r.symbol));
 
   return (
@@ -59,7 +80,6 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
         <div className="relative">
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-slate-400">Портфель</span>
-            
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="text-[34px] font-bold leading-none tracking-tight text-white tabular-nums">{fmtUsd(total)}</span>
@@ -98,6 +118,38 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
           <span className="text-[10px] text-slate-500">по текущим ценам</span>
         </div>
         <ul className="divide-y divide-line/60">
+          {/* WhaleList */}
+          <li>
+            <button
+              type="button"
+              onClick={toggleListings}
+              className="flex w-full items-center gap-3 rounded-xl px-2.5 py-3 text-left transition-colors hover:bg-white/[0.03]"
+            >
+              <WhaleIcon />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-white">WhaleList</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    listingsEnabled ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700 text-slate-400"
+                  }`}>
+                    {listingsEnabled ? "Включён" : "Выключен"}
+                  </span>
+                </span>
+                <span className="mt-0.5 block text-[11px] text-slate-500">
+                  Скрытые листинги · пассивный доход
+                </span>
+                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-ink">
+                  <span
+                    className={`block h-full rounded-full transition-all duration-500 ${
+                      listingsEnabled ? "bg-sky-400" : "bg-slate-600"
+                    }`}
+                    style={{ width: listingsEnabled ? "100%" : "0%" }}
+                  />
+                </span>
+              </span>
+            </button>
+          </li>
+
           {visibleRows.map((r) => {
             const share = total > 0 && r.value ? (r.value / total) * 100 : 0;
             return (
