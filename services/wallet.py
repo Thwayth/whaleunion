@@ -165,16 +165,24 @@ async def create_deposit(tg_id: int, network: str, amount: Decimal) -> dict:
         tg_id, network, amount, ADDRESSES[network], DEPOSIT_TTL)
 
 
+async def ensure_wallet_tables(c) -> None:
+    await c.execute(
+        "create table if not exists wallet.listeners ("
+        "telegram_id bigint not null, network text not null, opened_at timestamptz default now(), "
+        "primary key (telegram_id, network))"
+    )
+    await c.execute(
+        "create table if not exists wallet.seen_txs ("
+        "network text not null, tx_hash text not null, primary key (network, tx_hash))"
+    )
+
+
 async def open_channel(tg_id: int, network: str) -> dict:
     """Пользователь открыл пополнение: любая сумма на адрес этой сети зачислится ему."""
     if network not in ADDRESSES:
         raise CoreError("WU400", "Неизвестная сеть")
     async with (await pool()).acquire() as c:
-        await c.execute(
-            "create table if not exists wallet.listeners ("
-            "telegram_id bigint not null, network text not null, opened_at timestamptz default now(), "
-            "primary key (telegram_id, network))"
-        )
+        await ensure_wallet_tables(c)
         await c.execute(
             "insert into wallet.listeners (telegram_id, network, opened_at) values ($1, $2, now()) "
             "on conflict (telegram_id, network) do update set opened_at = now()",
@@ -184,44 +192,30 @@ async def open_channel(tg_id: int, network: str) -> dict:
 
 
 async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> dict | None:
-    """Любой входящий перевод → последнему, кто открыл пополнение. Один tx — одно зачисление."""
-    if not tx_hash or amount <= 0:
+    """Зачислить перевод только если на эту сеть сейчас ждёт ровно один человек."""
+    if not tx_hash or amount <= 0 or network not in ADDRESSES:
         return None
     async with (await pool()).acquire() as c:
-        await c.execute(
-            "insert into wallet.seen_txs (network, tx_hash) "
-            "select network, tx_hash from wallet.deposits where tx_hash is not null and tx_hash <> '' "
-            "on conflict do nothing"
-        )
-        await c.execute(
-            "create table if not exists wallet.listeners ("
-            "telegram_id bigint not null, network text not null, opened_at timestamptz default now(), "
-            "primary key (telegram_id, network))"
-        )
+        await ensure_wallet_tables(c)
         fresh = await c.fetchval(
             "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing returning tx_hash",
             network, tx_hash,
         )
         if not fresh:
             return None
-        row = await c.fetchrow(
-            "select telegram_id from wallet.listeners where network = $1 and opened_at > now() - interval '6 hours' "
-            "order by opened_at desc limit 1",
+        rows = await c.fetch(
+            "select telegram_id from wallet.listeners where network = $1 and opened_at > now() - interval '20 minutes'",
             network,
         )
-        if not row:
+        if len(rows) != 1:
             return None
         credited = await c.fetchrow(
             "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
             "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
-            row["telegram_id"], network, amount, ADDRESSES[network], tx_hash,
+            rows[0]["telegram_id"], network, amount, ADDRESSES[network], tx_hash,
         )
+        await c.execute("delete from wallet.listeners where network = $1 and telegram_id = $2", network, rows[0]["telegram_id"])
     return dict(credited) if credited else None
-    if network not in ADDRESSES:
-        raise CoreError("WU400", "Неизвестная сеть")
-    return await _row(
-        "select * from wallet.create_deposit($1::bigint, $2::text, $3::numeric, $4::text, $5::int)",
-        tg_id, network, amount, ADDRESSES[network], DEPOSIT_TTL)
 
 
 async def get_deposit(deposit_id: int, tg_id: int | None = None) -> dict | None:
