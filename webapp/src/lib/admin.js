@@ -7,8 +7,10 @@ export function adminId() {
   return String(import.meta.env.VITE_ADMIN_ID || "").trim();
 }
 
-export function isAdmin() {
-  return false;
+export function isAdmin(user) {
+  const id = String(user?.id || getTelegramUser()?.id || "");
+  const admin = adminId();
+  return Boolean(admin) && id === admin;
 }
 
 export async function checkServerAdmin() {
