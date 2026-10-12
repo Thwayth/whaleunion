@@ -10,6 +10,7 @@ import AssetsScreen from "./screens/AssetsScreen";
 import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
 import ConnectWalletScreen from "./screens/ConnectWalletScreen";
 import HomeScreen from "./screens/HomeScreen";
+import AdminScreen from "./screens/AdminScreen";
 import TradeScreen from "./screens/TradeScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import { ConnectionProvider } from "./state/connection";
