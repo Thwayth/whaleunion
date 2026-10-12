@@ -48,7 +48,7 @@ config = Config(
     bybit_api_key=os.getenv("BYBIT_API_KEY", ""),
     bybit_api_secret=os.getenv("BYBIT_API_SECRET", ""),
     demo_start_balance=float(os.getenv("DEMO_START_BALANCE", "1000")),
-    webapp_url=os.getenv("WEBAPP_URL", "").strip(),
+    webapp_url=os.getenv("WEBAPP_URL", "https://whaleunion-app.onrender.com").strip(),
 )
 
 # Короткий алиас — так требовалось в ТЗ
