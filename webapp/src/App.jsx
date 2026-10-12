@@ -68,6 +68,7 @@ function Shell() {
     setGuide(false);
   };
   const [screen, setScreen] = useState(null);
+  const [tab, setTab] = useState("home");
 
   // Тосты
   const [toast, setToast] = useState(null);
