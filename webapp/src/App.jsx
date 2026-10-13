@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
-import Onboarding from "./components/Onboarding";
+import Onboarding, { TabGuide } from "./components/Onboarding";
 import Splash from "./components/Splash";
 import { getInitData, getTelegramUser, haptic, showBackButton } from "./lib/telegram";
 import StrategiesScreen from "./screens/StrategiesScreen";
@@ -16,11 +16,6 @@ import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 
-/**
- * Простой роутер без зависимостей:
- *   tab    — активный нижний таб (home | assets | trade)
- *   screen — экран поверх табов (exchange | wallet | usdt), без нижней панели
- */
 class ScreenGuard extends Component {
   state = { error: null };
   static getDerivedStateFromError(error) {
@@ -52,8 +47,10 @@ function Shell() {
 
   useEffect(() => {
     const user = getTelegramUser();
-    const key = `wu-guide-${user?.id || "local"}`;
-    if (!localStorage.getItem(key)) setGuide(true);
+    const key = `wu-seen-${user?.id || "local"}`;
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
+    if (!s.home) setGuide(true);
     const init = getInitData();
     if (!init) return;
     fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/me/hello`, {
@@ -64,13 +61,16 @@ function Shell() {
 
   const finishGuide = () => {
     const user = getTelegramUser();
-    localStorage.setItem(`wu-guide-${user?.id || "local"}`, "1");
+    const key = `wu-seen-${user?.id || "local"}`;
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
+    s.home = 1;
+    localStorage.setItem(key, JSON.stringify(s));
     setGuide(false);
   };
   const [screen, setScreen] = useState(null);
   const [tab, setTab] = useState("home");
 
-  // Тосты
   const [toast, setToast] = useState(null);
   const timer = useRef();
   const notify = useCallback((text) => {
@@ -89,19 +89,15 @@ function Shell() {
     setTab(id);
   }, []);
 
-  // Нативная кнопка «Назад» Telegram на вложенных экранах
   useEffect(() => (screen ? showBackButton(closeScreen) : undefined), [screen, closeScreen]);
 
-  // Каждый переход — наверх страницы
   useEffect(() => {
     const pull = async () => {
       try {
         const res = await fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/market/spikes`);
         const data = await res.json();
         setSpikes(data.spikes || {});
-      } catch {
-        /* график останется на обычной цене */
-      }
+      } catch {}
     };
     pull();
     const id = setInterval(pull, 2000);
@@ -120,19 +116,21 @@ function Shell() {
   else if (tab === "trade") content = <TradeScreen {...nav} />;
   else content = <HomeScreen {...nav} />;
 
+  const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
+
   return (
     <div
       className={`mx-auto min-h-screen w-full max-w-md px-4 pt-4 ${
         screen ? "pb-[calc(env(safe-area-inset-bottom)+28px)]" : "pb-[calc(env(safe-area-inset-bottom)+96px)]"
       }`}
     >
-      {/* key — чтобы при смене экрана заново проигрывались анимации появления */}
       <div key={screen || tab}>
         <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
       </div>
 
       {splash && <Splash />}
       {guide && <Onboarding onDone={finishGuide} />}
+      {tabGuideId && <TabGuide id={tabGuideId} />}
       {!screen && <BottomNav active={tab} onChange={goTab} />}
       <Toast message={toast} raised={!screen} />
     </div>
