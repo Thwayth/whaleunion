@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { haptic } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
 import { PaperHistory, PaperPositions } from "./lists";
-import { AddFundsSheet, RemoveSheet, ResetSheet, SwapSheet } from "./sheets";
+import { AddFundsSheet, SwapSheet } from "./sheets";
 import { AssetIcon, PaperBanner, PaperStatusNotice, PaperTag, fmtAmount, fmtUsd } from "./ui";
 
 const signedUsd = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUsd(Math.abs(v));
@@ -107,11 +107,9 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
         </div>
       </section>
 
-      <section className="grid grid-cols-4 gap-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
+      <section className="grid grid-cols-2 gap-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
         <Action label="Пополнить" icon="+" primary onClick={() => (openScreen ? openScreen("usdt") : open("add"))} />
         <Action label="Swap" icon="⇅" onClick={() => open("swap")} />
-        <Action label="Убрать" icon="−" onClick={() => open("remove")} />
-        <Action label="Сбросить" icon="↺" onClick={() => open("reset")} />
       </section>
 
       <section className="wu-card p-2 animate-fade-up" style={{ animationDelay: "120ms" }}>
@@ -203,8 +201,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
 
       <AddFundsSheet open={sheet === "add"} onClose={() => setSheet(null)} initialAsset={sheetAsset ?? "USDT"} />
       <SwapSheet open={sheet === "swap"} onClose={() => setSheet(null)} initialFrom={sheetAsset && sheetAsset !== "USDT" ? sheetAsset : "BTC"} initialTo="USDT" />
-      <RemoveSheet open={sheet === "remove"} onClose={() => setSheet(null)} initialAsset={sheetAsset ?? "USDT"} />
-      <ResetSheet open={sheet === "reset"} onClose={() => setSheet(null)} />
+      
     </>
   );
 }
