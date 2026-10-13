@@ -1,5 +1,7 @@
 // Набор иконок (inline SVG, без внешних зависимостей). Цвет — currentColor.
 
+import { LOGO_DATA } from "../lib/logoData";
+
 const base = {
   width: 20,
   height: 20,
@@ -76,49 +78,16 @@ export const IconShield = make(
   </>
 );
 
-/** Логотип WhaleUnion — хвост кита с сетью, по макету. */
+/** Логотип WhaleUnion — твоя картинка. */
 export function Logo({ size = 36 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-label="WhaleUnion">
-      <defs>
-        <linearGradient id="wu-bg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#1A2332" />
-          <stop offset="1" stopColor="#0E1520" />
-        </linearGradient>
-        <linearGradient id="wu-metal" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#C8D4E8" />
-          <stop offset="0.45" stopColor="#6B7A94" />
-          <stop offset="1" stopColor="#3D4A60" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="16" fill="url(#wu-bg)" />
-      <rect x="1" y="1" width="62" height="62" rx="15" fill="none" stroke="#2A3548" strokeWidth="1" />
-      {/* хвост */}
-      <path
-        d="M32 46c0-7-.6-11-4-14.5C25 28.5 20.5 27.5 16.5 28.5c2-4 6.5-6 11.5-5 2 .4 3.2 1.4 4 2.8.8-1.4 2-2.4 4-2.8 5-1 9.5 1 11.5 5-4-1-8.5 0-11.5 3C32.6 35 32 39 32 46z"
-        fill="url(#wu-metal)"
-      />
-      {/* сеть */}
-      <g stroke="#9BB0C8" strokeWidth="0.6" fill="none" opacity="0.7">
-        <path d="M22 18 L28 14 L36 14 L42 18" />
-        <path d="M20 26 L24 20 L32 18 L40 20 L44 26" />
-        <path d="M18 34 L24 30 L32 28 L40 30 L46 34" />
-        <path d="M22 18 L24 20 M28 14 L32 18 M36 14 L32 18 M42 18 L40 20" />
-        <path d="M24 20 L24 30 M40 20 L40 30 M32 18 L32 28" />
-      </g>
-      <g fill="#E8EEF6">
-        <circle cx="22" cy="18" r="1.1" />
-        <circle cx="28" cy="14" r="1.1" />
-        <circle cx="36" cy="14" r="1.1" />
-        <circle cx="42" cy="18" r="1.1" />
-        <circle cx="24" cy="20" r="0.9" />
-        <circle cx="32" cy="18" r="1" />
-        <circle cx="40" cy="20" r="0.9" />
-        <circle cx="24" cy="30" r="0.9" />
-        <circle cx="32" cy="28" r="1" />
-        <circle cx="40" cy="30" r="0.9" />
-      </g>
-    </svg>
+    <img
+      src={LOGO_DATA}
+      alt="WhaleUnion"
+      width={size}
+      height={size}
+      style={{ width: size, height: size, borderRadius: size * 0.22, objectFit: "cover" }}
+    />
   );
 }
 
