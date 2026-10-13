@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession } from "../lib/simSession";
+import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession, clearSession } from "../lib/simSession";
 import { usePaper } from "../paper/PaperContext";
 import { openTradePng } from "../lib/tradePng";
 import { signed } from "../lib/format";
@@ -61,7 +61,8 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   useEffect(() => {
     if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
     setFinishedId(picked.openedAt);
-    onFinish?.(pnl);
+    onFinish?.(picked.openedAt, pnl);
+    clearSession();
   }, [picked, running, trades.length, finishedId, onFinish, pnl]);
 
   const start = (setup) => {
