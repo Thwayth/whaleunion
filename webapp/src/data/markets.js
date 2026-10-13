@@ -1,6 +1,6 @@
 import { spikePrice } from "../lib/admin";
 const NAMES = { BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana", BNB: "BNB", XRP: "XRP", DOGE: "Dogecoin", ADA: "Cardano", AVAX: "Avalanche", LINK: "Chainlink", DOT: "Polkadot", TON: "Toncoin", LTC: "Litecoin", SUI: "Sui", APT: "Aptos", NEAR: "NEAR Protocol", SHIB: "Shiba Inu", PEPE: "Pepe", WIF: "dogwifhat", BONK: "Bonk", FLOKI: "Floki", BOME: "Book of Meme", POPCAT: "Popcat", MEW: "cat in a dogs world", TURBO: "Turbo", TRX: "Tron" };
-const QUOTES = { BTC: [62180.4, 1.84], ETH: [2455.6, -0.62], SOL: [143.18, 3.21], BNB: [570.2, 0.48], XRP: [0.5342, -1.15], DOGE: [0.10842, 2.06], ADA: [0.3521, -0.84], AVAX: [26.41, 1.12], LINK: [11.24, 0.95], DOT: [4.352, -1.4], TON: [5.214, 2.4], LTC: [66.82, 0.31], SUI: [1.842, 4.7], APT: [8.61, -2.05], NEAR: [4.905, 1.66], SHIB: [0.00001724, 1.9], PEPE: [0.00000941, 5.3], WIF: [1.921, -3.4], BONK: [0.00002052, 6.1], FLOKI: [0.0001318, 2.7], BOME: [0.007132, -4.2], POPCAT: [0.9214, 8.4], MEW: [0.006421, -1.8], TURBO: [0.005812, 3.3], TRX: [0.1523, 1.1] };
+const QUOTES = { BTC: [83500, 0.16], ETH: [2510, -1.8], SOL: [107, -3.9], BNB: [740, -1.3], XRP: [1.36, -2.9], DOGE: [0.084, -3.7], ADA: [0.235, -6.3], AVAX: [10.4, -6.0], LINK: [12.9, -3.0], DOT: [1.18, -6.2], TON: [1.39, -4.7], LTC: [62, -5.3], SUI: [1.07, -4.5], APT: [8.2, -2.1], NEAR: [5.2, -10.4], SHIB: [0.0000051, -4.8], PEPE: [0.0000062, 2.1], WIF: [1.42, -3.2], BONK: [0.000012, 1.4], FLOKI: [0.000026, -5.0], BOME: [0.0042, -2.8], POPCAT: [0.68, 4.2], MEW: [0.0038, -1.5], TURBO: [0.0034, 2.1], TRX: [0.33, -0.6] };
 function hashString(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 export function unitPrice(asset, now = Date.now()) {
   if (asset === "USDT" || asset === "USDC") return 1;
@@ -13,7 +13,7 @@ export const hasPrice = (asset) => asset === "USDT" || asset === "USDC" || Boole
 export const FUTURES_MAJOR = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "DOT", "TON", "LTC", "SUI", "APT", "NEAR", "TRX"];
 export const FUTURES_MEME = ["DOGE", "SHIB", "PEPE", "WIF", "BONK", "FLOKI", "BOME", "POPCAT", "MEW", "TURBO"];
 const THOUSAND_CONTRACT = new Set(["SHIB", "PEPE", "BONK", "FLOKI"]);
-const MAX_LEVERAGE = { BTC: 125, ETH: 100 };
+const MAX_LEVERAGE = { BTC: 500, ETH: 500, SOL: 300, XRP: 300, DOGE: 300, ADA: 300, BNB: 200, AVAX: 200, LINK: 200, DOT: 200, TON: 200, LTC: 200, SUI: 200, APT: 150, NEAR: 150, TRX: 200, SHIB: 200, PEPE: 200, WIF: 100, BONK: 100, FLOKI: 100, BOME: 75, POPCAT: 75, MEW: 75, TURBO: 75 };
 function qtyStep(price) { if (price >= 10000) return 0.001; if (price >= 100) return 0.01; if (price >= 1) return 0.1; if (price >= 0.01) return 1; return 1000; }
 export function priceDecimals(p) { if (p >= 1000) return 1; if (p >= 100) return 2; if (p >= 1) return 3; return Math.min(10, Math.max(4, -Math.floor(Math.log10(p)) + 3)); }
 export const fmtPrice = (p) => p.toLocaleString("ru-RU", { minimumFractionDigits: priceDecimals(p), maximumFractionDigits: priceDecimals(p) });
