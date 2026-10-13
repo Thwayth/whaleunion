@@ -129,9 +129,7 @@ const notSentText = "Ордер проверен, но не отправлен: 
 function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }) {
   const paperCtx = usePaper();
   const paper = account === "paper";
-  const [deposit, setDeposit] = useState(0);
-  useEffect(() => { walletApi.overview().then((o) => setDeposit(Number(o.balance.deposited) || 0)).catch(() => {}); }, []);
-  const available = Math.max(deposit, 0);
+  const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
 
   const [side, setSide] = useState("long");
   const [typeRaw, setType] = useState("market");
