@@ -11,6 +11,58 @@ const NAMES = {
   OP: "Optimism", ARB: "Arbitrum", SEI: "Sei", TIA: "Celestia", ENA: "Ethena",
   PENDLE: "Pendle", JUP: "Jupiter", W: "Wormhole", ONDO: "Ondo", FET: "Fetch.ai",
   RENDER: "Render", GRT: "The Graph", IMX: "Immutable", STX: "Stacks", RUNE: "THORChain",
+  TRUMP: "Official Trump", PENGU: "Pudgy Penguins", FARTCOIN: "Fartcoin", MOODENG: "Moo Deng",
+  GOAT: "Goatseus Maximus", PNUT: "Peanut the Squirrel", ACT: "Act I", NEIRO: "Neiro",
+  DOGS: "Dogs", NOT: "Notcoin", HMSTR: "Hamster Kombat", CATI: "Catizen",
+  BABYDOGE: "Baby Doge", ELON: "Dogelon Mars", SAMO: "Samoyedcoin", MYRO: "Myro",
+  SLERF: "Slerf", BILLY: "Billy", MICHI: "Michi", MOTHER: "Mother Iggy",
+  DADDY: "Daddy Tate", TREMP: "Doland Tremp", BODEN: "Jeo Boden", MAGA: "MAGA",
+  PEIPEI: "PeiPei", ANDY: "Andy", BRETT: "Brett", TOSHI: "Toshi",
+  DEGEN: "Degen", HIGHER: "Higher", MOCHI: "Mochi", PONKE: "Ponke",
+  GIGA: "Giga", RETARDIO: "Retardio", LOCKIN: "Lockin", LMEOW: "Lmeow",
+  SCF: "Smoking Chicken Fish", FWOG: "Fwog", MANEKI: "Maneki", WEN: "Wen",
+  SILLY: "Silly Dragon", ANALOS: "Analos", NUB: "Nubcat", POPDOG: "Popdog",
+  CAT: "Simon's Cat", DOG: "Dog", PUPS: "PUPS", RATS: "Rats",
+  SNEK: "Snek", KISHU: "Kishu Inu", HOGE: "Hoge Finance", LEASH: "Doge Killer",
+  BONE: "Bone ShibaSwap", AKITA: "Akita Inu", HOKK: "Hokkaidu Inu", KLEE: "KleeKai",
+  SHIBDOGE: "ShibaDoge", DOBO: "DogeBonk", FLOKI2: "Floki 2.0", PEPE2: "Pepe 2.0",
+  WOJAK: "Wojak", CHAD: "Chad", BASED: "Based", MEME: "Memecoin",
+  NPC: "Non-Playable Coin", SPX: "SPX6900", USELESS: "Useless Coin", APEPE: "Ape and Pepe",
+  TIBBIR: "Ribbita", BILL: "Billions", GENIUS: "Genius", REDO: "Resistance Dog",
+  PORK: "PepeFork", TBB: "The Bitcoin Bull", LOFI: "Lofi", KEKIUS: "Kekius Maximus",
+  APU: "Apu Apustaja", BOBO: "Bobo", DOGINME: "doginme", ANON: "Hey Anon",
+  GBACK: "Giveback", ASTEROID: "Asteroid Shiba", PEPPER: "Pepper", WAAC: "Wrapped AyeAyeCoin",
+  DOWGE: "Dowge", BAN: "Ban", COQ: "Coq Inu", MYRIA: "Myria",
+  PEPECOIN: "Pepecoin", DOGECOIN2: "Dogecoin 2", SHIBA2: "Shiba 2", FLOKICEO: "Floki CEO",
+  PEPEAI: "Pepe AI", DOGEAI: "Doge AI", CATCOIN: "Catcoin", DOGCOIN: "Dogcoin",
+  MOON: "Moon", SAFE: "SafeMoon", SAFEMOON: "SafeMoon Classic", BABYSHIB: "Baby Shiba",
+  KISHU2: "Kishu 2", HOGE2: "Hoge 2", LEASH2: "Leash 2", BONE2: "Bone 2",
+  AKITA2: "Akita 2", HOKK2: "Hokk 2", KLEE2: "Klee 2", SHIBDOGE2: "ShibaDoge 2",
+  DOBO2: "DogeBonk 2", WOJAK2: "Wojak 2", CHAD2: "Chad 2", BASED2: "Based 2",
+  NPC2: "NPC 2", SPX2: "SPX 2", USELESS2: "Useless 2", APEPE2: "ApePe 2",
+  TIBBIR2: "Tibbir 2", BILL2: "Bill 2", GENIUS2: "Genius 2", REDO2: "Redo 2",
+  PORK2: "Pork 2", TBB2: "TBB 2", LOFI2: "Lofi 2", KEKIUS2: "Kekius 2",
+  APU2: "Apu 2", BOBO2: "Bobo 2", DOGINME2: "doginme 2", ANON2: "Anon 2",
+  GBACK2: "Gback 2", ASTEROID2: "Asteroid 2", PEPPER2: "Pepper 2", WAAC2: "WAAC 2",
+  DOWGE2: "Dowge 2", BAN2: "Ban 2", COQ2: "Coq 2", MYRIA2: "Myria 2",
+  PEPECOIN2: "Pepecoin 2", DOGECOIN22: "Doge 2", SHIBA22: "Shiba 2b", FLOKICEO2: "FlokiCEO 2",
+  PEPEAI2: "PepeAI 2", DOGEAI2: "DogeAI 2", CATCOIN2: "Catcoin 2", DOGCOIN2: "Dogcoin 2",
+  MOON2: "Moon 2", SAFE2: "Safe 2", SAFEMOON2: "SafeMoon 2", BABYSHIB2: "BabyShib 2",
+  KISHU22: "Kishu 2b", HOGE22: "Hoge 2b", LEASH22: "Leash 2b", BONE22: "Bone 2b",
+  AKITA22: "Akita 2b", HOKK22: "Hokk 2b", KLEE22: "Klee 2b", SHIBDOGE22: "ShibaDoge 2b",
+  DOBO22: "DogeBonk 2b", WOJAK22: "Wojak 2b", CHAD22: "Chad 2b", BASED22: "Based 2b",
+  NPC22: "NPC 2b", SPX22: "SPX 2b", USELESS22: "Useless 2b", APEPE22: "ApePe 2b",
+  TIBBIR22: "Tibbir 2b", BILL22: "Bill 2b", GENIUS22: "Genius 2b", REDO22: "Redo 2b",
+  PORK22: "Pork 2b", TBB22: "TBB 2b", LOFI22: "Lofi 2b", KEKIUS22: "Kekius 2b",
+  APU22: "Apu 2b", BOBO22: "Bobo 2b", DOGINME22: "doginme 2b", ANON22: "Anon 2b",
+  GBACK22: "Gback 2b", ASTEROID22: "Asteroid 2b", PEPPER22: "Pepper 2b", WAAC22: "WAAC 2b",
+  DOWGE22: "Dowge 2b", BAN22: "Ban 2b", COQ22: "Coq 2b", MYRIA22: "Myria 2b",
+};
+
+// Цены-заглушки для мемов (реальные будут с фида)
+const memePrice = (seed) => {
+  const r = (seed * 9301 + 49297) % 233280 / 233280;
+  return r < 0.3 ? 0.000001 + r * 0.00001 : r < 0.7 ? 0.001 + r * 0.1 : 0.1 + r * 2;
 };
 
 const QUOTES = {
@@ -29,7 +81,11 @@ const QUOTES = {
   RUNE: [3.8, -2.2],
 };
 
-// Плечи как на MEXC (макс. для первого тира)
+// Добавляем цены для всех мемов
+Object.keys(NAMES).forEach((k, i) => {
+  if (!QUOTES[k]) QUOTES[k] = [memePrice(i + 1), (i % 7 - 3) * 0.8];
+});
+
 const MAX_LEVERAGE = {
   BTC: 500, ETH: 500,
   SOL: 300, XRP: 300, DOGE: 300, ADA: 300, SUI: 300, WLD: 300,
@@ -39,6 +95,7 @@ const MAX_LEVERAGE = {
   SEI: 100, TIA: 100, ENA: 100, PENDLE: 100, JUP: 100, W: 100, ONDO: 100,
   FET: 100, RENDER: 100, GRT: 100, IMX: 100, STX: 100, RUNE: 100,
   WIF: 100, BONK: 100, FLOKI: 100, BOME: 75, POPCAT: 75, MEW: 75, TURBO: 75,
+  TRUMP: 50, PENGU: 125, FARTCOIN: 100, MOODENG: 50,
 };
 
 function hashString(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -60,11 +117,9 @@ export const FUTURES_MAJOR = [
   "PENDLE", "JUP", "W", "ONDO", "FET", "RENDER", "GRT", "IMX", "STX", "RUNE",
 ];
 
-export const FUTURES_MEME = [
-  "DOGE", "SHIB", "PEPE", "WIF", "BONK", "FLOKI", "BOME", "POPCAT", "MEW", "TURBO",
-];
+export const FUTURES_MEME = Object.keys(NAMES).filter((k) => !FUTURES_MAJOR.includes(k) || ["DOGE", "SHIB", "PEPE"].includes(k));
 
-const THOUSAND_CONTRACT = new Set(["SHIB", "PEPE", "BONK", "FLOKI"]);
+const THOUSAND_CONTRACT = new Set(["SHIB", "PEPE", "BONK", "FLOKI", "BABYDOGE"]);
 
 function qtyStep(price) {
   if (price >= 10000) return 0.001;
@@ -84,15 +139,15 @@ export function priceDecimals(p) {
 export const fmtPrice = (p) => p.toLocaleString("ru-RU", { minimumFractionDigits: priceDecimals(p), maximumFractionDigits: priceDecimals(p) });
 
 export function makePair(base, kind) {
-  const quote = QUOTES[base];
+  const quote = QUOTES[base] || [0.001, 0];
   const thousand = kind === "futures" && THOUSAND_CONTRACT.has(base);
   const mult = thousand ? 1000 : 1;
   const price = quote[0] * mult;
   const contractBase = thousand ? `1000${base}` : base;
-  const group = FUTURES_MAJOR.includes(base) && !FUTURES_MEME.includes(base) ? "major" : "meme";
+  const group = FUTURES_MAJOR.includes(base) && !["DOGE", "SHIB", "PEPE"].includes(base) ? "major" : "meme";
   return {
     key: `${kind}:${base}`, kind, base, contractBase, mult,
-    symbol: `${contractBase}USDT`, name: NAMES[base], group,
+    symbol: `${contractBase}USDT`, name: NAMES[base] || base, group,
     price, change: quote[1],
     step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
     maxLeverage: kind === "futures" ? (MAX_LEVERAGE[base] ?? 50) : 1,
