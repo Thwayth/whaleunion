@@ -128,11 +128,10 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               onStrategies={() => openScreen("strategies")}
               onConnect={() => openScreen("exchange")}
               onSupport={() => {
-                const url = `https://t.me/${BOT_USERNAME}`;
+                const url = `https://t.me/${BOT_USERNAME}?start=support`;
                 const tg = window.Telegram?.WebApp;
                 if (tg?.openTelegramLink) tg.openTelegramLink(url);
                 else openTelegramLink(url);
-                setTimeout(() => tg?.close?.(), 200);
               }}
               connected={Boolean(exchange)}
             />
@@ -178,7 +177,13 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <BotScreen
             balance={totalBalance}
             onClose={() => setBotOpen(false)}
-            onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
+            onFinish={async (pnl) => {
+                const n = Number(pnl) || 0;
+                if (n !== 0) {
+                  await paper.run("addFunds", { asset: "USDT", amount: Math.abs(n) });
+                }
+                notify(`Сессия завершена: ${n >= 0 ? "+" : ""}${n} USDT`);
+              }}
             onDeposit={() => openScreen("usdt")}
           />
           <TabGuide id="bot" />
