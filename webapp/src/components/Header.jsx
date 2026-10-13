@@ -1,23 +1,16 @@
 import { Logo } from "./Icons";
 
-/** Шапка: логотип, название, статус биржи и аватар пользователя Telegram. */
+/** Шапка: логотип слева, название, подзаголовок, аватар. */
 export default function Header({ user, exchange }) {
   const initial = (user?.first_name || "W").charAt(0).toUpperCase();
 
   return (
     <header className="flex items-center justify-between animate-fade-up">
-      <div className="flex items-center gap-3">
-        <Logo size={38} />
-        <div className="leading-tight">
-          <div className="text-[17px] font-semibold tracking-tight text-white">WhaleUnion</div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                exchange ? "bg-up animate-pulse-dot" : "bg-amber-400"
-              }`}
-            />
-            {exchange ? exchange.name : "Терминал онлайн"}
-          </div>
+      <div className="flex items-center gap-2.5">
+        <Logo size={40} />
+        <div className="leading-none">
+          <div className="text-[15px] font-semibold tracking-[0.12em] text-slate-200">WHALE UNION</div>
+          <div className="mt-0.5 text-[9px] font-medium tracking-[0.18em] text-slate-500">INSTITUTIONAL EXCHANGE</div>
         </div>
       </div>
 
