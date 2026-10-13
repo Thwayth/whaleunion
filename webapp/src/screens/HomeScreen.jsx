@@ -18,6 +18,7 @@ import { walletApi } from "../lib/walletApi";
 import { shortAddress, useConnections } from "../state/connection";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
+const CREDITED_KEY = "wu-bot-credited";
 
 export default function HomeScreen({ notify, openScreen, goTab }) {
   const paper = usePaper();
@@ -69,6 +70,24 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     await refresh();
     hapticSuccess();
     notify("Баланс обновлён");
+  };
+
+  const creditBot = async (sessionId, pnl) => {
+    const n = Number(pnl) || 0;
+    if (!sessionId || n <= 0) {
+      notify(`Сессия завершена: ${n >= 0 ? "+" : ""}${n} USDT`);
+      return;
+    }
+    const credited = JSON.parse(localStorage.getItem(CREDITED_KEY) || "[]");
+    if (credited.includes(sessionId)) return;
+    const cap = totalBalance * 0.15;
+    const amount = Math.min(n, cap);
+    if (amount > 0) {
+      await paper.run("addFunds", { asset: "USDT", amount: String(amount.toFixed(2)) });
+    }
+    credited.push(sessionId);
+    localStorage.setItem(CREDITED_KEY, JSON.stringify(credited.slice(-50)));
+    notify(`Сессия завершена: +${amount.toFixed(2)} USDT`);
   };
 
   return (
@@ -194,13 +213,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <BotScreen
             balance={totalBalance}
             onClose={() => setBotOpen(false)}
-            onFinish={async (pnl) => {
-                const n = Number(pnl) || 0;
-                if (n !== 0) {
-                  await paper.run("addFunds", { asset: "USDT", amount: Math.abs(n) });
-                }
-                notify(`Сессия завершена: ${n >= 0 ? "+" : ""}${n} USDT`);
-              }}
+            onFinish={(sessionId, pnl) => creditBot(sessionId, pnl)}
             onDeposit={() => openScreen("usdt")}
           />
           <TabGuide id="bot" />
