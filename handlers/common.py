@@ -1,44 +1,25 @@
 """
-Общие функции для хендлеров: текст главной страницы и безопасный показ экрана.
+Общие функции для хендлеров.
 """
-from datetime import datetime
-
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
-from database import Balance
 from keyboards.inline import main_menu_kb
 from services.exchange import fetch_balance
 
 
-def _money(value: float) -> str:
-    """1234.5 -> '1 234.50'"""
-    return f"{value:,.2f}".replace(",", " ")
-
-
-def render_welcome(name: str, balance: float = 0) -> str:
-    """Красивое приветствие без демо-режима."""
+def render_welcome(name: str = "") -> str:
     return (
-        f"👋 Привет, <b>{name}</b>!\n\n"
-        "🐳 <b>WhaleUnion</b> — торговая среда для фьючерсов.\n\n"
-        "Здесь ты можешь:\n"
-        "• 💰 торговать фьючерсами с плечом до 500x\n"
-        "• 🤖 запускать торгового бота\n"
-        "• 💳 пополнять и выводить USDT\n"
-        "• 📊 смотреть историю сделок\n\n"
-        f"💰 Баланс: <b>{_money(balance)}</b> USDT\n\n"
-        "Выбери раздел ниже 👇"
+        "🐳 <b>WhaleUnion</b> — ваша торговая среда.\n\n"
+        "Чтобы ознакомиться, запустите терминал."
     )
 
 
-def render_balance(b: Balance) -> str:
-    """Оставлено для совместимости."""
-    return render_welcome("трейдер", b.total)
+def render_balance(b) -> str:
+    return render_welcome()
 
 
-async def safe_edit(
-    call: CallbackQuery, text: str, reply_markup: InlineKeyboardMarkup | None = None
-) -> None:
+async def safe_edit(call: CallbackQuery, text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
     try:
         await call.message.edit_text(text, reply_markup=reply_markup)
     except TelegramBadRequest as e:
@@ -48,9 +29,8 @@ async def safe_edit(
 
 
 async def show_home(target: Message | CallbackQuery, user_id: int) -> None:
-    b = await fetch_balance(user_id)
-    text = render_welcome(getattr(target, "from_user", None) and target.from_user.first_name or "трейдер", b.total)
-    kb = main_menu_kb(False)
+    text = render_welcome()
+    kb = main_menu_kb()
     if isinstance(target, CallbackQuery):
         await safe_edit(target, text, kb)
     else:
