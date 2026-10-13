@@ -73,6 +73,18 @@ async def claim_deposit(body: ClaimIn, tg: int = Depends(telegram_id)):
     if amount is None:
         raise HTTPException(404, "Перевод на наш адрес не найден. Проверьте сеть и TXID")
     dep = await wallet.claim_tx(tg, body.network, body.tx.strip(), amount)
+    # Зачислить в paper-баланс
+    try:
+        from wu_api.core import PaperExecutionProvider
+        from wu_api.db import create_pool
+        from wu_api.config import settings
+        if settings.database_url:
+            pool = await create_pool(settings.database_url)
+            paper = PaperExecutionProvider(pool)
+            account = await paper.ensure_account(tg, None, None)
+            await paper.add_funds(account, f"deposit:{dep['id']}", "USDT", amount)
+    except Exception:
+        pass
     return _deposit_out(dep)
 
 
