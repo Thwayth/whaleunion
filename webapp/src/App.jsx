@@ -116,6 +116,7 @@ function Shell() {
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
+  else if (tab === "referral") content = <ReferralScreen {...nav} />;
   else content = <HomeScreen {...nav} />;
 
   const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
