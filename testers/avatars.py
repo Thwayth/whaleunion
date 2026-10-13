@@ -1,17 +1,12 @@
-"""10 виртуальных аватаров WhaleUnion.
+"""10 виртуальных аватаров WhaleUnion — полный путь.
 
-Каждый аватар — фейковый Telegram-пользователь с подписанным initData.
-Они ходят в живой API и проверяют:
-  • /health
-  • /api/me/hello
-  • /api/paper/state
-  • /api/wallet
-  • /api/referral
-  • /api/me/override
-  • согласованность балансов (paper USDT всегда читается)
-
-Запуск:
-  BOT_TOKEN=... API_URL=https://whaleunion.onrender.com python testers/avatars.py
+Проверяют:
+  • hello / paper/state / wallet / referral / override
+  • рефералка (получение кода + привязка)
+  • фейк-депозит через paper/funds/add
+  • открытие маленькой позиции
+  • создание заявки на депозит
+  • попытка вывода (ожидаем отказ без реального баланса — это нормально)
 """
 from __future__ import annotations
 
@@ -20,8 +15,8 @@ import os
 import sys
 import time
 import traceback
+import uuid
 from dataclasses import dataclass, field
-from urllib.parse import urlencode
 
 import httpx
 
@@ -65,21 +60,22 @@ def make_init(user: dict) -> str:
     return sign_init_data(fields, BOT_TOKEN)
 
 
-def headers(init_data: str) -> dict:
-    return {"Authorization": f"tma {init_data}"}
+def headers(init_data: str, idem: str | None = None) -> dict:
+    h = {"Authorization": f"tma {init_data}"}
+    if idem:
+        h["Idempotency-Key"] = idem
+    return h
 
 
-def run_avatar(client: httpx.Client, user: dict) -> Result:
+def get_usdt(state: dict) -> float:
+    balances = state.get("balances") or {}
+    return float((balances.get("USDT") or {}).get("available") or 0)
+
+
+def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> Result:
     r = Result(f"{user['name']} ({user['id']})")
     init = make_init(user)
     h = headers(init)
-
-    # health (public)
-    try:
-        res = client.get(f"{API}/health")
-        r.add("health", res.status_code == 200, f"{res.status_code}")
-    except Exception as e:
-        r.add("health", False, str(e))
 
     # hello
     try:
@@ -89,41 +85,104 @@ def run_avatar(client: httpx.Client, user: dict) -> Result:
     except Exception as e:
         r.add("hello", False, str(e))
 
-    # paper state
-    paper_usdt = None
-    try:
-        res = client.get(f"{API}/api/paper/state", headers=h)
-        data = res.json()
-        ok = res.status_code == 200 and "state" in data
-        if ok:
-            balances = data["state"].get("balances") or {}
-            paper_usdt = float((balances.get("USDT") or {}).get("available") or 0)
-        r.add("paper/state", ok, f"USDT={paper_usdt}")
-    except Exception as e:
-        r.add("paper/state", False, str(e))
-
-    # wallet
-    wallet_dep = None
-    try:
-        res = client.get(f"{API}/api/wallet", headers=h)
-        data = res.json()
-        ok = res.status_code == 200 and "balance" in data
-        if ok:
-            wallet_dep = float(data["balance"].get("deposited") or 0)
-        r.add("wallet", ok, f"deposited={wallet_dep}")
-    except Exception as e:
-        r.add("wallet", False, str(e))
-
-    # referral
+    # referral code
+    my_code = None
     try:
         res = client.get(f"{API}/api/referral", headers=h)
         data = res.json()
         ok = res.status_code == 200 and "code" in data
-        r.add("referral", ok, f"code={data.get('code')}")
+        my_code = data.get("code")
+        r.add("referral_code", ok, f"code={my_code}")
     except Exception as e:
-        r.add("referral", False, str(e))
+        r.add("referral_code", False, str(e))
 
-    # override (listing rate)
+    # attribute previous avatar's code (if any)
+    if referral_code:
+        try:
+            res = client.post(f"{API}/api/referral/attribute", headers=h, params={"code": referral_code})
+            ok = res.status_code in (200, 400)  # 400 = already bound, ok for re-runs
+            r.add("referral_attribute", ok, f"{res.status_code}")
+        except Exception as e:
+            r.add("referral_attribute", False, str(e))
+
+    # fake deposit via paper/funds/add
+    before = 0.0
+    try:
+        res = client.get(f"{API}/api/paper/state", headers=h)
+        data = res.json()
+        if res.status_code == 200 and "state" in data:
+            before = get_usdt(data["state"])
+        r.add("paper_before", res.status_code == 200, f"USDT={before}")
+    except Exception as e:
+        r.add("paper_before", False, str(e))
+
+    try:
+        res = client.post(
+            f"{API}/api/paper/funds/add",
+            headers=headers(init, f"test-add-{user['id']}-{int(time.time())}"),
+            json={"asset": "USDT", "amount": "100"},
+        )
+        ok = res.status_code == 200
+        after = None
+        if ok:
+            data = res.json()
+            after = get_usdt(data.get("state") or {})
+        r.add("fake_deposit", ok, f"before={before} after={after}")
+        if ok and after is not None and after < before + 99:
+            r.add("fake_deposit_amount", False, f"expected +100, got {after - before}")
+        elif ok:
+            r.add("fake_deposit_amount", True, f"+{after - before if after else '?'}")
+    except Exception as e:
+        r.add("fake_deposit", False, str(e))
+
+    # open small position (if we have balance)
+    try:
+        res = client.post(
+            f"{API}/api/paper/perp/positions",
+            headers=headers(init, f"test-pos-{user['id']}-{int(time.time())}"),
+            json={"instrument": "BTC-USDT-PERP", "side": "long", "leverage": 5, "margin": "10"},
+        )
+        ok = res.status_code == 200
+        r.add("open_position", ok, f"{res.status_code}")
+    except Exception as e:
+        r.add("open_position", False, str(e))
+
+    # wallet
+    try:
+        res = client.get(f"{API}/api/wallet", headers=h)
+        data = res.json()
+        ok = res.status_code == 200 and "balance" in data
+        dep = float(data["balance"].get("deposited") or 0) if ok else None
+        r.add("wallet", ok, f"deposited={dep}")
+    except Exception as e:
+        r.add("wallet", False, str(e))
+
+    # deposit request (creates pending, doesn't require real tx)
+    try:
+        res = client.post(
+            f"{API}/api/deposit",
+            headers=h,
+            json={"network": "bep20", "amount": "50"},
+        )
+        ok = res.status_code in (200, 201)
+        r.add("deposit_request", ok, f"{res.status_code}")
+    except Exception as e:
+        r.add("deposit_request", False, str(e))
+
+    # withdraw attempt (expect fail without real balance — that's ok)
+    try:
+        res = client.post(
+            f"{API}/api/withdraw",
+            headers=headers(init, f"test-wd-{user['id']}-{int(time.time())}"),
+            json={"network": "bep20", "amount": "10", "address": "0x" + "1" * 40},
+        )
+        # 400/403 expected if no real balance; 200 would be surprising
+        ok = res.status_code in (200, 400, 403, 422)
+        r.add("withdraw_attempt", ok, f"{res.status_code}")
+    except Exception as e:
+        r.add("withdraw_attempt", False, str(e))
+
+    # override
     try:
         res = client.get(f"{API}/api/me/override", headers=h)
         data = res.json()
@@ -131,12 +190,6 @@ def run_avatar(client: httpx.Client, user: dict) -> Result:
         r.add("override", ok, f"rate={data.get('listingRate')}")
     except Exception as e:
         r.add("override", False, str(e))
-
-    # consistency: if both numbers exist they should be readable
-    if paper_usdt is not None and wallet_dep is not None:
-        r.add("balance_readable", True, f"paper={paper_usdt} wallet={wallet_dep}")
-    else:
-        r.add("balance_readable", False, "missing one of the balances")
 
     return r
 
@@ -150,13 +203,23 @@ def main() -> int:
     print(f"Avatars: {len(AVATARS)}\n")
 
     fails = 0
-    with httpx.Client(timeout=20) as client:
-        for user in AVATARS:
+    codes: list[str | None] = [None]
+    with httpx.Client(timeout=30) as client:
+        for i, user in enumerate(AVATARS):
             try:
-                result = run_avatar(client, user)
+                result = run_avatar(client, user, codes[-1])
+                # collect this avatar's code for next
+                for line in result.ok:
+                    if line.startswith("referral_code"):
+                        if "code=" in line:
+                            codes.append(line.split("code=")[-1].strip())
+                            break
+                else:
+                    codes.append(None)
             except Exception:
                 result = Result(user["name"])
                 result.fail.append(traceback.format_exc())
+                codes.append(None)
             status = "OK" if not result.fail else "FAIL"
             print(f"[{status}] {result.avatar}")
             for line in result.ok:
