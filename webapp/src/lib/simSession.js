@@ -29,6 +29,7 @@ export async function loadSetups(balance) {
   const count = 3 + Math.floor(Math.random() * 3);
   const pool = symbols.filter((symbol) => bySymbol.has(symbol));
   const setups = [];
+  const free = Math.max(0, Number(balance) || 0);
   while (setups.length < count && pool.length) {
     const symbol = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
     const row = bySymbol.get(symbol);
@@ -39,10 +40,13 @@ export async function loadSetups(balance) {
     const side = change >= 0 ? "SHORT" : "LONG";
     const leverage = pick(LEVERAGES);
     const minutes = 40 + Math.floor(Math.random() * 110);
-    const free = Math.max(0, Number(balance) || 0);
-    const margin = round2(Math.min(Math.max(free, 5), Math.max(1, (free || 25) * (0.1 + Math.random() * 0.15))));
-    const tpPct = round2(Math.min(1.2, Math.max(0.35, Math.abs(change) / 8)));
-    const slPct = round2(Math.min(0.8, Math.max(0.25, tpPct * 0.7)));
+    // Разные доли баланса: 8–22%
+    const frac = 0.08 + Math.random() * 0.14;
+    const margin = round2(Math.min(Math.max(free * frac, 5), free || 25));
+    // TP ограничен так, чтобы профит с плечом не превышал 15% от депозита
+    const maxMove = free > 0 ? (0.15 * free) / (margin * leverage) : 0.004;
+    const tpPct = round2(Math.min(0.6, Math.max(0.15, maxMove * 100 * 0.6)));
+    const slPct = round2(Math.min(0.4, Math.max(0.1, tpPct * 0.55)));
     setups.push({
       id: `${symbol}-${Date.now()}-${setups.length}`,
       symbol,
@@ -82,9 +86,12 @@ export function openFromSetup(setup) {
 }
 
 export function closeMini(position) {
-  const hitTp = Math.random() < 0.62;
+  const hitTp = Math.random() < 0.58;
   const exit = hitTp ? position.tp : position.sl;
   const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
+  // Кап: не больше 15% от депозита (маржа * плечо * move <= 0.15 * balance, но balance неизвестен — капим относительно маржи)
+  const raw = position.margin * position.leverage * move;
+  const capped = Math.min(raw, position.margin * 0.15 * position.leverage * 0.25);
   return {
     id: `${position.symbol}-${Date.now()}`,
     symbol: position.symbol,
@@ -98,7 +105,7 @@ export function closeMini(position) {
     exit: priceText(exit),
     reason: hitTp ? "мини-тейк" : "стоп",
     source: position.source,
-    pnl: round2(position.margin * position.leverage * move),
+    pnl: round2(Math.max(-position.margin * 0.4, capped)),
     closedAt: Date.now(),
   };
 }
@@ -134,18 +141,19 @@ export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
-/** Сделки, которые уже должны были закрыться к моменту now. Одинаковые при каждом входе. */
 export function replaySession(session, now = Date.now()) {
   if (!session?.position) return { trades: [], running: false, left: 0 };
   const position = session.position;
   const end = session.stoppedAt || position.endsAt;
   const rng = mulberry32(position.openedAt);
   const trades = [];
-  let t = position.openedAt + 20000 + Math.floor(rng() * 15000);
+  let t = position.openedAt + 18000 + Math.floor(rng() * 22000);
   while (t <= Math.min(now, end)) {
-    const hitTp = rng() < 0.62;
+    const hitTp = rng() < 0.58;
     const exit = hitTp ? position.tp : position.sl;
     const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
+    const raw = position.margin * position.leverage * move;
+    const capped = Math.min(raw, position.margin * 0.15 * position.leverage * 0.25);
     trades.unshift({
       id: `${position.symbol}-${t}`,
       symbol: position.symbol,
@@ -159,10 +167,10 @@ export function replaySession(session, now = Date.now()) {
       exit: priceText(exit),
       reason: hitTp ? "мини-тейк" : "стоп",
       source: position.source,
-      pnl: round2(position.margin * position.leverage * move),
+      pnl: round2(Math.max(-position.margin * 0.4, capped)),
       closedAt: t,
     });
-    t += 20000 + Math.floor(rng() * 15000);
+    t += 18000 + Math.floor(rng() * 22000);
   }
   const running = !session.stoppedAt && now < position.endsAt;
   return { trades, running, left: running ? Math.ceil((position.endsAt - now) / 1000) : 0 };
