@@ -1,15 +1,6 @@
 """
-Автозачисление пополнений по уникальной сумме.
-
-Пользователь просит 10 USDT в сети TRC20 — бот выдаёт 10.017. Хвост закреплён за
-заявкой на 60 минут (и ещё сутки ловим позднюю оплату). Проверщик раз в 30 секунд
-смотрит входящие USDT на общий адрес и зачисляет заявку один раз по hash транзакции.
-Состояние — в Postgres (схема wallet), поэтому деплой и перезапуск ничего не теряют.
-
-Ключи читаются из окружения Render:
-  ETHERSCAN_API_KEY  — BEP20 (chainid 56) и ERC20 (chainid 1), Etherscan API v2
-  TRONGRID_API_KEY   — TRC20 (необязательно, без него ниже лимиты)
-Solana пока проверяется вручную: админ зачисляет командой /credit.
+Автозачисление пополнений.
+BEP20 проверяется через BSC RPC (бесплатно), ERC20 через Etherscan, TRC20 через TronGrid.
 """
 from __future__ import annotations
 
@@ -36,9 +27,10 @@ USDT = {
 DECIMALS = {"bep20": 18, "erc20": 6, "trc20": 6, "sol": 6}
 INTERVAL = 30
 
+BSC_RPC = "https://bsc-dataseed.binance.org/"
+
 
 def _amount(raw: str, network: str) -> Decimal:
-    # точно, без float: 10017000 / 10^6 = 10.017
     return (Decimal(int(raw or "0")) / (Decimal(10) ** DECIMALS[network])).quantize(Decimal("0.000001"))
 
 
@@ -47,31 +39,63 @@ async def _get(session: aiohttp.ClientSession, url: str, headers: dict | None = 
         return await resp.json(content_type=None)
 
 
+async def _post_rpc(session: aiohttp.ClientSession, url: str, method: str, params: list) -> dict:
+    payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+        return await resp.json(content_type=None)
+
+
+async def check_bep20_tx(session: aiohttp.ClientSession, tx_hash: str) -> Decimal | None:
+    """Проверить одну транзакцию BEP20 через BSC RPC."""
+    if not tx_hash or not tx_hash.startswith("0x"):
+        return None
+    try:
+        receipt = await _post_rpc(session, BSC_RPC, "eth_getTransactionReceipt", [tx_hash])
+        result = receipt.get("result")
+        if not result or not result.get("logs"):
+            return None
+        our = ADDRESSES.get("bep20", "").lower()
+        usdt = USDT["bep20"].lower()
+        for log_entry in result.get("logs", []):
+            if log_entry.get("address", "").lower() != usdt:
+                continue
+            topics = log_entry.get("topics", [])
+            if len(topics) < 3:
+                continue
+            to_addr = "0x" + topics[2][-40:]
+            if to_addr.lower() != our:
+                continue
+            data = log_entry.get("data", "0x0")
+            value = int(data, 16)
+            return _amount(str(value), "bep20")
+    except Exception as e:
+        log.warning("BSC RPC ошибка: %s", e)
+    return None
+
+
 async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[str, Decimal, datetime]]:
-    """Последние входящие USDT на адрес платформы: [(tx_hash, сумма, время)]."""
-    if network in ("bep20", "erc20"):
+    if network == "bep20":
+        return []
+
+    if network == "erc20":
         key = os.getenv("ETHERSCAN_API_KEY", "")
         if not key:
-            log.warning("ETHERSCAN_API_KEY не задан — %s не проверяется", network)
             return []
-        chainid = 56 if network == "bep20" else 1
         url = (
-            "https://api.etherscan.io/v2/api?chainid=%s&module=account&action=tokentx"
+            "https://api.etherscan.io/v2/api?chainid=1&module=account&action=tokentx"
             "&contractaddress=%s&address=%s&page=1&offset=100&sort=desc&apikey=%s"
-            % (chainid, USDT[network], ADDRESSES[network], key)
+            % (USDT["erc20"], ADDRESSES["erc20"], key)
         )
         data = await _get(session, url)
         rows = data.get("result")
         if not isinstance(rows, list):
-            if data.get("message") not in ("No transactions found",):
-                log.warning("Etherscan %s: %s", network, str(rows or data)[:200])
             return []
         out = []
         for row in rows:
-            if (row.get("to") or "").lower() != ADDRESSES[network].lower():
+            if (row.get("to") or "").lower() != ADDRESSES["erc20"].lower():
                 continue
             ts = datetime.fromtimestamp(int(row.get("timeStamp") or 0), tz=timezone.utc)
-            out.append((row.get("hash"), _amount(row.get("value"), network), ts))
+            out.append((row.get("hash"), _amount(row.get("value"), "erc20"), ts))
         return out
 
     if network == "trc20":
@@ -81,8 +105,6 @@ async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[s
         )
         key = os.getenv("TRONGRID_API_KEY", "")
         data = await _get(session, url, {"TRON-PRO-API-KEY": key} if key else None)
-        if not data.get("success", True):
-            log.warning("TronGrid: %s", str(data)[:200])
         out = []
         for row in data.get("data") or []:
             if row.get("to") != ADDRESSES["trc20"]:
@@ -91,14 +113,15 @@ async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[s
             out.append((row.get("transaction_id"), _amount(row.get("value"), "trc20"), ts))
         return out
 
-    return []  # sol — ручная проверка
+    return []
 
 
 async def find_tx(network: str, tx_hash: str) -> Decimal | None:
-    """Найти входящий USDT на наш адрес по hash. None, если перевода нет."""
     if not tx_hash:
         return None
     async with aiohttp.ClientSession() as session:
+        if network == "bep20":
+            return await check_bep20_tx(session, tx_hash)
         txs = await incoming(session, network)
     want = tx_hash.lower()
     for found, amount, _ts in txs:
@@ -108,7 +131,6 @@ async def find_tx(network: str, tx_hash: str) -> Decimal | None:
 
 
 async def scan_once() -> list[dict]:
-    """Один проход: истечь старые заявки, зачислить найденные переводы."""
     await wallet.expire_deposits()
     networks = list(wallet.AUTO_DEPOSIT_NETWORKS)
     if not networks:
@@ -116,9 +138,11 @@ async def scan_once() -> list[dict]:
     credited: list[dict] = []
     async with aiohttp.ClientSession() as session:
         for net in networks:
+            if net == "bep20":
+                continue
             try:
                 txs = await incoming(session, net)
-            except Exception as e:  # сеть/API недоступны — попробуем в следующий раз
+            except Exception as e:
                 log.warning("Не удалось получить переводы %s: %s", net, e)
                 continue
             for tx_hash, amount, ts in txs:
@@ -141,12 +165,7 @@ async def scan_once() -> list[dict]:
                         paper = getattr(scan_once, "_paper", None)
                         if paper and dep.get("telegram_id"):
                             account = await paper.ensure_account(int(dep["telegram_id"]), None, None)
-                            await paper.add_funds(
-                                account,
-                                f"deposit:{dep['id']}",
-                                "USDT",
-                                Decimal(str(dep["amount"])),
-                            )
+                            await paper.add_funds(account, f"deposit:{dep['id']}", "USDT", Decimal(str(dep["amount"])))
                     except Exception:
                         log.exception("Не удалось зачислить пополнение в баланс счёта")
                     credited.append(dep)
@@ -154,7 +173,6 @@ async def scan_once() -> list[dict]:
 
 
 async def watch_loop(on_credit) -> None:
-    """Бесконечный цикл проверки; on_credit(deposit) — уведомить пользователя и админа."""
     log.info("Проверка пополнений запущена (каждые %s с)", INTERVAL)
     while True:
         try:
