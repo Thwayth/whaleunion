@@ -1,0 +1,25 @@
+name: Test Avatars
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+jobs:
+  avatars:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install httpx
+
+      - name: Run 10 avatars
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          API_URL: https://whaleunion.onrender.com
+        run: python testers/avatars.py
