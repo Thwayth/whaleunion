@@ -147,7 +147,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState(null);
 
-  const maxLev = Math.min(50, pair.maxLeverage);
+  const maxLev = pair.maxLeverage || 50;
   const lev = Math.min(leverage, maxLev);
   const long = side === "long";
   const entry = type === "limit" ? num(limitPrice) : pair.price;
@@ -272,22 +272,26 @@ function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }
           aria-label="Плечо"
         />
         <div className="mt-2 grid grid-cols-5 gap-1.5">
-          {[1, 5, 10, 20, 50].map((v) => (
-            <button
-              key={v}
-              type="button"
-              disabled={v > maxLev}
-              onClick={() => {
-                haptic("light");
-                setLeverage(v);
-              }}
-              className={`rounded-lg py-1.5 text-xs font-semibold transition disabled:opacity-30 ${
-                lev === v ? "bg-accent text-white" : "bg-ink text-slate-400 hover:text-white"
-              }`}
-            >
-              {v}×
-            </button>
-          ))}
+          {(() => {
+            const presets = [1, 5, 10, 20, 50, 100, 200, 300, 500].filter((v) => v <= maxLev);
+            const shown = presets.slice(0, 5);
+            if (!shown.includes(maxLev) && maxLev > 1) shown[shown.length - 1] = maxLev;
+            return shown.map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => {
+                  haptic("light");
+                  setLeverage(v);
+                }}
+                className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                  lev === v ? "bg-accent text-white" : "bg-ink text-slate-400 hover:text-white"
+                }`}
+              >
+                {v}×
+              </button>
+            ));
+          })()}
         </div>
         {lev >= 20 && (
           <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-300/90">
