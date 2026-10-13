@@ -29,7 +29,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const [botOpen, setBotOpen] = useState(false);
   const today = new Date().toDateString();
 
-  const totalBalance = paper.total || 0;
+  const totalBalance = deposit || 0;
 
   const data = {
     exchange: null,
@@ -50,14 +50,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
 
   useEffect(() => {
     walletApi.overview()
-      .then(async (overview) => {
-        const dep = Number(overview.balance.deposited) || 0;
-        setDeposit(dep);
-        const paperUsdt = Number(paper.holdings?.USDT) || 0;
-        if (dep > paperUsdt + 0.01 && paper.status === "ready") {
-          await paper.run("addFunds", { asset: "USDT", amount: dep - paperUsdt });
-        }
-      })
+      .then((overview) => setDeposit(Number(overview.balance.deposited) || 0))
       .catch(() => setDeposit(0));
     fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/me/override`, {
       headers: { Authorization: `tma ${getInitData()}` },
