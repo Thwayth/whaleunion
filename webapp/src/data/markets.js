@@ -1,6 +1,6 @@
 import { spikePrice } from "../lib/admin";
-const NAMES = { BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana", BNB: "BNB", XRP: "XRP", DOGE: "Dogecoin", ADA: "Cardano", AVAX: "Avalanche", LINK: "Chainlink", DOT: "Polkadot", TON: "Toncoin", LTC: "Litecoin", SUI: "Sui", APT: "Aptos", NEAR: "NEAR Protocol", SHIB: "Shiba Inu", PEPE: "Pepe", WIF: "dogwifhat", BONK: "Bonk", FLOKI: "Floki", BOME: "Book of Meme", POPCAT: "Popcat", MEW: "cat in a dogs world", TURBO: "Turbo" };
-const QUOTES = { BTC: [62180.4, 1.84], ETH: [2455.6, -0.62], SOL: [143.18, 3.21], BNB: [570.2, 0.48], XRP: [0.5342, -1.15], DOGE: [0.10842, 2.06], ADA: [0.3521, -0.84], AVAX: [26.41, 1.12], LINK: [11.24, 0.95], DOT: [4.352, -1.4], TON: [5.214, 2.4], LTC: [66.82, 0.31], SUI: [1.842, 4.7], APT: [8.61, -2.05], NEAR: [4.905, 1.66], SHIB: [0.00001724, 1.9], PEPE: [0.00000941, 5.3], WIF: [1.921, -3.4], BONK: [0.00002052, 6.1], FLOKI: [0.0001318, 2.7], BOME: [0.007132, -4.2], POPCAT: [0.9214, 8.4], MEW: [0.006421, -1.8], TURBO: [0.005812, 3.3] };
+const NAMES = { BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana", BNB: "BNB", XRP: "XRP", DOGE: "Dogecoin", ADA: "Cardano", AVAX: "Avalanche", LINK: "Chainlink", DOT: "Polkadot", TON: "Toncoin", LTC: "Litecoin", SUI: "Sui", APT: "Aptos", NEAR: "NEAR Protocol", SHIB: "Shiba Inu", PEPE: "Pepe", WIF: "dogwifhat", BONK: "Bonk", FLOKI: "Floki", BOME: "Book of Meme", POPCAT: "Popcat", MEW: "cat in a dogs world", TURBO: "Turbo", TRX: "Tron" };
+const QUOTES = { BTC: [62180.4, 1.84], ETH: [2455.6, -0.62], SOL: [143.18, 3.21], BNB: [570.2, 0.48], XRP: [0.5342, -1.15], DOGE: [0.10842, 2.06], ADA: [0.3521, -0.84], AVAX: [26.41, 1.12], LINK: [11.24, 0.95], DOT: [4.352, -1.4], TON: [5.214, 2.4], LTC: [66.82, 0.31], SUI: [1.842, 4.7], APT: [8.61, -2.05], NEAR: [4.905, 1.66], SHIB: [0.00001724, 1.9], PEPE: [0.00000941, 5.3], WIF: [1.921, -3.4], BONK: [0.00002052, 6.1], FLOKI: [0.0001318, 2.7], BOME: [0.007132, -4.2], POPCAT: [0.9214, 8.4], MEW: [0.006421, -1.8], TURBO: [0.005812, 3.3], TRX: [0.1523, 1.1] };
 function hashString(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 export function unitPrice(asset, now = Date.now()) {
   if (asset === "USDT" || asset === "USDC") return 1;
@@ -10,7 +10,7 @@ export function unitPrice(asset, now = Date.now()) {
   return spikePrice(asset, q[0] * (1 + wave), now);
 }
 export const hasPrice = (asset) => asset === "USDT" || asset === "USDC" || Boolean(QUOTES[asset]);
-export const FUTURES_MAJOR = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "DOT", "TON", "LTC", "SUI", "APT", "NEAR"];
+export const FUTURES_MAJOR = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "DOT", "TON", "LTC", "SUI", "APT", "NEAR", "TRX"];
 export const FUTURES_MEME = ["DOGE", "SHIB", "PEPE", "WIF", "BONK", "FLOKI", "BOME", "POPCAT", "MEW", "TURBO"];
 const THOUSAND_CONTRACT = new Set(["SHIB", "PEPE", "BONK", "FLOKI"]);
 const MAX_LEVERAGE = { BTC: 125, ETH: 100 };
