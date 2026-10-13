@@ -168,7 +168,9 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from deposit_routes import router as deposit_router
+from referral_routes import router as referral_router
 app.include_router(deposit_router)
+app.include_router(referral_router)
 
 app.add_middleware(
     CORSMiddleware,
