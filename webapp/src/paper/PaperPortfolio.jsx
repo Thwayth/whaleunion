@@ -1,6 +1,6 @@
 // Портфель — блок экрана «Активы».
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { haptic } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
 import { PaperHistory, PaperPositions } from "./lists";
@@ -9,6 +9,7 @@ import { AssetIcon, PaperBanner, PaperStatusNotice, PaperTag, fmtAmount, fmtUsd 
 
 const signedUsd = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtUsd(Math.abs(v));
 const toneOf = (v) => (v > 0 ? "text-up" : v < 0 ? "text-down" : "text-slate-400");
+const LISTINGS_KEY = "wu-listings-enabled";
 
 function Action({ label, icon, onClick, primary }) {
   return (
@@ -48,7 +49,11 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
   const { total, assetsTotal, margin, unrealized, realized, rows, positions, status, statusMessage, refresh } = usePaper();
   const [sheet, setSheet] = useState(null);
   const [sheetAsset, setSheetAsset] = useState(undefined);
-  const [listingsEnabled, setListingsEnabled] = useState(false);
+  const [listingsEnabled, setListingsEnabled] = useState(() => localStorage.getItem(LISTINGS_KEY) === "1");
+
+  useEffect(() => {
+    localStorage.setItem(LISTINGS_KEY, listingsEnabled ? "1" : "0");
+  }, [listingsEnabled]);
 
   const open = (name, asset) => {
     setSheetAsset(asset);
@@ -71,7 +76,6 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
       {status === "ready" && (
       <>
 
-      {/* Итог портфеля */}
       <section
         className="relative overflow-hidden rounded-3xl border border-violet-400/25 bg-gradient-to-br from-[#1E1B3A] via-card to-card p-5 animate-fade-up"
         style={{ animationDelay: "40ms" }}
@@ -103,7 +107,6 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
         </div>
       </section>
 
-      {/* Действия */}
       <section className="grid grid-cols-4 gap-1 animate-fade-up" style={{ animationDelay: "80ms" }}>
         <Action label="Пополнить" icon="+" primary onClick={() => (openScreen ? openScreen("usdt") : open("add"))} />
         <Action label="Swap" icon="⇅" onClick={() => open("swap")} />
@@ -111,14 +114,12 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
         <Action label="Сбросить" icon="↺" onClick={() => open("reset")} />
       </section>
 
-      {/* Активы */}
       <section className="wu-card p-2 animate-fade-up" style={{ animationDelay: "120ms" }}>
         <div className="flex items-center justify-between px-2.5 pb-1 pt-2">
           <h2 className="text-[15px] font-semibold text-white">Активы</h2>
           <span className="text-[10px] text-slate-500">по текущим ценам</span>
         </div>
         <ul className="divide-y divide-line/60">
-          {/* WhaleList */}
           <li>
             <button
               type="button"
@@ -182,7 +183,6 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
         </ul>
       </section>
 
-      {/* Позиции */}
       <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "160ms" }}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-[15px] font-semibold text-white">Позиции {positions.length ? `· ${positions.length}` : ""}</h2>
@@ -193,7 +193,6 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
         <PaperPositions notify={notify} />
       </section>
 
-      {/* История */}
       <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "200ms" }}>
         <h2 className="mb-3 text-[15px] font-semibold text-white">История</h2>
         <PaperHistory limit={50} />
