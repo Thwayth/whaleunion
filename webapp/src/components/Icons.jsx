@@ -76,27 +76,32 @@ export const IconShield = make(
   </>
 );
 
-/** Логотип WhaleUnion: хвост кита на градиентном знаке. */
+/** Логотип WhaleUnion: кит на синем знаке. */
 export function Logo({ size = 36 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" aria-label="WhaleUnion">
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-label="WhaleUnion">
       <defs>
         <linearGradient id="wu-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#60A5FA" />
+          <stop offset="0" stopColor="#4F8CFF" />
           <stop offset="1" stopColor="#2563EB" />
         </linearGradient>
       </defs>
-      <rect width="40" height="40" rx="12" fill="url(#wu-g)" />
+      <rect width="48" height="48" rx="14" fill="url(#wu-g)" />
       <path
-        d="M20 31c0-5.2-.4-7.6-2.6-9.8-2-2-5.3-2.6-8-2 1.3-2.7 4.6-4 7.9-3.3 1.3.3 2.1 1 2.7 2 .6-1 1.4-1.7 2.7-2 3.3-.7 6.6.6 7.9 3.3-2.7-.6-6 0-8 2-2.2 2.2-2.6 4.6-2.6 9.8z"
+        d="M24 36c0-6-.5-9-3.2-11.6-2.4-2.4-6.4-3.2-9.6-2.4 1.6-3.2 5.5-4.8 9.5-4 1.6.4 2.5 1.2 3.3 2.4.8-1.2 1.7-2 3.3-2.4 4-.8 7.9.8 9.5 4-3.2-.8-7.2 0-9.6 2.4C24.5 27 24 30 24 36z"
         fill="#fff"
       />
-      <path d="M8 11.5c2.67-1.5 5.33-1.5 8 0s5.33 1.5 8 0 5.33-1.5 8 0" stroke="#fff" strokeOpacity=".55" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <path
+        d="M10 14c3-1.6 6-1.6 9 0s6 1.6 9 0 6-1.6 9 0"
+        stroke="#fff"
+        strokeOpacity=".6"
+        strokeWidth="1.8"
+        fill="none"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
-
-// ---- Навигация и экраны этапа 2 ----
 
 export const IconHome = make(
   <>
