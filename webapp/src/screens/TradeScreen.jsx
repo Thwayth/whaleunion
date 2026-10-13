@@ -7,6 +7,7 @@ import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } fr
 import { money, signed } from "../lib/format";
 import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "../paper/PaperContext";
+import { walletApi } from "../lib/walletApi";
 import { PaperPositions } from "../paper/lists";
 import { FUTURES_FEE, SPOT_FEE } from "../paper/services";
 import { PaperBanner, PaperStatusNotice, PaperTag, fmtAmount } from "../paper/ui";
@@ -128,7 +129,9 @@ const notSentText = "Ордер проверен, но не отправлен: 
 function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }) {
   const paperCtx = usePaper();
   const paper = account === "paper";
-  const available = Math.max(paper ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT, 0);
+  const [deposit, setDeposit] = useState(0);
+  useEffect(() => { walletApi.overview().then((o) => setDeposit(Number(o.balance.deposited) || 0)).catch(() => {}); }, []);
+  const available = Math.max(deposit, 0);
 
   const [side, setSide] = useState("long");
   const [typeRaw, setType] = useState("market");
