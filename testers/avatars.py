@@ -6,7 +6,7 @@
   • фейк-депозит через paper/funds/add
   • открытие маленькой позиции
   • создание заявки на депозит
-  • попытка вывода (ожидаем отказ без реального баланса — это нормально)
+  • попытка вывода (400/403/409 — норма без реального баланса)
 """
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ import os
 import sys
 import time
 import traceback
-import uuid
 from dataclasses import dataclass, field
 
 import httpx
@@ -100,7 +99,7 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     if referral_code:
         try:
             res = client.post(f"{API}/api/referral/attribute", headers=h, params={"code": referral_code})
-            ok = res.status_code in (200, 400)  # 400 = already bound, ok for re-runs
+            ok = res.status_code in (200, 400)
             r.add("referral_attribute", ok, f"{res.status_code}")
         except Exception as e:
             r.add("referral_attribute", False, str(e))
@@ -135,7 +134,7 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("fake_deposit", False, str(e))
 
-    # open small position (if we have balance)
+    # open small position
     try:
         res = client.post(
             f"{API}/api/paper/perp/positions",
@@ -157,7 +156,7 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("wallet", False, str(e))
 
-    # deposit request (creates pending, doesn't require real tx)
+    # deposit request
     try:
         res = client.post(
             f"{API}/api/deposit",
@@ -169,15 +168,14 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("deposit_request", False, str(e))
 
-    # withdraw attempt (expect fail without real balance — that's ok)
+    # withdraw attempt (400/403/409 expected without real balance)
     try:
         res = client.post(
             f"{API}/api/withdraw",
             headers=headers(init, f"test-wd-{user['id']}-{int(time.time())}"),
             json={"network": "bep20", "amount": "10", "address": "0x" + "1" * 40},
         )
-        # 400/403 expected if no real balance; 200 would be surprising
-        ok = res.status_code in (200, 400, 403, 422)
+        ok = res.status_code in (200, 400, 403, 409, 422)
         r.add("withdraw_attempt", ok, f"{res.status_code}")
     except Exception as e:
         r.add("withdraw_attempt", False, str(e))
@@ -208,12 +206,10 @@ def main() -> int:
         for i, user in enumerate(AVATARS):
             try:
                 result = run_avatar(client, user, codes[-1])
-                # collect this avatar's code for next
                 for line in result.ok:
-                    if line.startswith("referral_code"):
-                        if "code=" in line:
-                            codes.append(line.split("code=")[-1].strip())
-                            break
+                    if line.startswith("referral_code") and "code=" in line:
+                        codes.append(line.split("code=")[-1].strip())
+                        break
                 else:
                     codes.append(None)
             except Exception:
