@@ -27,6 +27,14 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
     args = (message.text or "").split(maxsplit=1)
     start_param = args[1] if len(args) > 1 else ""
 
+    if start_param.startswith("ref_"):
+        from services.referral import attribute
+        code = start_param[4:]
+        try:
+            await attribute(user.id, code, "bot")
+        except Exception:
+            pass
+
     if start_param == "support":
         from handlers.support import SupportStates
         await state.set_state(SupportStates.waiting_message)
