@@ -132,6 +132,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
                 const tg = window.Telegram?.WebApp;
                 if (tg?.openTelegramLink) tg.openTelegramLink(url);
                 else openTelegramLink(url);
+                setTimeout(() => tg?.close?.(), 300);
               }}
               connected={Boolean(exchange)}
             />
