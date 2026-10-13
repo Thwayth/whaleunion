@@ -29,7 +29,8 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const [botOpen, setBotOpen] = useState(false);
   const today = new Date().toDateString();
 
-  const totalBalance = deposit || 0;
+  const paperUsdt = Number(paper.holdings?.USDT) || 0;
+  const totalBalance = Math.max(deposit, paperUsdt);
 
   const data = {
     exchange: null,
