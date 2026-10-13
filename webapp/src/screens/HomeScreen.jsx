@@ -91,6 +91,21 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <IconChevron size={18} className="text-slate-600" />
         </button>
 
+        <button
+          type="button"
+          onClick={() => openScreen("referral")}
+          className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-300">
+            <span className="text-lg">🎁</span>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-slate-100">Реферальная программа</span>
+            <span className="block truncate text-[11px] text-slate-500">20 USDT за друга · до 500 USDT</span>
+          </span>
+          <IconChevron size={18} className="text-slate-600" />
+        </button>
+
         <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />
         {paper.status === "loading" ? (
           <Skeleton />
