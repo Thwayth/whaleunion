@@ -10,7 +10,6 @@ from aiogram.types import CallbackQuery, Message
 
 from database import db
 from handlers.common import render_welcome, safe_edit, show_home
-from handlers.support import SupportStates
 from keyboards.inline import MenuCB, main_menu_kb, section_kb, cancel_support_kb
 
 router = Router(name="start")
@@ -20,12 +19,16 @@ router = Router(name="start")
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
     user = message.from_user
-    await db.ensure_user(user.id, user.username, user.full_name)
+    try:
+        await db.ensure_user(user.id, user.username, user.full_name)
+    except Exception:
+        pass
 
-    args = message.text.split(maxsplit=1)
+    args = (message.text or "").split(maxsplit=1)
     start_param = args[1] if len(args) > 1 else ""
 
     if start_param == "support":
+        from handlers.support import SupportStates
         await state.set_state(SupportStates.waiting_message)
         await message.answer(
             "💬 <b>Связь с поддержкой</b>\n\n"
@@ -42,7 +45,10 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
 async def cmd_menu(message: Message, state: FSMContext) -> None:
     await state.clear()
     user = message.from_user
-    await db.ensure_user(user.id, user.username, user.full_name)
+    try:
+        await db.ensure_user(user.id, user.username, user.full_name)
+    except Exception:
+        pass
     await show_home(message, user.id)
 
 
@@ -62,9 +68,11 @@ async def cb_about(call: CallbackQuery) -> None:
         "• Торговать фьючерсами с плечом до 500x\n"
         "• Запускать торгового бота с автосетапами\n"
         "• Пополнять и выводить USDT\n"
-        "• Смотреть историю сделок\n\n"
+        "• Получать доход со скрытых листингов (WhaleList)\n\n"
         "<b>Как заработать:</b>\n"
-        "Открой терминал, пополни баланс и торгуй фьючерсами или запусти торгового бота."
+        "• Торгуй фьючерсами в терминале\n"
+        "• Запусти торгового бота — он сам открывает сетапы\n"
+        "• Включи WhaleList — пассивный доход со скрытых листингов"
     )
     await safe_edit(call, text, section_kb())
     await call.answer()
@@ -77,10 +85,4 @@ async def cb_history(call: CallbackQuery) -> None:
         "Пополнения, выводы и сделки доступны в терминале."
     )
     await safe_edit(call, text, section_kb())
-    await call.answer()
-
-
-@router.callback_query(MenuCB.filter(F.action == "refresh"))
-async def cb_refresh(call: CallbackQuery) -> None:
-    await show_home(call, call.from_user.id)
     await call.answer()
