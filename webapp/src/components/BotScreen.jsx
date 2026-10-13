@@ -28,7 +28,8 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
   const [paidExtra, setPaidExtra] = useState(false);
-  const offer = wins >= 3 && !running && !paidExtra;
+  const [finishedId, setFinishedId] = useState(null);
+  const [more, setMore] = useState(false);
   const paper = usePaper();
 
   const view = replaySession(session, now);
@@ -37,7 +38,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   const trades = view.trades;
   const pnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
   const wins = trades.filter((t) => t.pnl > 0).length;
-  const offer = wins >= 3 && !running;
+  const offer = wins >= 3 && !running && !paidExtra;
   const extra = Math.max(10, Math.round((Number(balance) || 0) * 0.5));
   const best = setups.length ? bestOf(setups) : null;
 
@@ -109,7 +110,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
             <button
               type="button"
               onClick={() => {
-                setPaidExtra(false);
+                setPaidExtra(true);
                 onDeposit?.();
               }}
               className="mt-3 w-full rounded-2xl bg-amber-400 py-2.5 text-sm font-semibold text-ink"
