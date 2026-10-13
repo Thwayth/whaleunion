@@ -103,10 +103,16 @@ export default function AdminScreen({ onBack, notify }) {
           <Field label="Telegram ID" inputMode="numeric" value={userId} placeholder="123456789" onChange={(e) => setUserId(e.target.value)} />
           <Field label="Баланс USDT" inputMode="decimal" value={balance} placeholder="25000" onChange={(e) => setBalance(e.target.value)} hint="Заменит доступный USDT этого пользователя" />
           <Button onClick={drawBalance}>Нарисовать баланс</Button>
-          <Field label="Процент листинга" inputMode="decimal" value={rate} placeholder="7.5" onChange={(e) => setRate(e.target.value)} hint="Скрытая ставка. Начисление добавит этот процент от текущего баланса" />
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => saveRate(false)}>Сохранить %</Button>
-            <Button onClick={() => saveRate(true)}>Начислить %</Button>
+          <Field label="Процент листинга" inputMode="decimal" value={rate} placeholder="7.5" onChange={(e) => setRate(e.target.value)} hint="Скрытая ставка. + добавит, − уберёт этот процент от баланса" />
+          <div className="grid grid-cols-3 gap-2">
+            <Button variant="secondary" onClick={() => saveRate(false)}>Сохранить</Button>
+            <Button onClick={() => saveRate(true)}>+ %</Button>
+            <Button variant="danger" onClick={async () => {
+              const value = String(rate).replace(",", ".").trim();
+              if (!(Number(value) >= 0)) { notify("Введите процент"); return; }
+              const data = await callUser({ listingRate: value, credit: true, subtract: true });
+              if (data) notify(data.credited ? `Убрано ${data.credited} USDT` : "Готово");
+            }}>− %</Button>
           </div>
         </section>
       </main>
