@@ -78,15 +78,13 @@ export const IconShield = make(
   </>
 );
 
-/** Логотип WhaleUnion — твоя картинка. */
+/** Логотип — только эмблема, без фона. */
 export function Logo({ size = 36 }) {
   return (
     <img
       src={LOGO_DATA}
       alt="WhaleUnion"
-      width={size}
-      height={size}
-      style={{ width: size, height: size, borderRadius: size * 0.22, objectFit: "cover" }}
+      style={{ height: size, width: "auto", objectFit: "contain" }}
     />
   );
 }
