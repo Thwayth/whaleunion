@@ -4,7 +4,7 @@ import { getInitData, hapticSuccess } from "../lib/telegram";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
-export default function ReferralScreen({ onBack, notify }) {
+export default function ReferralScreen({ notify }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -16,7 +16,7 @@ export default function ReferralScreen({ onBack, notify }) {
       const json = await res.json();
       setData(json);
     } catch {
-      notify("Не удалось загрузить");
+      notify?.("Не удалось загрузить");
     } finally {
       setLoading(false);
     }
@@ -28,7 +28,7 @@ export default function ReferralScreen({ onBack, notify }) {
     if (!data?.link) return;
     await navigator.clipboard.writeText(data.link);
     hapticSuccess();
-    notify("Ссылка скопирована");
+    notify?.("Ссылка скопирована");
   };
 
   if (loading) return <div className="p-4 text-slate-400">Загрузка…</div>;
@@ -40,7 +40,7 @@ export default function ReferralScreen({ onBack, notify }) {
 
   return (
     <>
-      <ScreenHeader title="Реферальная программа" subtitle="20 USDT за квалифицированного" onBack={onBack} />
+      <ScreenHeader title="Рефералы" subtitle="20 USDT за квалифицированного друга" />
       <main className="mt-5 space-y-3">
         <section className="wu-card space-y-3 p-4">
           <div className="text-sm text-slate-400">Твоя ссылка</div>
@@ -75,7 +75,21 @@ export default function ReferralScreen({ onBack, notify }) {
           <div className="h-2 overflow-hidden rounded-full bg-ink">
             <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">Осталось {data.remaining} USDT до лимита базовой программы.</p>
+          <p className="mt-2 text-[11px] text-slate-500">Осталось {data.remaining} USDT до лимита.</p>
+        </section>
+
+        <section className="wu-card p-4 text-sm leading-relaxed text-slate-300">
+          <h2 className="mb-2 text-base font-semibold text-white">Как это работает</h2>
+          <ol className="list-decimal space-y-2 pl-4 text-xs text-slate-400">
+            <li>Скопируй ссылку и отправь другу.</li>
+            <li>Друг открывает бота по ссылке и запускает миниапп.</li>
+            <li>Друг пополняет баланс реальным депозитом USDT.</li>
+            <li>После подтверждения депозита тебе начисляется 20 USDT.</li>
+            <li>Деньги появляются в балансе и доступны к выводу.</li>
+          </ol>
+          <p className="mt-3 text-xs text-slate-500">
+            Максимум 500 USDT за всё время. Один друг — одно вознаграждение. Саморефералы запрещены.
+          </p>
         </section>
 
         {remaining <= 0 && (
@@ -84,20 +98,9 @@ export default function ReferralScreen({ onBack, notify }) {
               method: "POST",
               headers: { Authorization: `tma ${getInitData()}` },
             });
-            notify("Заявка на амбассадора отправлена");
+            notify?.("Заявка на амбассадора отправлена");
           }}>Стать амбассадором</Button>
         )}
-
-        <section className="wu-card p-4 text-xs leading-relaxed text-slate-400">
-          <p className="font-semibold text-slate-200">Правила</p>
-          <ul className="mt-2 list-disc space-y-1 pl-4">
-            <li>20 USDT за каждого квалифицированного реферала</li>
-            <li>Максимум 500 USDT за всё время</li>
-            <li>Реферал должен сделать первый депозит</li>
-            <li>Один пользователь — одно вознаграждение</li>
-            <li>Саморефералы запрещены</li>
-          </ul>
-        </section>
       </main>
     </>
   );
