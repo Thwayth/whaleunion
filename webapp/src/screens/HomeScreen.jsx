@@ -8,6 +8,7 @@ import ListingInfoSheet from "../components/ListingInfoSheet";
 import Skeleton from "../components/Skeleton";
 import StatCards from "../components/StatCards";
 import TradeHistory from "../components/TradeHistory";
+import { TabGuide } from "../components/Onboarding";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
 import { portfolioValue, initialState } from "../paper/services";
@@ -18,7 +19,6 @@ import { shortAddress, useConnections } from "../state/connection";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 
-/** Главная: баланс, PNL, мини-статы, действия, последние сделки. */
 export default function HomeScreen({ notify, openScreen, goTab }) {
   const paper = usePaper();
   const { exchange, wallet } = useConnections();
@@ -29,7 +29,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const [botOpen, setBotOpen] = useState(false);
   const today = new Date().toDateString();
 
-  // Общий баланс = полный портфель (как на экране Активы)
   const totalBalance = paper.total || 0;
 
   const data = {
@@ -97,7 +96,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <Skeleton />
         ) : (
           <>
-            {/* Цифры показываем только когда они пришли с сервера — никаких «0,00» и «−100 %» вне Telegram */}
             {paper.status === "ready" && (
               <>
                 <BalanceCard
@@ -122,8 +120,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               </span>
               <IconChevron size={18} className="text-slate-600" />
             </button>
-
-
               </>
             )}
             <ActionGrid
@@ -140,29 +136,6 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               }}
               connected={Boolean(exchange)}
             />
-
-            {/* Второй способ подключения — свой кошелёк (только чтение) */}
-            {false && (
-            <button
-              type="button"
-              onClick={() => openScreen("wallet")}
-              className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left animate-fade-up"
-              style={{ animationDelay: "380ms" }}
-            >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft">
-                <IconWallet size={18} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-100">
-                  {wallet ? "Мой кошелёк" : "Подключить кошелёк"}
-                </span>
-                <span className="block truncate text-[11px] text-slate-500">
-                  {wallet ? shortAddress(wallet.address) + " · только чтение" : "MetaMask, Trust, Rabby · только чтение баланса"}
-                </span>
-              </span>
-              <IconChevron size={18} className="text-slate-600" />
-            </button>
-            )}
 
             <button
               type="button"
@@ -201,12 +174,15 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
         </button>
       )}
       {botOpen && (
-        <BotScreen
-          balance={totalBalance}
-          onClose={() => setBotOpen(false)}
-          onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
-          onDeposit={() => openScreen("usdt")}
-        />
+        <>
+          <BotScreen
+            balance={totalBalance}
+            onClose={() => setBotOpen(false)}
+            onFinish={(pnl) => notify(`Сессия: ${pnl} USDT`)}
+            onDeposit={() => openScreen("usdt")}
+          />
+          <TabGuide id="bot" />
+        </>
       )}
       <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} rate={rate} />
     </>
