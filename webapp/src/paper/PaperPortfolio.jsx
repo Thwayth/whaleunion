@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { haptic } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
+import { walletApi } from "../lib/walletApi";
 import { PaperHistory, PaperPositions } from "./lists";
 import { AddFundsSheet, SwapSheet } from "./sheets";
 import { AssetIcon, PaperBanner, PaperStatusNotice, PaperTag, fmtAmount, fmtUsd } from "./ui";
@@ -47,6 +48,11 @@ function WhaleIcon() {
 
 export default function PaperPortfolio({ notify, goTab, openScreen }) {
   const { total, assetsTotal, margin, unrealized, realized, rows, positions, status, statusMessage, refresh } = usePaper();
+  const [deposit, setDeposit] = useState(0);
+  useEffect(() => {
+    walletApi.overview().then((o) => setDeposit(Number(o.balance.deposited) || 0)).catch(() => {});
+  }, []);
+  const realTotal = deposit || total;
   const [sheet, setSheet] = useState(null);
   const [sheetAsset, setSheetAsset] = useState(undefined);
   const [listingsEnabled, setListingsEnabled] = useState(() => localStorage.getItem(LISTINGS_KEY) === "1");
@@ -86,13 +92,13 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
             <span className="text-sm text-slate-400">Портфель</span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-[34px] font-bold leading-none tracking-tight text-white tabular-nums">{fmtUsd(total)}</span>
+            <span className="text-[34px] font-bold leading-none tracking-tight text-white tabular-nums">{fmtUsd(realTotal)}</span>
             <span className="text-sm font-medium text-violet-200">USDT</span>
           </div>
           <div className="mt-4 grid grid-cols-3 gap-2 text-[11px]">
             <div className="rounded-xl bg-ink/50 px-2.5 py-2">
               <div className="text-slate-500">Активы</div>
-              <div className="mt-0.5 font-semibold text-slate-200 tabular-nums">{fmtUsd(assetsTotal)}</div>
+              <div className="mt-0.5 font-semibold text-slate-200 tabular-nums">{fmtUsd(realTotal)}</div>
             </div>
             <div className="rounded-xl bg-ink/50 px-2.5 py-2">
               <div className="text-slate-500">Нереализ. PNL</div>
