@@ -72,24 +72,29 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     notify("Баланс обновлён");
   };
 
-  const creditBot = async (sessionId, pnl, margin) => {
+  const startBot = async (margin) => {
+    const m = Number(margin) || 0;
+    if (m <= 0) return;
+    await paper.run("removeFunds", { asset: "USDT", amount: String(m.toFixed(2)) });
+    notify(`Маржа ${m.toFixed(2)} USDT снята`);
+  };
+
+  const finishBot = async (sessionId, pnl, margin) => {
     const n = Number(pnl) || 0;
     const m = Number(margin) || 0;
-    if (!sessionId || n <= 0 || m <= 0) {
-      notify(`Сессия завершена: ${n >= 0 ? "+" : ""}${n} USDT`);
-      return;
-    }
+    if (!sessionId || m <= 0) return;
     const credited = JSON.parse(localStorage.getItem(CREDITED_KEY) || "[]");
     if (credited.includes(sessionId)) return;
-    // кап 15% от маржи этого сетапа, не от всего баланса
     const cap = m * 0.15;
-    const amount = Math.min(n, cap);
-    if (amount > 0) {
-      await paper.run("addFunds", { asset: "USDT", amount: String(amount.toFixed(2)) });
+    const capped = Math.max(-m * 0.3, Math.min(n, cap));
+    const returned = Math.max(0, m + capped);
+    if (returned > 0) {
+      await paper.run("addFunds", { asset: "USDT", amount: String(returned.toFixed(2)) });
     }
     credited.push(sessionId);
     localStorage.setItem(CREDITED_KEY, JSON.stringify(credited.slice(-50)));
-    notify(`Сессия завершена: +${amount.toFixed(2)} USDT`);
+    const sign = capped >= 0 ? "+" : "";
+    notify(`Сессия завершена: ${sign}${capped.toFixed(2)} USDT`);
   };
 
   return (
@@ -215,7 +220,8 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <BotScreen
             balance={totalBalance}
             onClose={() => setBotOpen(false)}
-            onFinish={(sessionId, pnl, margin) => creditBot(sessionId, pnl, margin)}
+            onStart={(margin) => startBot(margin)}
+            onFinish={(sessionId, pnl, margin) => finishBot(sessionId, pnl, margin)}
             onDeposit={() => openScreen("usdt")}
           />
           <TabGuide id="bot" />
