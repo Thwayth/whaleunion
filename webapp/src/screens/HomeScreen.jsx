@@ -75,7 +75,10 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const startBot = async (margin) => {
     const m = Number(margin) || 0;
     if (m <= 0) return;
-    await paper.run("removeFunds", { asset: "USDT", amount: String(m.toFixed(2)) });
+    const result = await paper.run("removeFunds", { asset: "USDT", amount: String(m.toFixed(2)) });
+    if (!result.ok) {
+      throw new Error(result.error || "Не удалось снять маржу с баланса");
+    }
     notify(`Маржа ${m.toFixed(2)} USDT снята`);
   };
 
@@ -89,7 +92,11 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     const capped = Math.max(-m * 0.3, Math.min(n, cap));
     const returned = Math.max(0, m + capped);
     if (returned > 0) {
-      await paper.run("addFunds", { asset: "USDT", amount: String(returned.toFixed(2)) });
+      const result = await paper.run("addFunds", { asset: "USDT", amount: String(returned.toFixed(2)) });
+      if (!result.ok) {
+        notify("Ошибка возврата маржи, попробуйте обновить баланс");
+        return;
+      }
     }
     credited.push(sessionId);
     localStorage.setItem(CREDITED_KEY, JSON.stringify(credited.slice(-50)));
@@ -218,7 +225,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
       {botOpen && (
         <>
           <BotScreen
-            balance={totalBalance}
+            balance={paperUsdt}
             onClose={() => setBotOpen(false)}
             onStart={(margin) => startBot(margin)}
             onFinish={(sessionId, pnl, margin) => finishBot(sessionId, pnl, margin)}
