@@ -2,6 +2,8 @@ const MAJORS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "TONUSDT", "XRPUSDT"
 const MEMES = ["PEPEUSDT", "WIFUSDT", "BONKUSDT", "DOGEUSDT", "FLOKIUSDT", "SHIBUSDT"];
 const LEVERAGES = [5, 10, 20, 25];
 const SOURCE = "https://api.binance.com/api/v3/ticker/24hr";
+const SESSION_KEY = "wu-bot-session";
+const HISTORY_KEY = "wu-bot-history";
 
 function pick(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -86,33 +88,9 @@ function tradePnl(position, hitTp) {
   const exit = hitTp ? position.tp : position.sl;
   const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
   const raw = position.margin * position.leverage * move;
-  // жёсткий кап: одна сделка не больше 15% от маржи сетапа
   const cap = position.margin * 0.15;
   return round2(Math.max(-position.margin * 0.3, Math.min(raw, cap)));
 }
-
-export function closeMini(position) {
-  const hitTp = Math.random() < 0.55;
-  const exit = hitTp ? position.tp : position.sl;
-  return {
-    id: `${position.symbol}-${Date.now()}`,
-    symbol: position.symbol,
-    kind: position.kind,
-    side: position.side,
-    leverage: position.leverage,
-    margin: position.margin,
-    entry: priceText(position.entry),
-    tp: priceText(position.tp),
-    sl: priceText(position.sl),
-    exit: priceText(exit),
-    reason: hitTp ? "мини-тейк" : "стоп",
-    source: position.source,
-    pnl: tradePnl(position, hitTp),
-    closedAt: Date.now(),
-  };
-}
-
-const SESSION_KEY = "wu-bot-session";
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -141,6 +119,21 @@ export function loadSession() {
 
 export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
+}
+
+export function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHistoryEntry(entry) {
+  const hist = loadHistory();
+  hist.unshift(entry);
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(hist.slice(0, 50)));
 }
 
 export function replaySession(session, now = Date.now()) {
