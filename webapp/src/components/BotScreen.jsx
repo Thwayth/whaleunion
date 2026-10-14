@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession, clearSession } from "../lib/simSession";
+import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession, clearSession, loadHistory, saveHistoryEntry } from "../lib/simSession";
 import { usePaper } from "../paper/PaperContext";
 import { openTradePng } from "../lib/tradePng";
 import { signed } from "../lib/format";
@@ -20,11 +20,12 @@ function bestOf(list) {
   return [...list].sort((a, b) => b.volume / (1 + Math.abs(b.change)) - a.volume / (1 + Math.abs(a.change)))[0];
 }
 
-export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit }) {
+export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onDeposit }) {
   const [setups, setSetups] = useState([]);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("setups");
   const [session, setSession] = useState(() => loadSession());
+  const [history, setHistory] = useState(() => loadHistory());
   const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
   const [paidExtra, setPaidExtra] = useState(false);
@@ -61,13 +62,31 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   useEffect(() => {
     if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
     setFinishedId(picked.openedAt);
+    const entry = {
+      id: picked.openedAt,
+      symbol: picked.symbol,
+      side: picked.side,
+      leverage: picked.leverage,
+      margin: picked.margin,
+      pnl,
+      trades: trades.length,
+      closedAt: Date.now(),
+    };
+    saveHistoryEntry(entry);
+    setHistory(loadHistory());
     onFinish?.(picked.openedAt, pnl, picked.margin);
     clearSession();
   }, [picked, running, trades.length, finishedId, onFinish, pnl]);
 
-  const start = (setup) => {
+  const start = async (setup) => {
     if ((Number(balance) || 0) < Number(setup.margin)) {
       setError(`Недостаточно баланса: нужно ${setup.margin} USDT, есть ${balance}`);
+      return;
+    }
+    try {
+      await onStart?.(setup.margin);
+    } catch (e) {
+      setError(e.message || "Не удалось снять маржу");
       return;
     }
     const position = openFromSetup(setup);
@@ -86,6 +105,8 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
     setSession(next);
     setNow(Date.now());
   };
+
+  const past = history;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-ink text-slate-100">
@@ -106,7 +127,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
             <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-200">Новость</p>
             <h2 className="mt-1 font-semibold text-white">Усиленный сетап открыт</h2>
             <p className="mt-2 text-slate-300">
-              Три сетапа закрыты в плюс. Следующий доступен после долива маржи {extra} USDT. Ожидаемый результат около +18%.
+              Три сетапа закрыты в плюс. Следующий доступен после долива маржи {extra} USDT.
             </p>
             <button
               type="button"
@@ -118,7 +139,6 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
             >
               Пополнить на {extra} USDT
             </button>
-            <p className="mt-2 text-[11px] text-amber-100/70">Кнопка только открывает пополнение. Деньги сами не добавляются.</p>
           </section>
         )}
           {tab === "setups" && (
@@ -151,7 +171,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
                 {running && <button type="button" onClick={stop} className="mt-3 w-full rounded-2xl border border-line py-2.5 text-sm">Остановить</button>}
               </section>
             )}
-            {trades.length === 0 && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Закрытий пока нет</p>}
+            {trades.length === 0 && past.length === 0 && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Закрытий пока нет</p>}
             {trades.map((trade) => (
               <article key={trade.id} className="wu-card px-4 py-3 text-[12px]">
                 <div className="flex items-center justify-between">
@@ -180,15 +200,30 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
                 </button>
               </article>
             ))}
+            {past.length > 0 && (
+              <>
+                <p className="px-1 pt-2 text-[11px] uppercase tracking-wide text-slate-500">Прошлые сессии</p>
+                {past.map((s) => (
+                  <article key={s.id} className="wu-card px-4 py-3 text-[12px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold">{s.symbol} · {s.side} {s.leverage}x</span>
+                      <span className={s.pnl >= 0 ? "font-semibold text-up" : "font-semibold text-down"}>{signed(s.pnl)} USDT</span>
+                    </div>
+                    <p className="mt-1 text-slate-400">маржа {s.margin} USDT · сделок {s.trades}</p>
+                    <p className="mt-1 text-slate-500">{new Date(s.closedAt).toLocaleString("ru-RU")}</p>
+                  </article>
+                ))}
+              </>
+            )}
           </>
         )}
 
         {tab === "stats" && (
           <section className="wu-card px-4 py-4 text-sm">
-            <h2 className="font-semibold">Статистика сессии</h2>
-            <p className="mt-3 text-slate-400">Сделок {trades.length}</p>
-            <p className="mt-1 text-slate-400">Плюс {trades.filter((trade) => trade.pnl >= 0).length} · минус {trades.filter((trade) => trade.pnl < 0).length}</p>
-            <p className="mt-1">Итог {signed(pnl)} USDT</p>
+            <h2 className="font-semibold">Статистика</h2>
+            <p className="mt-3 text-slate-400">Сделок сейчас {trades.length}</p>
+            <p className="mt-1 text-slate-400">Прошлых сессий {past.length}</p>
+            <p className="mt-1">Итог сессии {signed(pnl)} USDT</p>
           </section>
         )}
       </div>
