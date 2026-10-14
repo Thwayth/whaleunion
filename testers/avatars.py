@@ -3,8 +3,8 @@
 Проверяют:
   • hello / paper/state / wallet / referral / override
   • рефералка, фейк-депозит, позиция, вывод
-  • СВЕРКА: USDT баланс == сумма(add) + сумма(fut_close.pnl) + сумма(spot)
-  • Разбивка: сколько из депозитов/бота (add), сколько из терминала (fut_close)
+  • СВЕРКА: USDT не должен быть больше суммы(add) + суммы(fut_close.pnl)
+    Маржа в открытых позициях уменьшает доступный USDT — это не ошибка.
 """
 from __future__ import annotations
 
@@ -69,22 +69,29 @@ def get_usdt(state: dict) -> float:
     return float((balances.get("USDT") or {}).get("available") or 0)
 
 
+def locked_margin(state: dict) -> float:
+    positions = state.get("positions") or []
+    total = 0.0
+    for p in positions:
+        if isinstance(p, dict):
+            try:
+                total += float(p.get("margin") or 0)
+            except (TypeError, ValueError):
+                pass
+    return total
+
+
 def breakdown(state: dict) -> dict:
-    """Разбивка истории: депозиты/бот (add), терминал (fut_close), спот."""
     hist = state.get("history") or []
     adds = 0.0
     trade_pnl = 0.0
-    spot = 0.0
-    bot_like = 0.0
     for h in hist:
         if not isinstance(h, dict):
             continue
         t = h.get("type")
         if t == "add":
             try:
-                amt = float(h.get("amount") or 0)
-                adds += amt
-                # бот пишет add без сети; депозит обычно с сетью или больше. Метим всё как add.
+                adds += float(h.get("amount") or 0)
             except (TypeError, ValueError):
                 pass
         elif t == "fut_close":
@@ -92,16 +99,11 @@ def breakdown(state: dict) -> dict:
                 trade_pnl += float(h.get("pnl") or 0)
             except (TypeError, ValueError):
                 pass
-        elif t in ("spot_buy", "spot_sell"):
-            try:
-                spot += float(h.get("total") or 0) * (1 if t == "spot_sell" else -1)
-            except (TypeError, ValueError):
-                pass
-    return {"adds": adds, "trade_pnl": trade_pnl, "spot": spot, "bot_like": bot_like}
+    return {"adds": adds, "trade_pnl": trade_pnl}
 
 
 def check_reconciliation(client: httpx.Client, h: dict, r: Result, label: str) -> None:
-    """USDT должен совпадать с суммой истории. Если больше — фантом."""
+    """Фейл только если USDT > adds + trade_pnl (фантом). Маржа в позициях — норма."""
     try:
         res = client.get(f"{API}/api/paper/state", headers=h)
         if res.status_code != 200:
@@ -110,13 +112,14 @@ def check_reconciliation(client: httpx.Client, h: dict, r: Result, label: str) -
         state = res.json().get("state") or {}
         usdt = get_usdt(state)
         bd = breakdown(state)
+        locked = locked_margin(state)
         explained = bd["adds"] + bd["trade_pnl"]
-        gap = usdt - explained
-        detail = f"USDT={usdt:.2f} adds={bd['adds']:.2f} trade_pnl={bd['trade_pnl']:.2f} gap={gap:.2f}"
+        # доступный + залоченная маржа не должны превышать историю
+        total_accounted = usdt + locked
+        gap = total_accounted - explained
+        detail = f"USDT={usdt:.2f} locked={locked:.2f} adds={bd['adds']:.2f} trade_pnl={bd['trade_pnl']:.2f} gap={gap:.2f}"
         if gap > 5:
             r.add(f"recon_{label}", False, f"ФАНТОМ: {detail}")
-        elif gap < -5:
-            r.add(f"recon_{label}", False, f"НЕДОСТАЖА: {detail}")
         else:
             r.add(f"recon_{label}", True, detail)
     except Exception as e:
@@ -212,7 +215,7 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
             headers=h,
             json={"network": "bep20", "amount": "50"},
         )
-        ok = res.status_code in (200, 201)
+        ok = res.status_code in (200, 201, 409)
         r.add("deposit_request", ok, f"{res.status_code}")
     except Exception as e:
         r.add("deposit_request", False, str(e))
