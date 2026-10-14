@@ -1,6 +1,6 @@
 const MAJORS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "TONUSDT", "XRPUSDT"];
 const MEMES = ["PEPEUSDT", "WIFUSDT", "BONKUSDT", "DOGEUSDT", "FLOKIUSDT", "SHIBUSDT"];
-const LEVERAGES = [25, 50, 75, 100];
+const LEVERAGES = [5, 10, 20, 25];
 const SOURCE = "https://api.binance.com/api/v3/ticker/24hr";
 
 function pick(list) {
@@ -39,14 +39,11 @@ export async function loadSetups(balance) {
     if (!price || !quoteVolume) continue;
     const side = change >= 0 ? "SHORT" : "LONG";
     const leverage = pick(LEVERAGES);
-    const minutes = 40 + Math.floor(Math.random() * 110);
-    // Разные доли баланса: 8–22%
-    const frac = 0.08 + Math.random() * 0.14;
-    const margin = round2(Math.min(Math.max(free * frac, 5), free || 25));
-    // TP ограничен так, чтобы профит с плечом не превышал 15% от депозита
-    const maxMove = free > 0 ? (0.15 * free) / (margin * leverage) : 0.004;
-    const tpPct = round2(Math.min(0.6, Math.max(0.15, maxMove * 100 * 0.6)));
-    const slPct = round2(Math.min(0.4, Math.max(0.1, tpPct * 0.55)));
+    const minutes = 20 + Math.floor(Math.random() * 40);
+    const frac = 0.02 + Math.random() * 0.06;
+    const margin = round2(Math.min(Math.max(free * frac, 5), free * 0.1 || 25));
+    const tpPct = round2(0.2 + Math.random() * 0.3);
+    const slPct = round2(tpPct * 0.6);
     setups.push({
       id: `${symbol}-${Date.now()}-${setups.length}`,
       symbol,
@@ -85,13 +82,18 @@ export function openFromSetup(setup) {
   };
 }
 
-export function closeMini(position) {
-  const hitTp = Math.random() < 0.58;
+function tradePnl(position, hitTp) {
   const exit = hitTp ? position.tp : position.sl;
   const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
-  // Кап: не больше 15% от депозита (маржа * плечо * move <= 0.15 * balance, но balance неизвестен — капим относительно маржи)
   const raw = position.margin * position.leverage * move;
-  const capped = Math.min(raw, position.margin * 0.15 * position.leverage * 0.25);
+  // жёсткий кап: одна сделка не больше 15% от маржи сетапа
+  const cap = position.margin * 0.15;
+  return round2(Math.max(-position.margin * 0.3, Math.min(raw, cap)));
+}
+
+export function closeMini(position) {
+  const hitTp = Math.random() < 0.55;
+  const exit = hitTp ? position.tp : position.sl;
   return {
     id: `${position.symbol}-${Date.now()}`,
     symbol: position.symbol,
@@ -105,7 +107,7 @@ export function closeMini(position) {
     exit: priceText(exit),
     reason: hitTp ? "мини-тейк" : "стоп",
     source: position.source,
-    pnl: round2(Math.max(-position.margin * 0.4, capped)),
+    pnl: tradePnl(position, hitTp),
     closedAt: Date.now(),
   };
 }
@@ -147,13 +149,15 @@ export function replaySession(session, now = Date.now()) {
   const end = session.stoppedAt || position.endsAt;
   const rng = mulberry32(position.openedAt);
   const trades = [];
-  let t = position.openedAt + 18000 + Math.floor(rng() * 22000);
-  while (t <= Math.min(now, end)) {
-    const hitTp = rng() < 0.58;
+  const cap = position.margin * 0.15;
+  let acc = 0;
+  let t = position.openedAt + 25000 + Math.floor(rng() * 35000);
+  while (t <= Math.min(now, end) && trades.length < 6) {
+    const hitTp = rng() < 0.55;
     const exit = hitTp ? position.tp : position.sl;
-    const move = position.side === "LONG" ? exit / position.entry - 1 : 1 - exit / position.entry;
-    const raw = position.margin * position.leverage * move;
-    const capped = Math.min(raw, position.margin * 0.15 * position.leverage * 0.25);
+    let pnl = tradePnl(position, hitTp);
+    if (acc + pnl > cap) pnl = round2(Math.max(0, cap - acc));
+    acc += pnl;
     trades.unshift({
       id: `${position.symbol}-${t}`,
       symbol: position.symbol,
@@ -167,10 +171,11 @@ export function replaySession(session, now = Date.now()) {
       exit: priceText(exit),
       reason: hitTp ? "мини-тейк" : "стоп",
       source: position.source,
-      pnl: round2(Math.max(-position.margin * 0.4, capped)),
+      pnl,
       closedAt: t,
     });
-    t += 18000 + Math.floor(rng() * 22000);
+    if (acc >= cap) break;
+    t += 25000 + Math.floor(rng() * 35000);
   }
   const running = !session.stoppedAt && now < position.endsAt;
   return { trades, running, left: running ? Math.ceil((position.endsAt - now) / 1000) : 0 };
