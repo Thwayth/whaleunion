@@ -1,4 +1,4 @@
-"""10 виртуальных аватаров WhaleUnion — полный путь.
+"""10 виртуальных аватаров WhaleUnion — полный путь + инварианты баланса.
 
 Проверяют:
   • hello / paper/state / wallet / referral / override
@@ -7,6 +7,7 @@
   • открытие маленькой позиции
   • создание заявки на депозит
   • попытка вывода (400/403/409 — норма без реального баланса)
+  • ИНВАРИАНТ: баланс не растёт без соответствующей записи в history
 """
 from __future__ import annotations
 
@@ -71,10 +72,49 @@ def get_usdt(state: dict) -> float:
     return float((balances.get("USDT") or {}).get("available") or 0)
 
 
+def get_history_pnl(state: dict) -> float:
+    """Сумма PnL из истории сделок (только fut_close / spot)."""
+    hist = state.get("history") or []
+    total = 0.0
+    for h in hist:
+        if isinstance(h, dict) and "pnl" in h:
+            try:
+                total += float(h["pnl"] or 0)
+            except (TypeError, ValueError):
+                pass
+    return total
+
+
+def check_balance_invariant(client: httpx.Client, h: dict, r: Result, label: str, known_adds: float) -> None:
+    """Баланс не должен расти больше, чем сумма явных депозитов + PnL из history."""
+    try:
+        res = client.get(f"{API}/api/paper/state", headers=h)
+        if res.status_code != 200:
+            r.add(f"invariant_{label}", False, f"state {res.status_code}")
+            return
+        state = res.json().get("state") or {}
+        usdt = get_usdt(state)
+        hist_pnl = get_history_pnl(state)
+        # ожидаем: старт 0 + known_adds + hist_pnl (PnL может быть отрицательным)
+        # допуск 1 USDT на округления
+        expected_max = known_adds + max(0, hist_pnl) + 1
+        if usdt > expected_max + 5:
+            r.add(
+                f"invariant_{label}",
+                False,
+                f"USDT={usdt:.2f} > expected_max={expected_max:.2f} (adds={known_adds}, hist_pnl={hist_pnl:.2f}) — фантомное начисление",
+            )
+        else:
+            r.add(f"invariant_{label}", True, f"USDT={usdt:.2f} within expected")
+    except Exception as e:
+        r.add(f"invariant_{label}", False, str(e))
+
+
 def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> Result:
     r = Result(f"{user['name']} ({user['id']})")
     init = make_init(user)
     h = headers(init)
+    known_adds = 0.0
 
     # hello
     try:
@@ -104,6 +144,9 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
         except Exception as e:
             r.add("referral_attribute", False, str(e))
 
+    # инвариант до депозита
+    check_balance_invariant(client, h, r, "before", known_adds)
+
     # fake deposit via paper/funds/add
     before = 0.0
     try:
@@ -126,6 +169,7 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
         if ok:
             data = res.json()
             after = get_usdt(data.get("state") or {})
+            known_adds += 100
         r.add("fake_deposit", ok, f"before={before} after={after}")
         if ok and after is not None and after < before + 99:
             r.add("fake_deposit_amount", False, f"expected +100, got {after - before}")
@@ -145,6 +189,9 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
         r.add("open_position", ok, f"{res.status_code}")
     except Exception as e:
         r.add("open_position", False, str(e))
+
+    # инвариант после депозита и позиции — баланс не должен взлететь сам по себе
+    check_balance_invariant(client, h, r, "after_trade", known_adds)
 
     # wallet
     try:
@@ -188,6 +235,9 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
         r.add("override", ok, f"rate={data.get('listingRate')}")
     except Exception as e:
         r.add("override", False, str(e))
+
+    # финальный инвариант
+    check_balance_invariant(client, h, r, "final", known_adds)
 
     return r
 
