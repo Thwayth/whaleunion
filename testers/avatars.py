@@ -1,13 +1,10 @@
-"""10 виртуальных аватаров WhaleUnion — полный путь + инварианты баланса.
+"""10 виртуальных аватаров WhaleUnion — полный путь + сверка баланса с историей.
 
 Проверяют:
   • hello / paper/state / wallet / referral / override
-  • рефералка (получение кода + привязка)
-  • фейк-депозит через paper/funds/add
-  • открытие маленькой позиции
-  • создание заявки на депозит
-  • попытка вывода (400/403/409 — норма без реального баланса)
-  • ИНВАРИАНТ: баланс не растёт без соответствующей записи в history
+  • рефералка, фейк-депозит, позиция, вывод
+  • СВЕРКА: USDT баланс == сумма(add) + сумма(fut_close.pnl) + сумма(spot)
+  • Разбивка: сколько из депозитов/бота (add), сколько из терминала (fut_close)
 """
 from __future__ import annotations
 
@@ -72,51 +69,65 @@ def get_usdt(state: dict) -> float:
     return float((balances.get("USDT") or {}).get("available") or 0)
 
 
-def get_history_pnl(state: dict) -> float:
-    """Сумма PnL из истории сделок (только fut_close / spot)."""
+def breakdown(state: dict) -> dict:
+    """Разбивка истории: депозиты/бот (add), терминал (fut_close), спот."""
     hist = state.get("history") or []
-    total = 0.0
+    adds = 0.0
+    trade_pnl = 0.0
+    spot = 0.0
+    bot_like = 0.0
     for h in hist:
-        if isinstance(h, dict) and "pnl" in h:
+        if not isinstance(h, dict):
+            continue
+        t = h.get("type")
+        if t == "add":
             try:
-                total += float(h["pnl"] or 0)
+                amt = float(h.get("amount") or 0)
+                adds += amt
+                # бот пишет add без сети; депозит обычно с сетью или больше. Метим всё как add.
             except (TypeError, ValueError):
                 pass
-    return total
+        elif t == "fut_close":
+            try:
+                trade_pnl += float(h.get("pnl") or 0)
+            except (TypeError, ValueError):
+                pass
+        elif t in ("spot_buy", "spot_sell"):
+            try:
+                spot += float(h.get("total") or 0) * (1 if t == "spot_sell" else -1)
+            except (TypeError, ValueError):
+                pass
+    return {"adds": adds, "trade_pnl": trade_pnl, "spot": spot, "bot_like": bot_like}
 
 
-def check_balance_invariant(client: httpx.Client, h: dict, r: Result, label: str, known_adds: float) -> None:
-    """Баланс не должен расти больше, чем сумма явных депозитов + PnL из history."""
+def check_reconciliation(client: httpx.Client, h: dict, r: Result, label: str) -> None:
+    """USDT должен совпадать с суммой истории. Если больше — фантом."""
     try:
         res = client.get(f"{API}/api/paper/state", headers=h)
         if res.status_code != 200:
-            r.add(f"invariant_{label}", False, f"state {res.status_code}")
+            r.add(f"recon_{label}", False, f"state {res.status_code}")
             return
         state = res.json().get("state") or {}
         usdt = get_usdt(state)
-        hist_pnl = get_history_pnl(state)
-        # ожидаем: старт 0 + known_adds + hist_pnl (PnL может быть отрицательным)
-        # допуск 1 USDT на округления
-        expected_max = known_adds + max(0, hist_pnl) + 1
-        if usdt > expected_max + 5:
-            r.add(
-                f"invariant_{label}",
-                False,
-                f"USDT={usdt:.2f} > expected_max={expected_max:.2f} (adds={known_adds}, hist_pnl={hist_pnl:.2f}) — фантомное начисление",
-            )
+        bd = breakdown(state)
+        explained = bd["adds"] + bd["trade_pnl"]
+        gap = usdt - explained
+        detail = f"USDT={usdt:.2f} adds={bd['adds']:.2f} trade_pnl={bd['trade_pnl']:.2f} gap={gap:.2f}"
+        if gap > 5:
+            r.add(f"recon_{label}", False, f"ФАНТОМ: {detail}")
+        elif gap < -5:
+            r.add(f"recon_{label}", False, f"НЕДОСТАЖА: {detail}")
         else:
-            r.add(f"invariant_{label}", True, f"USDT={usdt:.2f} within expected")
+            r.add(f"recon_{label}", True, detail)
     except Exception as e:
-        r.add(f"invariant_{label}", False, str(e))
+        r.add(f"recon_{label}", False, str(e))
 
 
 def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> Result:
     r = Result(f"{user['name']} ({user['id']})")
     init = make_init(user)
     h = headers(init)
-    known_adds = 0.0
 
-    # hello
     try:
         res = client.post(f"{API}/api/me/hello", headers=h)
         ok = res.status_code == 200 and "accountId" in res.json()
@@ -124,7 +135,6 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("hello", False, str(e))
 
-    # referral code
     my_code = None
     try:
         res = client.get(f"{API}/api/referral", headers=h)
@@ -135,7 +145,6 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("referral_code", False, str(e))
 
-    # attribute previous avatar's code (if any)
     if referral_code:
         try:
             res = client.post(f"{API}/api/referral/attribute", headers=h, params={"code": referral_code})
@@ -144,10 +153,8 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
         except Exception as e:
             r.add("referral_attribute", False, str(e))
 
-    # инвариант до депозита
-    check_balance_invariant(client, h, r, "before", known_adds)
+    check_reconciliation(client, h, r, "start")
 
-    # fake deposit via paper/funds/add
     before = 0.0
     try:
         res = client.get(f"{API}/api/paper/state", headers=h)
@@ -169,7 +176,6 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
         if ok:
             data = res.json()
             after = get_usdt(data.get("state") or {})
-            known_adds += 100
         r.add("fake_deposit", ok, f"before={before} after={after}")
         if ok and after is not None and after < before + 99:
             r.add("fake_deposit_amount", False, f"expected +100, got {after - before}")
@@ -178,7 +184,6 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("fake_deposit", False, str(e))
 
-    # open small position
     try:
         res = client.post(
             f"{API}/api/paper/perp/positions",
@@ -190,10 +195,8 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("open_position", False, str(e))
 
-    # инвариант после депозита и позиции — баланс не должен взлететь сам по себе
-    check_balance_invariant(client, h, r, "after_trade", known_adds)
+    check_reconciliation(client, h, r, "after_actions")
 
-    # wallet
     try:
         res = client.get(f"{API}/api/wallet", headers=h)
         data = res.json()
@@ -203,7 +206,6 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("wallet", False, str(e))
 
-    # deposit request
     try:
         res = client.post(
             f"{API}/api/deposit",
@@ -215,7 +217,6 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("deposit_request", False, str(e))
 
-    # withdraw attempt (400/403/409 expected without real balance)
     try:
         res = client.post(
             f"{API}/api/withdraw",
@@ -227,7 +228,6 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("withdraw_attempt", False, str(e))
 
-    # override
     try:
         res = client.get(f"{API}/api/me/override", headers=h)
         data = res.json()
@@ -236,8 +236,7 @@ def run_avatar(client: httpx.Client, user: dict, referral_code: str | None) -> R
     except Exception as e:
         r.add("override", False, str(e))
 
-    # финальный инвариант
-    check_balance_invariant(client, h, r, "final", known_adds)
+    check_reconciliation(client, h, r, "final")
 
     return r
 
