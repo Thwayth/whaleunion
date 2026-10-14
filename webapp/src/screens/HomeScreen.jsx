@@ -72,15 +72,17 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     notify("Баланс обновлён");
   };
 
-  const creditBot = async (sessionId, pnl) => {
+  const creditBot = async (sessionId, pnl, margin) => {
     const n = Number(pnl) || 0;
-    if (!sessionId || n <= 0) {
+    const m = Number(margin) || 0;
+    if (!sessionId || n <= 0 || m <= 0) {
       notify(`Сессия завершена: ${n >= 0 ? "+" : ""}${n} USDT`);
       return;
     }
     const credited = JSON.parse(localStorage.getItem(CREDITED_KEY) || "[]");
     if (credited.includes(sessionId)) return;
-    const cap = totalBalance * 0.15;
+    // кап 15% от маржи этого сетапа, не от всего баланса
+    const cap = m * 0.15;
     const amount = Math.min(n, cap);
     if (amount > 0) {
       await paper.run("addFunds", { asset: "USDT", amount: String(amount.toFixed(2)) });
@@ -213,7 +215,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
           <BotScreen
             balance={totalBalance}
             onClose={() => setBotOpen(false)}
-            onFinish={(sessionId, pnl) => creditBot(sessionId, pnl)}
+            onFinish={(sessionId, pnl, margin) => creditBot(sessionId, pnl, margin)}
             onDeposit={() => openScreen("usdt")}
           />
           <TabGuide id="bot" />
