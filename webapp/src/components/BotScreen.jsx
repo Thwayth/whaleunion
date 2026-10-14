@@ -61,7 +61,7 @@ export default function BotScreen({ balance = 0, onClose, onFinish, onDeposit })
   useEffect(() => {
     if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
     setFinishedId(picked.openedAt);
-    onFinish?.(picked.openedAt, pnl);
+    onFinish?.(picked.openedAt, pnl, picked.margin);
     clearSession();
   }, [picked, running, trades.length, finishedId, onFinish, pnl]);
 
