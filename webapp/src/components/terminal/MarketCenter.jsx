@@ -4,8 +4,16 @@ import { pct, tone } from "../../lib/format";
 import CandleChart from "../CandleChart";
 import { Segmented } from "../ui";
 
-function DepthPanel({ pair }) {
-  const book = useMemo(() => demoOrderBook(pair, 12), [pair]);
+function DepthPanel({ pair, depth, live }) {
+  const book = useMemo(() => {
+    if (depth?.asks?.length || depth?.bids?.length) {
+      return {
+        asks: [...depth.asks].sort((a, b) => b.price - a.price),
+        bids: [...depth.bids].sort((a, b) => b.price - a.price),
+      };
+    }
+    return demoOrderBook(pair, 12);
+  }, [depth, pair]);
   const maxSize = Math.max(...book.asks.map((a) => a.size), ...book.bids.map((b) => b.size), 1);
   const Row = ({ l, side }) => (
     <div className="relative grid grid-cols-2 gap-2 py-[2px] text-[10px] tabular-nums">
@@ -19,6 +27,7 @@ function DepthPanel({ pair }) {
   );
   return (
     <div className="px-3 py-2">
+      {live && <p className="mb-1 text-[10px] font-semibold text-up">Стакан MEXC · live</p>}
       <div className="grid grid-cols-2 gap-4 text-[10px] uppercase text-slate-600">
         <span>Цена</span>
         <span className="text-right">Объём</span>
@@ -58,7 +67,7 @@ function InfoPanel({ pair, isFutures }) {
   );
 }
 
-export default function MarketCenter({ pair, isFutures, levels, onPickPrice }) {
+export default function MarketCenter({ pair, isFutures, levels, onPickPrice, depth, depthLive }) {
   const [centerTab, setCenterTab] = useState("chart");
   const [tf, setTf] = useState("1h");
   const candles = useMemo(() => demoCandles(pair, tf), [pair, tf]);
@@ -96,7 +105,7 @@ export default function MarketCenter({ pair, isFutures, levels, onPickPrice }) {
           <CandleChart candles={candles} tfId={tf} levels={levels} onPickPrice={onPickPrice} height={260} />
         </>
       )}
-      {centerTab === "depth" && <DepthPanel pair={pair} />}
+      {centerTab === "depth" && <DepthPanel pair={pair} depth={depth} live={depthLive} />}
       {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} />}
     </section>
   );

@@ -329,7 +329,16 @@ async def health():
             db = "ok"
         except Exception as e:
             db = f"error: {type(e).__name__}"
-    return {"status": "ok", "db": db, "migrations": migrations, "mode": "real", "live": True, "version": "2026-10-12-routes-restored"}
+    git_commit = (os.getenv("RENDER_GIT_COMMIT") or os.getenv("GIT_COMMIT") or "").strip() or None
+    return {
+        "status": "ok",
+        "db": db,
+        "migrations": migrations,
+        "mode": "real",
+        "live": True,
+        "version": "2026-10-12-routes-restored",
+        "gitCommit": git_commit,
+    }
 
 
 @app.get("/health/ready")
@@ -366,6 +375,32 @@ async def market_mexc(refresh: bool = False):
     except Exception as e:
         log.warning("market_mexc: %s", e)
         raise HTTPException(503, "MEXC временно недоступен") from e
+
+
+@app.get("/api/market/mexc/depth")
+async def market_mexc_depth(kind: Literal["spot", "futures"] = "futures", base: str = "BTC", contractBase: str | None = None, limit: int = 12):
+    cb = (contractBase or base).upper()
+    b = base.upper()
+    if not re.match(r"^[A-Z0-9]{2,16}$", b) or not re.match(r"^[A-Z0-9]{2,20}$", cb):
+        raise HTTPException(400, "Неверный символ")
+    try:
+        return await mexc.get_depth(kind, b, cb, limit=limit)
+    except Exception as e:
+        log.warning("market_mexc_depth: %s", e)
+        raise HTTPException(503, "Стакан временно недоступен") from e
+
+
+@app.get("/api/market/mexc/trades")
+async def market_mexc_trades(kind: Literal["spot", "futures"] = "futures", base: str = "BTC", contractBase: str | None = None, limit: int = 20):
+    cb = (contractBase or base).upper()
+    b = base.upper()
+    if not re.match(r"^[A-Z0-9]{2,16}$", b) or not re.match(r"^[A-Z0-9]{2,20}$", cb):
+        raise HTTPException(400, "Неверный символ")
+    try:
+        return await mexc.get_trades(kind, b, cb, limit=limit)
+    except Exception as e:
+        log.warning("market_mexc_trades: %s", e)
+        raise HTTPException(503, "Лента сделок временно недоступна") from e
 
 
 async def _require_admin(authorization: str | None):

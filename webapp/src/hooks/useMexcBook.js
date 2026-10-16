@@ -1,0 +1,43 @@
+import { useCallback, useEffect, useState } from "react";
+
+const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
+
+export function useMexcBook(pair, kind = "futures") {
+  const [depth, setDepth] = useState(null);
+  const [trades, setTrades] = useState([]);
+  const [live, setLive] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!pair?.base) return;
+    const q = new URLSearchParams({
+      kind,
+      base: pair.base,
+      contractBase: pair.contractBase || pair.base,
+      limit: "15",
+    });
+    try {
+      const [dRes, tRes] = await Promise.all([
+        fetch(`${API_URL}/api/market/mexc/depth?${q}`),
+        fetch(`${API_URL}/api/market/mexc/trades?${q}`),
+      ]);
+      if (dRes.ok) {
+        setDepth(await dRes.json());
+        setLive(true);
+      }
+      if (tRes.ok) {
+        const t = await tRes.json();
+        setTrades(t.items || []);
+      }
+    } catch {
+      setLive(false);
+    }
+  }, [pair?.base, pair?.contractBase, kind]);
+
+  useEffect(() => {
+    load();
+    const id = setInterval(load, 3000);
+    return () => clearInterval(id);
+  }, [load]);
+
+  return { depth, trades, live, refresh: load };
+}

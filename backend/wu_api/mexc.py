@@ -245,3 +245,72 @@ async def mexc_loop():
         except Exception:
             log.exception("MEXC background refresh")
         await asyncio.sleep(_REFRESH_SEC)
+
+
+def _parse_levels(raw, side: str, limit: int = 12) -> list[dict]:
+    out: list[dict] = []
+    if not raw:
+        return out
+    for row in raw[:limit]:
+        try:
+            price = float(row[0])
+            size = float(row[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if price > 0 and size > 0:
+            out.append({"price": price, "size": size, "side": side})
+    return out
+
+
+async def get_depth(kind: str, base: str, contract_base: str, limit: int = 12) -> dict:
+    aiohttp = __import__("aiohttp")
+    limit = max(5, min(limit, 50))
+    async with aiohttp.ClientSession(headers={"User-Agent": "WhaleUnion/1.0"}) as session:
+        if kind == "futures":
+            sym = f"{contract_base}_USDT"
+            raw = await _fetch_json(session, f"https://contract.mexc.com/api/v1/contract/depth/{sym}")
+            if not isinstance(raw, dict) or not raw.get("success"):
+                raise RuntimeError("depth unavailable")
+            data = raw.get("data") or {}
+            asks = _parse_levels(data.get("asks"), "ask", limit)
+            bids = _parse_levels(data.get("bids"), "bid", limit)
+        else:
+            sym = f"{base}USDT"
+            raw = await _fetch_json(session, f"https://api.mexc.com/api/v3/depth?symbol={sym}&limit={limit}")
+            asks = _parse_levels(raw.get("asks"), "ask", limit)
+            bids = _parse_levels(raw.get("bids"), "bid", limit)
+    return {"symbol": sym, "asks": asks, "bids": bids, "source": "MEXC"}
+
+
+async def get_trades(kind: str, base: str, contract_base: str, limit: int = 20) -> dict:
+    aiohttp = __import__("aiohttp")
+    limit = max(5, min(limit, 50))
+    async with aiohttp.ClientSession(headers={"User-Agent": "WhaleUnion/1.0"}) as session:
+        if kind == "futures":
+            sym = f"{contract_base}_USDT"
+            raw = await _fetch_json(session, f"https://contract.mexc.com/api/v1/contract/deals/{sym}")
+            if not isinstance(raw, dict) or not raw.get("success"):
+                raise RuntimeError("trades unavailable")
+            rows = raw.get("data") or []
+            items = []
+            for row in rows[:limit]:
+                try:
+                    price = float(row.get("p"))
+                    qty = float(row.get("v"))
+                    side = "buy" if int(row.get("T") or 0) == 1 else "sell"
+                except (TypeError, ValueError):
+                    continue
+                items.append({"price": price, "qty": qty, "side": side})
+        else:
+            sym = f"{base}USDT"
+            rows = await _fetch_json(session, f"https://api.mexc.com/api/v3/trades?symbol={sym}&limit={limit}")
+            items = []
+            for row in rows[:limit] if isinstance(rows, list) else []:
+                try:
+                    price = float(row.get("price"))
+                    qty = float(row.get("qty"))
+                    side = "buy" if row.get("isBuyerMaker") is False else "sell"
+                except (TypeError, ValueError):
+                    continue
+                items.append({"price": price, "qty": qty, "side": side})
+    return {"symbol": sym, "items": items, "source": "MEXC"}
