@@ -1,0 +1,786 @@
+"""
+WhaleUnion Core API (FastAPI).
+
+Все маршруты /api/* требуют заголовок  Authorization: tma <Telegram initData>.
+Подпись проверяется на сервере; Telegram ID берётся только из проверенных данных.
+Мутации требуют заголовок  Idempotency-Key  (8–100 символов, рекомендуется UUID).
+Деньги в запросах и ответах — строки.
+"""
+import asyncio
+import json
+import logging
+import os
+import re
+import time
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .auth import AuthError, verify_init_data
+from .config import settings
+from .core import PaperExecutionProvider, ProviderUnavailable
+from .db import CoreError, create_pool
+from .prices import SPIKES, set_spike
+from .triggers import trigger_loop
+
+log = logging.getLogger("wu_api")
+
+_MONEY = re.compile(r"^\d{1,20}(\.\d{1,18})?$")
+_ASSET = re.compile(r"^[A-Z0-9]{2,12}$")
+_INSTRUMENT = re.compile(r"^[A-Z0-9]{2,16}-USDT(-PERP)?$")
+_KEY = re.compile(r"^[A-Za-z0-9:_\-]{8,100}$")
+
+
+def _json_default(v):
+    if isinstance(v, Decimal):
+        return format(v, "f")
+    return str(v)
+
+
+def respond(payload: dict, status: int = 200) -> Response:
+    return Response(json.dumps(payload, default=_json_default, ensure_ascii=False), status_code=status, media_type="application/json")
+
+
+# ---------------------------------------------------------------- модели запросов
+
+def _money(v) -> Decimal:
+    # только строки: числа с плавающей точкой несут ошибки округления
+    if not isinstance(v, str):
+        raise ValueError("сумма передаётся строкой, например \"1000\"")
+    s = v.strip()
+    if not _MONEY.match(s):
+        raise ValueError("сумма должна быть положительным числом в виде строки, например \"1000\" или \"0.05\"")
+    d = Decimal(s)
+    if d <= 0:
+        raise ValueError("сумма должна быть больше нуля")
+    return d
+
+
+class StrictBody(BaseModel):
+    # Любое лишнее поле (например "balance") — ошибка 422, а не тихое игнорирование
+    model_config = ConfigDict(extra="forbid")
+
+
+class FundsBody(StrictBody):
+    asset: str
+    amount: Decimal
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _v_amount(cls, v):
+        return _money(v)
+
+    @field_validator("asset")
+    @classmethod
+    def _v_asset(cls, v):
+        if not _ASSET.match(v):
+            raise ValueError("неверный актив")
+        return v
+
+
+class SwapBody(StrictBody):
+    fromAsset: str
+    toAsset: str
+    amount: Decimal
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def _v_amount(cls, v):
+        return _money(v)
+
+
+class SpotBody(StrictBody):
+    instrument: str
+    side: Literal["buy", "sell"]
+    qty: Decimal
+    limitPrice: Decimal | None = None
+
+    @field_validator("qty", mode="before")
+    @classmethod
+    def _v_qty(cls, v):
+        return _money(v)
+
+    @field_validator("limitPrice", mode="before")
+    @classmethod
+    def _v_limit(cls, v):
+        return None if v in (None, "") else _money(v)
+
+
+class OpenBody(StrictBody):
+    instrument: str
+    side: Literal["long", "short"]
+    leverage: int = Field(ge=1, le=125)
+    margin: Decimal
+    tp: Decimal | None = None
+    sl: Decimal | None = None
+
+    @field_validator("margin", mode="before")
+    @classmethod
+    def _v_margin(cls, v):
+        return _money(v)
+
+    @field_validator("tp", "sl", mode="before")
+    @classmethod
+    def _v_tpsl(cls, v):
+        return None if v in (None, "") else _money(v)
+
+
+def _signed_decimal(v) -> Decimal:
+    if not isinstance(v, str):
+        raise ValueError("число передаётся строкой")
+    s = v.strip().replace(",", ".")
+    if not re.match(r"^-?\d{1,20}(\.\d{1,18})?$", s):
+        raise ValueError("неверное число")
+    return Decimal(s)
+
+
+class BotStartBody(StrictBody):
+    sessionId: str = Field(min_length=8, max_length=64)
+    margin: Decimal
+
+    @field_validator("margin", mode="before")
+    @classmethod
+    def _v_margin(cls, v):
+        return _money(v)
+
+    @field_validator("sessionId")
+    @classmethod
+    def _v_session(cls, v):
+        if not re.match(r"^[0-9]{10,20}$", str(v)):
+            raise ValueError("неверный идентификатор сессии")
+        return str(v)
+
+
+class BotFinishBody(StrictBody):
+    sessionId: str = Field(min_length=8, max_length=64)
+    margin: Decimal
+    pnl: Decimal
+    symbol: str = ""
+    side: str = ""
+    leverage: int = 0
+    trades: int = Field(default=0, ge=0, le=1000)
+
+    @field_validator("margin", mode="before")
+    @classmethod
+    def _v_margin(cls, v):
+        return _money(v)
+
+    @field_validator("pnl", mode="before")
+    @classmethod
+    def _v_pnl(cls, v):
+        return _signed_decimal(v)
+
+    @field_validator("sessionId")
+    @classmethod
+    def _v_session(cls, v):
+        if not re.match(r"^[0-9]{10,20}$", str(v)):
+            raise ValueError("неверный идентификатор сессии")
+        return str(v)
+
+
+# ---------------------------------------------------------------- приложение
+
+class State:
+    pool = None
+    paper: PaperExecutionProvider | None = None
+    trigger_task: asyncio.Task | None = None
+
+
+state = State()
+
+
+async def lifespan(app: FastAPI):
+    async def boot():
+        if not settings.database_url:
+            log.warning("DATABASE_URL не задан — /api недоступно")
+            return
+        try:
+            state.pool = await create_pool(settings.database_url)
+            state.paper = PaperExecutionProvider(state.pool)
+            await state.paper.load_instruments()
+            state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
+            log.info("Core API ready")
+        except Exception:
+            log.exception("База не подключилась, /health всё равно отвечает")
+
+    asyncio.create_task(boot())
+    yield
+    if state.trigger_task:
+        state.trigger_task.cancel()
+    if state.pool:
+        await state.pool.close()
+
+
+app = FastAPI(title="WhaleUnion Core API", version="2026-10-12-routes-restored", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from deposit_routes import router as deposit_router
+from referral_routes import router as referral_router
+app.include_router(deposit_router)
+app.include_router(referral_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    max_age=600,
+)
+
+
+@app.exception_handler(CoreError)
+async def _core_error(_: Request, e: CoreError):
+    return respond({"error": {"code": e.code, "message": e.message}}, e.http_status)
+
+
+@app.exception_handler(ProviderUnavailable)
+async def _unavailable(_: Request, e: ProviderUnavailable):
+    return respond({"error": {"code": "UNAVAILABLE", "message": str(e)}}, 503)
+
+
+@app.exception_handler(Exception)
+async def _internal(_: Request, e: Exception):
+    log.exception("internal error")
+    return respond({"error": {"code": "INTERNAL", "message": "Внутренняя ошибка сервера"}}, 500)
+
+
+# ---------------------------------------------------------------- зависимости
+
+def _provider() -> PaperExecutionProvider:
+    if not state.paper:
+        raise HTTPException(503, "Сервис временно недоступен")
+    return state.paper
+
+
+async def current_account(authorization: str | None = Header(default=None)) -> int:
+    """Проверить initData и вернуть id счёта. Доверяем ТОЛЬКО проверенным данным."""
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError as e:
+        raise HTTPException(401, f"Недействительные данные Telegram: {e}")
+    return await _provider().ensure_account(user.id, user.username, user.first_name)
+
+
+def idempotency_key(idempotency_key: str | None = Header(default=None)) -> str:
+    if not idempotency_key or not _KEY.match(idempotency_key):
+        raise HTTPException(400, "Нужен заголовок Idempotency-Key (8–100 символов)")
+    if idempotency_key.startswith(("auto:", "system:", "bot:", "deposit:", "admin-set:", "referral:")):
+        raise HTTPException(400, "Зарезервированный префикс ключа")
+    return idempotency_key
+
+
+def _admin_telegram_id() -> int:
+    return int(os.getenv("ADMIN_ID", "0") or "0")
+
+
+async def _telegram_user(authorization: str | None):
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    try:
+        return verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError as e:
+        raise HTTPException(401, f"Недействительные данные Telegram: {e}") from e
+
+
+def _bot_pnl_cap(margin: Decimal, pnl: Decimal) -> Decimal:
+    cap = (margin * Decimal("0.15")).quantize(Decimal("0.01"))
+    floor = (-margin * Decimal("0.3")).quantize(Decimal("0.01"))
+    capped = max(floor, min(pnl, cap))
+    return capped.quantize(Decimal("0.01"))
+
+
+async def _with_state(account_id: int, result: dict) -> Response:
+    snapshot = await _provider().state(account_id)
+    return respond({"result": result, "state": snapshot, "serverTime": int(time.time() * 1000)})
+
+
+# ---------------------------------------------------------------- маршруты
+
+@app.get("/health")
+async def health():
+    """Живость процесса (для Render). Всегда 200, состояние БД — в теле."""
+    db = "disabled"
+    migrations: list[str] = []
+    if state.pool:
+        try:
+            async with state.pool.acquire() as c:
+                await c.fetchval("select 1")
+                migrations = [r["version"] for r in await c.fetch("select version from public.schema_migrations order by version")]
+            db = "ok"
+        except Exception as e:
+            db = f"error: {type(e).__name__}"
+    return {"status": "ok", "db": db, "migrations": migrations, "mode": "real", "live": True, "version": "2026-10-12-routes-restored"}
+
+
+@app.get("/health/ready")
+async def ready():
+    """Готовность: 503, если БД недоступна."""
+    h = await health()
+    return JSONResponse(h, status_code=200 if h["db"] == "ok" else 503)
+
+
+@app.get("/api/admin/me")
+async def admin_me(authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.startswith("tma "):
+        return {"admin": False}
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError:
+        return {"admin": False}
+    admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+    return {"admin": bool(admin_id) and user.id == admin_id}
+
+
+@app.get("/api/market/spikes")
+async def market_spikes():
+    now = time.time() * 1000
+    live = {k: v for k, v in SPIKES.items() if v["until"] > now}
+    return {"spikes": live, "serverTime": int(now)}
+
+
+async def _require_admin(authorization: str | None):
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError as e:
+        raise HTTPException(401, str(e))
+    admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+    if not admin_id or user.id != admin_id:
+        raise HTTPException(403, "Только админ")
+    return user
+
+
+async def _ensure_overrides():
+    async with state.pool.acquire() as c:
+        await c.execute("""
+            create table if not exists wu.admin_overrides (
+                telegram_id bigint primary key,
+                listing_rate numeric,
+                whale_list_enabled boolean not null default false,
+                last_listing_accrual_at timestamptz,
+                updated_at timestamptz default now()
+            )
+        """)
+        await c.execute(
+            "alter table wu.admin_overrides add column if not exists whale_list_enabled boolean not null default false"
+        )
+        await c.execute(
+            "alter table wu.admin_overrides add column if not exists last_listing_accrual_at timestamptz"
+        )
+
+
+async def _ensure_bot_sessions():
+    async with state.pool.acquire() as c:
+        await c.execute("""
+            create table if not exists wu.bot_sessions (
+                session_id text primary key,
+                telegram_id bigint not null,
+                symbol text,
+                side text,
+                leverage int,
+                margin numeric not null,
+                pnl numeric not null default 0,
+                trades int not null default 0,
+                status text not null default 'active',
+                closed_at timestamptz
+            )
+        """)
+        await c.execute(
+            "alter table wu.bot_sessions add column if not exists status text not null default 'active'"
+        )
+        await c.execute(
+            "alter table wu.bot_sessions alter column closed_at drop not null"
+        )
+        await c.execute(
+            "create index if not exists bot_sessions_user_idx on wu.bot_sessions (telegram_id, closed_at desc)"
+        )
+
+
+@app.post("/api/me/hello")
+async def hello(authorization: str | None = Header(default=None)):
+    """Первый вход: счёт, кошелёк и одно уведомление админу."""
+    if not authorization or not authorization.startswith("tma "):
+        raise HTTPException(401, "Требуется авторизация Telegram")
+    user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    account_id = await _provider().ensure_account(user.id, user.username, user.first_name)
+    first = False
+    async with state.pool.acquire() as c:
+        await c.execute("create table if not exists wu.first_seen (telegram_id bigint primary key, seen_at timestamptz default now())")
+        inserted = await c.fetchval(
+            "insert into wu.first_seen (telegram_id) values ($1) on conflict do nothing returning telegram_id",
+            user.id,
+        )
+        first = bool(inserted)
+    if first and settings.bot_token:
+        admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+        if admin_id:
+            name = " ".join(p for p in [user.first_name, f"@{user.username}" if user.username else ""] if p)
+            text = f"Новый пользователь\n{name}\nid: {user.id}\nсчёт: {account_id}"
+            try:
+                async with __import__("aiohttp").ClientSession() as session:
+                    await session.post(
+                        f"https://api.telegram.org/bot{settings.bot_token}/sendMessage",
+                        json={"chat_id": admin_id, "text": text},
+                        timeout=8,
+                    )
+            except Exception:
+                log.exception("Не удалось уведомить админа о новом пользователе")
+    return {"first": first, "accountId": account_id}
+
+
+@app.get("/api/me/override")
+async def my_override(authorization: str | None = Header(default=None)):
+    empty = {"listingRate": None, "whaleListEnabled": False}
+    if not authorization or not authorization.startswith("tma "):
+        return empty
+    try:
+        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    except AuthError:
+        return empty
+    if not state.pool:
+        return empty
+    await _ensure_overrides()
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow(
+            "select listing_rate, whale_list_enabled from wu.admin_overrides where telegram_id = $1",
+            user.id,
+        )
+    rate = row["listing_rate"] if row else None
+    enabled = bool(row["whale_list_enabled"]) if row else False
+    return {
+        "listingRate": float(rate) if rate is not None else None,
+        "whaleListEnabled": enabled,
+    }
+
+
+class WhaleListBody(StrictBody):
+    enabled: bool
+
+
+@app.post("/api/me/whale-list")
+async def set_whale_list(body: WhaleListBody, authorization: str | None = Header(default=None)):
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        raise HTTPException(503, "Сервис временно недоступен")
+    await _ensure_overrides()
+    async with state.pool.acquire() as c:
+        await c.execute(
+            "insert into wu.admin_overrides (telegram_id, whale_list_enabled, updated_at) "
+            "values ($1, $2, now()) "
+            "on conflict (telegram_id) do update set whale_list_enabled = excluded.whale_list_enabled, updated_at = now()",
+            user.id,
+            body.enabled,
+        )
+    return {"whaleListEnabled": body.enabled}
+
+
+@app.post("/api/admin/user")
+async def admin_user(request: Request, authorization: str | None = Header(default=None)):
+    await _require_admin(authorization)
+    if not state.paper:
+        raise HTTPException(503, "Сервис временно недоступен")
+    body = await request.json()
+    try:
+        telegram_id = int(body.get("telegramId") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Неверный ID")
+    if telegram_id <= 0:
+        raise HTTPException(400, "Введите Telegram ID")
+
+    account_id = await state.paper.ensure_account(telegram_id, None, None)
+    snapshot = await state.paper.state(account_id)
+    balances = snapshot.get("balances") or {}
+    current = Decimal(str((balances.get("USDT") or {}).get("available") or "0"))
+    result = {"telegramId": telegram_id, "balance": format(current, "f")}
+
+    if body.get("balance") not in (None, ""):
+        target = Decimal(str(body.get("balance")).replace(",", ".").replace(" ", ""))
+        if target < 0:
+            raise HTTPException(400, "Баланс не может быть отрицательным")
+        diff = (target - current).quantize(Decimal("0.01"))
+        if abs(diff) >= Decimal("0.01"):
+            key = f"admin-set:{telegram_id}:{int(time.time())}"
+            if diff > 0:
+                await state.paper.add_funds(account_id, key, "USDT", diff)
+            else:
+                await state.paper.remove_funds(account_id, key, "USDT", -diff)
+            result["balance"] = format(target, "f")
+            result["adjusted"] = format(diff, "f")
+
+    await _ensure_overrides()
+    if "listingRate" in body:
+        raw_rate = body.get("listingRate")
+        async with state.pool.acquire() as c:
+            if raw_rate in (None, ""):
+                await c.execute("delete from wu.admin_overrides where telegram_id = $1", telegram_id)
+                result["listingRate"] = None
+            else:
+                rate = Decimal(str(raw_rate).replace(",", "."))
+                if rate < 0 or rate > 100:
+                    raise HTTPException(400, "Процент от 0 до 100")
+                await c.execute(
+                    "insert into wu.admin_overrides (telegram_id, listing_rate, updated_at) values ($1, $2, now()) "
+                    "on conflict (telegram_id) do update set listing_rate = excluded.listing_rate, updated_at = now()",
+                    telegram_id,
+                    rate,
+                )
+                result["listingRate"] = float(rate)
+
+    if body.get("credit"):
+        rate_val = body.get("listingRate")
+        async with state.pool.acquire() as c:
+            if rate_val in (None, ""):
+                rate_val = await c.fetchval(
+                    "select listing_rate from wu.admin_overrides where telegram_id = $1", telegram_id
+                )
+            if rate_val is None:
+                raise HTTPException(400, "Сначала задайте процент листинга")
+            rate = Decimal(str(rate_val).replace(",", "."))
+        snapshot = await state.paper.state(account_id)
+        balances = snapshot.get("balances") or {}
+        bal = Decimal(str((balances.get("USDT") or {}).get("available") or "0"))
+        amount = (bal * rate / Decimal("100")).quantize(Decimal("0.01"))
+        if amount <= 0:
+            raise HTTPException(400, "Сумма начисления слишком мала")
+        key = f"admin-listing:{telegram_id}:{int(time.time())}"
+        if body.get("subtract"):
+            await state.paper.remove_funds(account_id, key, "USDT", amount)
+        else:
+            await state.paper.add_funds(account_id, key, "USDT", amount)
+        result["credited"] = format(-amount if body.get("subtract") else amount, "f")
+
+    return result
+
+
+@app.post("/api/admin/spike")
+async def admin_spike(request: Request, authorization: str | None = Header(default=None)):
+    """Пролив цены на терминале (временный spike). Только админ."""
+    await _require_admin(authorization)
+    body = await request.json()
+    asset = str(body.get("asset") or "").upper().strip()
+    if not asset or not _ASSET.match(asset):
+        raise HTTPException(400, "Неверный актив")
+    try:
+        price = float(body.get("price") or 0)
+        seconds = int(body.get("seconds") or 15)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Неверная цена или время")
+    if price <= 0:
+        raise HTTPException(400, "Цена должна быть > 0")
+    seconds = max(3, min(seconds, 120))
+    spike = set_spike(asset, price, seconds)
+    return {"ok": True, "spike": spike, "serverTime": int(time.time() * 1000)}
+
+
+# ---------------------------------------------------------------- торговые маршруты (фронт их ждёт)
+
+@app.get("/api/paper/state")
+async def paper_state(account_id: int = Depends(current_account)):
+    return await _with_state(account_id, {})
+
+
+@app.post("/api/paper/funds/add")
+async def paper_add_funds(
+    body: FundsBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+    authorization: str | None = Header(default=None),
+):
+    user = await _telegram_user(authorization)
+    if user.id != _admin_telegram_id():
+        raise HTTPException(403, "Пополнение счёта — через кошелёк USDT или админку")
+    result = await _provider().add_funds(account_id, key, body.asset, body.amount)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/funds/remove")
+async def paper_remove_funds(
+    body: FundsBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+    authorization: str | None = Header(default=None),
+):
+    user = await _telegram_user(authorization)
+    if user.id != _admin_telegram_id():
+        raise HTTPException(403, "Снятие средств доступно только через торговлю и бота")
+    result = await _provider().remove_funds(account_id, key, body.asset, body.amount)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/bot/session/start")
+async def bot_session_start(
+    body: BotStartBody,
+    account_id: int = Depends(current_account),
+    authorization: str | None = Header(default=None),
+):
+    user = await _telegram_user(authorization)
+    await _ensure_bot_sessions()
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow(
+            "select status from wu.bot_sessions where session_id = $1 and telegram_id = $2",
+            body.sessionId,
+            user.id,
+        )
+        if row and row["status"] == "closed":
+            raise HTTPException(409, "Сессия уже завершена")
+        if not row:
+            await c.execute(
+                "insert into wu.bot_sessions (session_id, telegram_id, margin, pnl, trades, status) "
+                "values ($1, $2, $3, 0, 0, 'active')",
+                body.sessionId,
+                user.id,
+                body.margin,
+            )
+    key = f"bot:lock:{body.sessionId}"
+    result = await _provider().remove_funds(account_id, key, "USDT", body.margin)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/bot/session/finish")
+async def bot_session_finish(
+    body: BotFinishBody,
+    account_id: int = Depends(current_account),
+    authorization: str | None = Header(default=None),
+):
+    user = await _telegram_user(authorization)
+    await _ensure_bot_sessions()
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow(
+            "select status, margin from wu.bot_sessions where session_id = $1 and telegram_id = $2",
+            body.sessionId,
+            user.id,
+        )
+        if not row or row["status"] != "active":
+            raise HTTPException(409, "Сначала запустите сетап — маржа не была зарезервирована")
+        if Decimal(str(row["margin"])) != body.margin.quantize(Decimal("0.01")):
+            raise HTTPException(400, "Маржа сессии не совпадает")
+    capped = _bot_pnl_cap(body.margin, body.pnl)
+    returned = (body.margin + capped).quantize(Decimal("0.01"))
+    key = f"bot:release:{body.sessionId}"
+    result: dict = {"sessionId": body.sessionId, "pnl": format(capped, "f"), "returned": format(returned, "f")}
+    if returned > 0:
+        result = await _provider().add_funds(account_id, key, "USDT", returned)
+    async with state.pool.acquire() as c:
+        updated = await c.fetchrow(
+            "update wu.bot_sessions set symbol = $3, side = $4, leverage = $5, pnl = $6, trades = $7, "
+            "status = 'closed', closed_at = coalesce(closed_at, now()) "
+            "where session_id = $1 and telegram_id = $2 and status = 'active' "
+            "returning session_id",
+            body.sessionId,
+            user.id,
+            body.symbol or None,
+            body.side or None,
+            int(body.leverage or 0),
+            capped,
+            int(body.trades or 0),
+        )
+        if not updated:
+            snapshot = await _provider().state(account_id)
+            return respond({"result": result, "state": snapshot, "serverTime": int(time.time() * 1000)})
+    return await _with_state(account_id, result)
+
+
+@app.get("/api/bot/history")
+async def bot_history(authorization: str | None = Header(default=None), limit: int = 50):
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        return {"items": []}
+    await _ensure_bot_sessions()
+    limit = max(1, min(limit, 100))
+    async with state.pool.acquire() as c:
+        rows = await c.fetch(
+            "select session_id, symbol, side, leverage, margin, pnl, trades, closed_at "
+            "from wu.bot_sessions where telegram_id = $1 order by closed_at desc limit $2",
+            user.id,
+            limit,
+        )
+    items = [
+        {
+            "id": r["session_id"],
+            "symbol": r["symbol"],
+            "side": r["side"],
+            "leverage": r["leverage"],
+            "margin": format(r["margin"], "f"),
+            "pnl": format(r["pnl"], "f"),
+            "trades": r["trades"],
+            "closedAt": int(r["closed_at"].timestamp() * 1000),
+        }
+        for r in rows
+    ]
+    return {"items": items}
+
+
+@app.post("/api/paper/swap")
+async def paper_swap(
+    body: SwapBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().swap(account_id, key, body.fromAsset, body.toAsset, body.amount)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/reset")
+async def paper_reset(
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().reset(account_id, key)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/spot/orders")
+async def paper_spot_order(
+    body: SpotBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().spot_order(account_id, key, body.instrument, body.side, body.qty, body.limitPrice)
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/perp/positions")
+async def paper_open_position(
+    body: OpenBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().open_position(
+        account_id, key, body.instrument, body.side, body.leverage, body.margin, body.tp, body.sl
+    )
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/perp/positions/{position_id}/close")
+async def paper_close_position(
+    position_id: str,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().close_position(account_id, key, position_id)
+    return await _with_state(account_id, result)
+
+
+# ---------------------------------------------------------------- статика webapp
+_WEBAPP_DIST = Path(__file__).resolve().parents[2] / "webapp" / "dist"
+if _WEBAPP_DIST.is_dir():
+    from fastapi.staticfiles import StaticFiles
+    from starlette.responses import FileResponse
+
+    @app.get("/app/{rest:path}")
+    async def webapp_spa(rest: str):
+        fpath = _WEBAPP_DIST / rest
+        if fpath.is_file() and ".." not in rest:
+            return FileResponse(fpath)
+        return FileResponse(_WEBAPP_DIST / "index.html")
+
+    app.mount("/assets", StaticFiles(directory=str(_WEBAPP_DIST / "assets")), name="webapp-assets")

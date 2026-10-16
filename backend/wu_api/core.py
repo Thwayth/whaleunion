@@ -1,0 +1,165 @@
+"""
+WhaleUnion Core — сервисный слой.
+
+Core знает только интерфейс ExecutionProvider. Реализации:
+  • PaperExecutionProvider — книга `paper`, исполнение по цене оракула (Phase 1);
+  • внешние биржи и будущий LIVE — отдельные провайдеры, в Phase 1 отказывают.
+Модуль не импортирует ничего биржевого или custody-специфичного.
+
+Все денежные изменения выполняются функциями wu.* в Postgres (одна транзакция,
+блокировка счёта, double-entry, идемпотентность). Python только готовит параметры:
+проверенного пользователя, цену оракула и хэш запроса.
+"""
+import hashlib
+import json
+import uuid
+from decimal import Decimal
+from typing import Any, Protocol
+
+import asyncpg
+
+from .db import translate
+from .prices import instrument_price, unit_price
+
+SPOT_FEE = Decimal("0.001")      # 0,10 %
+SWAP_FEE = Decimal("0.001")      # 0,10 %
+PERP_FEE = Decimal("0.0005")     # 0,05 % от объёма
+MAINT_MARGIN = Decimal("0.004")  # для цены ликвидации
+
+
+def _norm(v: Any) -> Any:
+    # 1000 и 1000.0 — один и тот же запрос
+    if isinstance(v, Decimal):
+        return format(v.normalize(), "f")
+    return v
+
+
+def request_hash(op: str, body: dict[str, Any]) -> str:
+    canonical = json.dumps({"op": op, **{k: _norm(v) for k, v in body.items()}}, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+class ExecutionProvider(Protocol):
+    book: str
+
+    async def add_funds(self, account_id: int, key: str, asset: str, amount: Decimal) -> dict: ...
+    async def remove_funds(self, account_id: int, key: str, asset: str, amount: Decimal) -> dict: ...
+    async def swap(self, account_id: int, key: str, from_asset: str, to_asset: str, amount: Decimal) -> dict: ...
+    async def reset(self, account_id: int, key: str) -> dict: ...
+    async def spot_order(self, account_id: int, key: str, instrument: str, side: str, qty: Decimal, limit_price: Decimal | None) -> dict: ...
+    async def open_position(self, account_id: int, key: str, instrument: str, side: str, leverage: int, margin: Decimal, tp: Decimal | None, sl: Decimal | None) -> dict: ...
+    async def close_position(self, account_id: int, key: str, position_id: str, reason: str = "manual", price: Decimal | None = None) -> dict: ...
+    async def state(self, account_id: int) -> dict: ...
+
+
+class ProviderUnavailable(Exception):
+    """Провайдер не подключён (EXTERNAL/LIVE в Phase 1)."""
+
+
+class PaperExecutionProvider:
+    """Исполнение в книге `paper`: цена — серверный оракул, деньги — ledger в Postgres."""
+
+    book = "paper"
+
+    def __init__(self, pool: asyncpg.Pool):
+        self.pool = pool
+        self._instruments: dict[str, asyncpg.Record] = {}
+
+    async def load_instruments(self) -> None:
+        async with self.pool.acquire() as c:
+            rows = await c.fetch("select symbol, kind, base, quote, contract_size, max_leverage from wu.instruments")
+        self._instruments = {r["symbol"]: r for r in rows}
+
+    def _instrument(self, symbol: str, kind: str):
+        i = self._instruments.get(symbol)
+        return i if i and i["kind"] == kind else None
+
+    async def _call(self, sql: str, *args) -> dict:
+        try:
+            async with self.pool.acquire() as c:
+                return await c.fetchval(sql, *args)
+        except asyncpg.PostgresError as e:
+            raise translate(e) from e
+
+    # ---------- аккаунт ----------
+
+    async def ensure_account(self, telegram_id: int, username: str | None, first_name: str | None) -> int:
+        try:
+            async with self.pool.acquire() as c:
+                return await c.fetchval("select wu.ensure_paper_account($1::bigint, $2::text, $3::text)", telegram_id, username, first_name)
+        except asyncpg.PostgresError as e:
+            raise translate(e) from e
+
+    async def state(self, account_id: int) -> dict:
+        return await self._call("select wu.paper_state($1::bigint)", account_id)
+
+    # ---------- портфель ----------
+
+    async def add_funds(self, account_id, key, asset, amount):
+        h = request_hash("add", {"asset": asset, "amount": amount})
+        return await self._call(
+            "select wu.paper_fund($1::bigint, $2::text, $3::text, $4::text, $5::numeric, $6::numeric)",
+            account_id, key, h, asset, amount, unit_price(asset))
+
+    async def remove_funds(self, account_id, key, asset, amount):
+        h = request_hash("remove", {"asset": asset, "amount": amount})
+        return await self._call(
+            "select wu.paper_defund($1::bigint, $2::text, $3::text, $4::text, $5::numeric)",
+            account_id, key, h, asset, amount)
+
+    async def swap(self, account_id, key, from_asset, to_asset, amount):
+        h = request_hash("swap", {"from": from_asset, "to": to_asset, "amount": amount})
+        return await self._call(
+            "select wu.paper_swap($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::numeric, $7::numeric, $8::numeric, $9::numeric)",
+            account_id, key, h, from_asset, to_asset, amount, unit_price(from_asset), unit_price(to_asset), SWAP_FEE)
+
+    async def reset(self, account_id, key):
+        return await self._call("select wu.paper_reset($1::bigint, $2::text, $3::text)", account_id, key, request_hash("reset", {}))
+
+    # ---------- торговля ----------
+
+    async def spot_order(self, account_id, key, instrument, side, qty, limit_price):
+        i = self._instrument(instrument, "spot")
+        price = unit_price(i["base"]) if i else None
+        h = request_hash("spot", {"instrument": instrument, "side": side, "qty": qty, "limit": limit_price})
+        return await self._call(
+            "select wu.paper_spot_order($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::numeric, $7::numeric, $8::numeric, $9::numeric)",
+            account_id, key, h, instrument, side, qty, price, SPOT_FEE, limit_price)
+
+    async def open_position(self, account_id, key, instrument, side, leverage, margin, tp, sl):
+        i = self._instrument(instrument, "perp")
+        price = instrument_price(i["base"], i["contract_size"]) if i else None
+        h = request_hash("open", {"instrument": instrument, "side": side, "leverage": leverage, "margin": margin, "tp": tp, "sl": sl})
+        return await self._call(
+            "select wu.paper_perp_open($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::int, $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::numeric, $12::numeric)",
+            account_id, key, h, instrument, side, leverage, margin, price, PERP_FEE, MAINT_MARGIN, tp, sl)
+
+    async def close_position(self, account_id, key, position_id, reason="manual", price=None):
+        try:
+            pid = uuid.UUID(str(position_id))
+        except ValueError:
+            from .db import CoreError
+            raise CoreError("WU404", "Позиция не найдена")
+        if price is None:
+            async with self.pool.acquire() as c:
+                row = await c.fetchrow(
+                    "select i.base, i.contract_size from wu.positions p join wu.instruments i on i.symbol = p.instrument "
+                    "where p.id = $1 and p.account_id = $2", pid, account_id)
+            price = instrument_price(row["base"], row["contract_size"]) if row else Decimal("1")
+        h = request_hash("close", {"position": str(pid), "reason": reason}) if reason == "manual" else "auto"
+        return await self._call(
+            "select wu.paper_perp_close($1::bigint, $2::text, $3::text, $4::uuid, $5::numeric, $6::numeric, $7::text)",
+            account_id, key, h, pid, price, PERP_FEE, reason)
+
+
+class UnavailableProvider:
+    """Заглушка для EXTERNAL и LIVE в Phase 1: любая операция отклоняется."""
+
+    def __init__(self, book: str, reason: str):
+        self.book = book
+        self.reason = reason
+
+    def __getattr__(self, name):
+        async def _deny(*_a, **_k):
+            raise ProviderUnavailable(self.reason)
+        return _deny
