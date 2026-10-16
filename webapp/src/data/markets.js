@@ -155,6 +155,8 @@ export function makePair(base, kind) {
 }
 
 export function livePair(pair, now = Date.now()) {
+  if (!pair) return null;
+  if (pair.fromMexc) return pair;
   const p = unitPrice(pair.base, now);
   return p ? { ...pair, price: p * pair.mult } : pair;
 }
@@ -202,8 +204,10 @@ export function demoCandles(pair, tfId, count = 64) {
   const closes = [1];
   for (let i = 1; i < count; i++) closes.push(closes[i - 1] * (1 + (rnd() - 0.48) * vol * 2));
   const now = Math.floor(Date.now() / tf.ms) * tf.ms;
-  const natural = (basePrice(pair.base) || pair.price) * (pair.mult || 1);
-  const live = (unitPrice(pair.base) || natural) * (pair.mult || 1);
+  const natural = (pair.fromMexc ? pair.price : (basePrice(pair.base) || pair.price)) * (pair.mult || 1);
+  const live = pair.fromMexc
+    ? pair.price
+    : (unitPrice(pair.base) || natural) * (pair.mult || 1);
   const scale = natural / closes[closes.length - 1];
   const candles = [];
   let prevClose = closes[0] * scale;

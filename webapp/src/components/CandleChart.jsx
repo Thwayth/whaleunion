@@ -9,9 +9,14 @@ const GRID = "rgba(255,255,255,0.03)";
 const AXIS = "#848E9C";
 const CROSS = "#5E6673";
 
-const H = 240;
-const PRICE_H = 175;
-const VOL_TOP = 188;
+const DEFAULT_H = 240;
+
+function layout(height = DEFAULT_H) {
+  const h = height || DEFAULT_H;
+  const priceH = Math.round(h * 0.73);
+  const volTop = Math.round(h * 0.78);
+  return { H: h, PRICE_H: priceH, VOL_TOP: volTop };
+}
 const AXIS_W = 68;
 const PAD_TOP = 8;
 
@@ -31,7 +36,8 @@ function niceTicks(min, max, count = 6) {
   return ticks;
 }
 
-export default function CandleChart({ candles, tfId, levels = [], onPickPrice }) {
+export default function CandleChart({ candles, tfId, levels = [], onPickPrice, height }) {
+  const { H, PRICE_H, VOL_TOP } = layout(height);
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(360);
   const [hover, setHover] = useState(null);

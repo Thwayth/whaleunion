@@ -24,6 +24,7 @@ from .auth import AuthError, verify_init_data
 from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
+from . import mexc
 from .prices import SPIKES, set_spike
 from .triggers import trigger_loop
 
@@ -203,6 +204,7 @@ async def lifespan(app: FastAPI):
             state.paper = PaperExecutionProvider(state.pool)
             await state.paper.load_instruments()
             state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
+            asyncio.create_task(mexc.mexc_loop())
             log.info("Core API ready")
         except Exception:
             log.exception("База не подключилась, /health всё равно отвечает")
@@ -346,6 +348,16 @@ async def market_spikes():
     return {"spikes": live, "serverTime": int(now)}
 
 
+@app.get("/api/market/mexc")
+async def market_mexc(refresh: bool = False):
+    """Пул пар и котировки MEXC (спот + фьючерсы USDT)."""
+    try:
+        return await mexc.get_markets(force=refresh)
+    except Exception as e:
+        log.warning("market_mexc: %s", e)
+        raise HTTPException(503, "MEXC временно недоступен") from e
+
+
 async def _require_admin(authorization: str | None):
     if not authorization or not authorization.startswith("tma "):
         raise HTTPException(401, "Требуется авторизация Telegram")
@@ -402,6 +414,10 @@ async def _ensure_bot_sessions():
         )
         await c.execute(
             "create index if not exists bot_sessions_user_idx on wu.bot_sessions (telegram_id, closed_at desc)"
+        )
+        await c.execute(
+            "create unique index if not exists bot_sessions_one_active_idx "
+            "on wu.bot_sessions (telegram_id) where status = 'active'"
         )
 
 
@@ -625,21 +641,54 @@ async def bot_session_start(
     user = await _telegram_user(authorization)
     await _ensure_bot_sessions()
     async with state.pool.acquire() as c:
+        active = await c.fetchrow(
+            "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
+            user.id,
+        )
         row = await c.fetchrow(
-            "select status from wu.bot_sessions where session_id = $1 and telegram_id = $2",
+            "select status, margin from wu.bot_sessions where session_id = $1 and telegram_id = $2",
             body.sessionId,
             user.id,
         )
         if row and row["status"] == "closed":
             raise HTTPException(409, "Сессия уже завершена")
-        if not row:
-            await c.execute(
-                "insert into wu.bot_sessions (session_id, telegram_id, margin, pnl, trades, status) "
-                "values ($1, $2, $3, 0, 0, 'active')",
-                body.sessionId,
-                user.id,
-                body.margin,
+        if active and active["session_id"] != body.sessionId:
+            snapshot = await _provider().state(account_id)
+            return respond(
+                {
+                    "error": {"code": "active_session", "message": "Уже есть активная сессия бота"},
+                    "activeSessionId": active["session_id"],
+                    "state": snapshot,
+                    "serverTime": int(time.time() * 1000),
+                },
+                status=409,
             )
+        if not row:
+            try:
+                await c.execute(
+                    "insert into wu.bot_sessions (session_id, telegram_id, margin, pnl, trades, status) "
+                    "values ($1, $2, $3, 0, 0, 'active')",
+                    body.sessionId,
+                    user.id,
+                    body.margin,
+                )
+            except Exception as exc:
+                if "bot_sessions_one_active_idx" in str(exc) or "unique" in str(exc).lower():
+                    other = await c.fetchrow(
+                        "select session_id from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
+                        user.id,
+                    )
+                    snapshot = await _provider().state(account_id)
+                    return respond(
+                        {
+                            "error": {"code": "active_session", "message": "Уже есть активная сессия бота"},
+                            "activeSessionId": other["session_id"] if other else None,
+                            "state": snapshot,
+                            "serverTime": int(time.time() * 1000),
+                        },
+                        status=409,
+                    )
+                raise
     key = f"bot:lock:{body.sessionId}"
     result = await _provider().remove_funds(account_id, key, "USDT", body.margin)
     return await _with_state(account_id, result)

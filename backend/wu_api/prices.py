@@ -41,6 +41,14 @@ def unit_price_float(asset, now_ms=None):
     spiked = active_spike(asset, now_ms)
     if spiked is not None:
         return spiked
+    try:
+        from . import mexc
+
+        live = mexc.spot_price(asset)
+        if live is not None and live > 0:
+            return live
+    except Exception:
+        pass
     base = DEMO_QUOTES.get(asset)
     if base is None:
         return None

@@ -4,6 +4,7 @@ import PairSheet from "../components/PairSheet";
 import { IconAlert, IconLink, IconLock, IconShield } from "../components/Icons";
 import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui";
 import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } from "../data/markets";
+import { useMexcMarkets } from "../hooks/useMexcMarkets";
 import { money, signed } from "../lib/format";
 import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "../paper/PaperContext";
@@ -582,6 +583,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
 export default function TradeScreen({ openScreen, notify, goTab }) {
   const { exchange } = useConnections();
   const { now, positions, status, statusMessage, refresh, holdings } = usePaper();
+  const { futures: mexcFutures, spot: mexcSpot, source: mexcSource } = useMexcMarkets();
   const [addOpen, setAddOpen] = useState(false);
   const [account, setAccount] = useState("account"); // account | paper | exchange
   const [paperMode, setPaperMode] = useState(false);
@@ -592,7 +594,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const [chartPrice, setChartPrice] = useState(null);
 
   const isFutures = market === "futures";
-  const pairs = isFutures ? FUTURES_PAIRS : SPOT_PAIRS;
+  const pairs = isFutures ? mexcFutures : mexcSpot;
   const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
   const pair = useMemo(() => (basePair ? livePair(basePair, now) : null), [basePair, now]);
   const openPositions = Array.isArray(positions) ? positions : [];
@@ -602,10 +604,10 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     <>
       <ScreenHeader
         title="Торговля"
-        subtitle="Счёт"
+        subtitle={mexcSource === "MEXC" ? "MEXC · USDT" : "Счёт"}
       />
 
-      <main className="mt-5 space-y-3">
+      <main className="mt-3 space-y-0">
         {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
         {useLedger && status === "ready" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
@@ -625,7 +627,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           </div>
         )}
 
-        <div className="animate-fade-up">
+        <div className="animate-fade-up px-0 pb-2">
           <Segmented
             size="lg"
             value={market}
@@ -641,27 +643,30 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         </div>
 
         {pair && (
-        <MarketCard
-          key={basePair.key}
-          pair={pair}
-          exchange={exchange}
-          onOpenPicker={() => setPickerOpen(true)}
-          onPickPrice={(price) => {
-            haptic("light");
-            setChartPrice(price);
-            notify(`Тейк: ${fmtPrice(price)}`);
-          }}
-          levels={(() => {
-            const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
-            if (!pos) return [];
-            return [
-              { price: Number(pos.entry), label: "Вход", color: "#60A5FA" },
-              pos.tp ? { price: Number(pos.tp), label: "TP", color: "#22C55E" } : null,
-              pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
-              chartPrice ? { price: Number(chartPrice), label: "TP", color: "#22C55E" } : null,
-            ].filter(Boolean);
-          })()}
-        />
+        <div className="-mx-4 overflow-hidden border-y border-line/50 bg-[#0B0E11]">
+          <MarketCard
+            key={basePair.key}
+            pair={pair}
+            exchange={exchange}
+            terminal
+            onOpenPicker={() => setPickerOpen(true)}
+            onPickPrice={(price) => {
+              haptic("light");
+              setChartPrice(price);
+              notify(`Тейк: ${fmtPrice(price)}`);
+            }}
+            levels={(() => {
+              const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
+              if (!pos) return [];
+              return [
+                { price: Number(pos.entry), label: "Вход", color: "#60A5FA" },
+                pos.tp ? { price: Number(pos.tp), label: "TP", color: "#22C55E" } : null,
+                pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
+                chartPrice ? { price: Number(chartPrice), label: "TP", color: "#22C55E" } : null,
+              ].filter(Boolean);
+            })()}
+          />
+        </div>
         )}
 
         {!useLedger && !exchange && (
@@ -672,7 +677,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         )}
 
         {pair && (
-        <div key={`${account}:${market}:${basePair.key}`}>
+        <div key={`${account}:${market}:${basePair.key}`} className="mt-3 space-y-3 px-0">
           {isFutures ? (
             <FuturesForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} chartPrice={chartPrice} />
           ) : (
@@ -682,7 +687,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         )}
 
         {useLedger && isFutures && (
-          <section className="wu-card p-4 animate-fade-up">
+          <section className="wu-card mt-3 p-4 animate-fade-up">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[15px] font-semibold text-white">Позиции {openPositions.length ? `· ${openPositions.length}` : ""}</h2>
               <button type="button" onClick={() => goTab?.("assets")} className="text-xs font-medium text-accent-soft hover:text-white">

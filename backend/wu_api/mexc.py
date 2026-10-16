@@ -1,0 +1,207 @@
+"""Кэш рынков и цен MEXC (спот + USDT-перпетуалы) для терминала и серверного оракула."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from typing import Any
+
+log = logging.getLogger("wu_api.mexc")
+
+MAJOR_BASES = frozenset({
+    "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "ADA", "AVAX", "LINK", "DOT",
+    "TON", "LTC", "SUI", "APT", "NEAR", "TRX", "WLD", "TAO", "XLM", "INJ",
+    "ATOM", "FIL", "ICP", "UNI", "AAVE", "OP", "ARB", "SEI", "TIA", "ENA",
+    "PENDLE", "JUP", "W", "ONDO", "FET", "RENDER", "GRT", "IMX", "STX", "RUNE",
+})
+
+THOUSAND_CONTRACT = frozenset({"SHIB", "PEPE", "BONK", "FLOKI", "BABYDOGE"})
+
+_cache: dict[str, Any] = {
+    "updated_at": 0.0,
+    "spot_by_base": {},
+    "futures_by_base": {},
+    "payload": None,
+}
+_lock = asyncio.Lock()
+_REFRESH_SEC = 45
+
+
+def _qty_step(price: float) -> float:
+    if price >= 10000:
+        return 0.001
+    if price >= 100:
+        return 0.01
+    if price >= 1:
+        return 0.1
+    if price >= 0.01:
+        return 1.0
+    return 1000.0
+
+
+def _make_pair(base: str, kind: str, price: float, change: float, max_leverage: int, quote_vol: float) -> dict:
+    thousand = kind == "futures" and base in THOUSAND_CONTRACT
+    mult = 1000.0 if thousand else 1.0
+    contract_base = f"1000{base}" if thousand else base
+    display_price = price * mult
+    group = "major" if base in MAJOR_BASES else "meme"
+    step = _qty_step(display_price)
+    if kind == "spot":
+        step = step / 100.0
+    return {
+        "key": f"{kind}:{base}",
+        "kind": kind,
+        "base": base,
+        "contractBase": contract_base,
+        "mult": mult,
+        "symbol": f"{contract_base}USDT",
+        "name": base,
+        "group": group,
+        "price": display_price,
+        "change": change,
+        "step": step,
+        "maxLeverage": max_leverage if kind == "futures" else 1,
+        "quoteVolume": quote_vol,
+        "fromMexc": True,
+    }
+
+
+def _split_pairs(pairs: list[dict]) -> dict[str, list[dict]]:
+    major = [p for p in pairs if p["group"] == "major"]
+    meme = sorted([p for p in pairs if p["group"] == "meme"], key=lambda p: -p.get("quoteVolume", 0))
+    return {"major": major, "meme": meme}
+
+
+def spot_price(base: str) -> float | None:
+    row = _cache["spot_by_base"].get(base)
+    if not row:
+        row = _cache["futures_by_base"].get(base)
+    return None if not row else float(row["price"])
+
+
+async def _fetch_json(session, url: str) -> Any:
+    async with session.get(url, timeout=25) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"{url} -> {resp.status}")
+        return await resp.json()
+
+
+async def refresh() -> dict[str, Any]:
+    aiohttp = __import__("aiohttp")
+    spot_by_base: dict[str, dict] = {}
+    futures_by_base: dict[str, dict] = {}
+    async with aiohttp.ClientSession(headers={"User-Agent": "WhaleUnion/1.0"}) as session:
+        spot_task = _fetch_json(session, "https://api.mexc.com/api/v3/ticker/24hr")
+        fut_detail_task = _fetch_json(session, "https://contract.mexc.com/api/v1/contract/detail")
+        fut_tick_task = _fetch_json(session, "https://contract.mexc.com/api/v1/contract/ticker")
+        spot_rows, fut_detail_raw, fut_tick_raw = await asyncio.gather(spot_task, fut_detail_task, fut_tick_task)
+
+    if isinstance(spot_rows, list):
+        for row in spot_rows:
+            sym = str(row.get("symbol") or "")
+            if not sym.endswith("USDT") or sym.count("USDT") != 1:
+                continue
+            base = sym[:-4]
+            if not base or len(base) > 16:
+                continue
+            try:
+                price = float(row.get("lastPrice") or 0)
+                change = float(row.get("priceChangePercent") or 0)
+                qv = float(row.get("quoteVolume") or 0)
+            except (TypeError, ValueError):
+                continue
+            if price <= 0:
+                continue
+            spot_by_base[base] = {"price": price, "change": change, "quoteVolume": qv}
+
+    lev_by_symbol: dict[str, int] = {}
+    if isinstance(fut_detail_raw, dict) and fut_detail_raw.get("success") and isinstance(fut_detail_raw.get("data"), list):
+        for item in fut_detail_raw["data"]:
+            sym = str(item.get("symbol") or "")
+            if not sym.endswith("_USDT"):
+                continue
+            base = sym.replace("_USDT", "")
+            try:
+                lev = int(item.get("maxLeverage") or item.get("maxLeverageLevel") or 50)
+            except (TypeError, ValueError):
+                lev = 50
+            lev_by_symbol[base] = max(1, min(lev, 500))
+
+    def _fut_base(sym: str) -> tuple[str, float]:
+        raw = sym.replace("_USDT", "")
+        if raw.startswith("1000") and len(raw) > 4:
+            return raw[4:], 1000.0
+        return raw, 1.0
+
+    if isinstance(fut_tick_raw, dict) and fut_tick_raw.get("success") and isinstance(fut_tick_raw.get("data"), list):
+        for row in fut_tick_raw["data"]:
+            sym = str(row.get("symbol") or "")
+            if not sym.endswith("_USDT"):
+                continue
+            base, mult = _fut_base(sym)
+            try:
+                price = float(row.get("lastPrice") or row.get("fairPrice") or 0)
+                change = float(row.get("riseFallRate") or 0) * 100.0
+                qv = float(row.get("volume24") or row.get("amount24") or 0)
+            except (TypeError, ValueError):
+                continue
+            if price <= 0:
+                continue
+            lev_key = sym.replace("_USDT", "")
+            futures_by_base[base] = {
+                "price": price / mult if mult > 1 else price,
+                "change": change,
+                "quoteVolume": qv,
+                "maxLeverage": lev_by_symbol.get(lev_key, lev_by_symbol.get(base, 50)),
+            }
+
+    spot_pairs = [
+        _make_pair(b, "spot", v["price"], v["change"], 1, v["quoteVolume"])
+        for b, v in spot_by_base.items()
+    ]
+    fut_pairs = [
+        _make_pair(
+            b,
+            "futures",
+            v["price"],
+            v["change"],
+            int(v.get("maxLeverage") or 50),
+            v["quoteVolume"],
+        )
+        for b, v in futures_by_base.items()
+    ]
+
+    payload = {
+        "serverTime": int(time.time() * 1000),
+        "source": "MEXC",
+        "spot": _split_pairs(spot_pairs),
+        "futures": _split_pairs(fut_pairs),
+    }
+    async with _lock:
+        _cache["updated_at"] = time.time()
+        _cache["spot_by_base"] = spot_by_base
+        _cache["futures_by_base"] = futures_by_base
+        _cache["payload"] = payload
+    return payload
+
+
+async def get_markets(force: bool = False) -> dict[str, Any]:
+    stale = time.time() - _cache["updated_at"] > _REFRESH_SEC
+    if force or _cache["payload"] is None or stale:
+        try:
+            return await refresh()
+        except Exception:
+            log.exception("MEXC refresh failed")
+            if _cache["payload"]:
+                return _cache["payload"]
+            raise
+    return _cache["payload"]
+
+
+async def mexc_loop():
+    while True:
+        try:
+            await refresh()
+        except Exception:
+            log.exception("MEXC background refresh")
+        await asyncio.sleep(_REFRESH_SEC)

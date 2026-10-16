@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession, clearSession, saveHistoryEntry } from "../lib/simSession";
 import { fetchBotHistory } from "../lib/botApi";
 import { usePaper } from "../paper/PaperContext";
@@ -32,6 +32,8 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const [paidExtra, setPaidExtra] = useState(false);
   const [finishedId, setFinishedId] = useState(null);
   const [more, setMore] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const startLock = useRef(false);
   const paper = usePaper();
 
   const view = replaySession(session, now);
@@ -77,7 +79,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     saveHistoryEntry(entry);
     (async () => {
       try {
-        await onFinish?.(picked.openedAt, pnl, picked.margin, {
+        await onFinish?.(picked.sessionId || picked.openedAt, pnl, picked.margin, {
           symbol: picked.symbol,
           side: picked.side,
           leverage: picked.leverage,
@@ -92,16 +94,23 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   }, [picked, running, trades.length, finishedId, onFinish, pnl]);
 
   const start = async (setup) => {
+    if (starting || running || startLock.current) return;
     if ((Number(balance) || 0) < Number(setup.margin)) {
       setError(`Недостаточно баланса: нужно ${setup.margin} USDT, есть ${balance}`);
       return;
     }
+    startLock.current = true;
+    setStarting(true);
+    setError("");
     const position = openFromSetup(setup);
+    position.sessionId = setup.id;
     position.endsAt = position.openedAt + setup.minutes * 60 * 1000;
     try {
-      await onStart?.(setup.margin, position.openedAt);
+      await onStart?.(setup.margin, setup.id);
     } catch (e) {
       setError(e.message || "Не удалось снять маржу");
+      startLock.current = false;
+      setStarting(false);
       return;
     }
     const next = { position };
@@ -109,6 +118,8 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     setSession(next);
     setNow(Date.now());
     setTab("history");
+    startLock.current = false;
+    setStarting(false);
   };
 
   const stop = () => {
@@ -156,11 +167,11 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
         )}
           {tab === "setups" && (
           <>
-            <button type="button" disabled={!best || running} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">Авто-выбор лучшего сетапа</button>
+            <button type="button" disabled={!best || running || starting} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">{starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}</button>
             {error && <p className="text-sm text-down">{error}</p>}
             {!setups.length && !error && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Сетапы загружаются</p>}
             {setups.map((setup) => (
-              <button key={setup.id} type="button" disabled={running} onClick={() => start(setup)} className="wu-card w-full px-4 py-3 text-left disabled:opacity-60">
+              <button key={setup.id} type="button" disabled={running || starting} onClick={() => start(setup)} className="wu-card w-full px-4 py-3 text-left disabled:opacity-60">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold">{setup.symbol}{best?.id === setup.id ? " · лучший" : ""}</span>
                   <span className="text-[11px] text-accent-soft">{setup.kind} · {setup.leverage}x</span>

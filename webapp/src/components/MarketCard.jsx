@@ -41,13 +41,13 @@ function OrderBook({ pair }) {
 }
 
 /** Рыночная карточка: пара, цена, график свечей или стакан. */
-export default function MarketCard({ pair, onOpenPicker, exchange, levels = [], onPickPrice }) {
+export default function MarketCard({ pair, onOpenPicker, exchange, levels = [], onPickPrice, terminal = false }) {
   const [tf, setTf] = useState("1h");
   const [view, setView] = useState("chart");
   const candles = useMemo(() => demoCandles(pair, tf), [pair, tf]);
 
   return (
-    <section className="wu-card p-4 animate-fade-up">
+    <section className={`animate-fade-up ${terminal ? "px-4 py-3" : "wu-card p-4"}`}>
       <div className="flex items-start justify-between gap-3">
         <button
           type="button"
@@ -104,7 +104,7 @@ export default function MarketCard({ pair, onOpenPicker, exchange, levels = [], 
             ))}
           </div>
           <div className="mt-1">
-            <CandleChart candles={candles} tfId={tf} levels={levels} onPickPrice={onPickPrice} />
+            <CandleChart candles={candles} tfId={tf} levels={levels} onPickPrice={onPickPrice} height={terminal ? 280 : undefined} />
           </div>
         </>
       ) : (
