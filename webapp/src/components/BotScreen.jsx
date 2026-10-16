@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession, clearSession, saveHistoryEntry } from "../lib/simSession";
-import { fetchBotHistory } from "../lib/botApi";
+import { fetchActiveBotSession, fetchBotHistory } from "../lib/botApi";
 import { usePaper } from "../paper/PaperContext";
 import { openTradePng } from "../lib/tradePng";
 import { signed } from "../lib/format";
@@ -29,7 +29,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const [history, setHistory] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
-  const [paidExtra, setPaidExtra] = useState(false);
+  const [serverActive, setServerActive] = useState(null);
   const [finishedId, setFinishedId] = useState(null);
   const [more, setMore] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -41,10 +41,8 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const running = view.running;
   const trades = view.trades;
   const pnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
-  const wins = trades.filter((t) => t.pnl > 0).length;
-  const offer = wins >= 3 && !running && !paidExtra;
-  const extra = Math.max(10, Math.round((Number(balance) || 0) * 0.5));
   const best = setups.length ? bestOf(setups) : null;
+  const bal = Number(balance) || 0;
 
   const refresh = () => {
     setError("");
@@ -54,6 +52,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   useEffect(() => {
     refresh();
     fetchBotHistory().then((items) => setHistory(items)).catch(() => setHistory([]));
+    fetchActiveBotSession().then(setServerActive).catch(() => setServerActive(null));
     const timer = setInterval(() => setNow(Date.now()), 1000);
     const onShow = () => setNow(Date.now());
     document.addEventListener("visibilitychange", onShow);
@@ -62,6 +61,10 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       document.removeEventListener("visibilitychange", onShow);
     };
   }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [balance]);
 
   useEffect(() => {
     if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
@@ -86,6 +89,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           trades: trades.length,
         });
         setHistory(await fetchBotHistory());
+        setServerActive(null);
       } catch {
         /* ошибка уже показана на главной */
       }
@@ -95,8 +99,15 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
   const start = async (setup) => {
     if (starting || running || startLock.current) return;
-    if ((Number(balance) || 0) < Number(setup.margin)) {
-      setError(`Недостаточно баланса: нужно ${setup.margin} USDT, есть ${balance}`);
+    const need = Number(setup.margin) || 0;
+    if (bal < need) {
+      setError(`Недостаточно средств: нужно ${need.toFixed(2)} USDT, доступно ${bal.toFixed(2)} USDT`);
+      return;
+    }
+    if (serverActive && serverActive.sessionId !== setup.id && !running) {
+      setError(
+        `Уже активна сессия бота (маржа ${serverActive.margin} USDT). Дождитесь завершения или откройте вкладку «История».`,
+      );
       return;
     }
     startLock.current = true;
@@ -107,8 +118,16 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     position.endsAt = position.openedAt + setup.minutes * 60 * 1000;
     try {
       await onStart?.(setup.margin, setup.id);
+      setServerActive({ sessionId: setup.id, margin: String(setup.margin) });
     } catch (e) {
-      setError(e.message || "Не удалось снять маржу");
+      if (e.code === "active_session" || e.status === 409) {
+        setError(e.message || "Уже есть активная сессия бота");
+        fetchActiveBotSession().then(setServerActive).catch(() => {});
+      } else if (e.status === 409 || e.message?.includes("Недостаточно")) {
+        setError(e.message);
+      } else {
+        setError(e.message || "Не удалось запустить сетап");
+      }
       startLock.current = false;
       setStarting(false);
       return;
@@ -146,24 +165,13 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           ))}
         </div>
 
-        {offer && (
-          <section className="rounded-2xl border border-amber-300/30 bg-amber-400/10 px-4 py-4 text-sm">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-200">Новость</p>
-            <h2 className="mt-1 font-semibold text-white">Усиленный сетап открыт</h2>
-            <p className="mt-2 text-slate-300">
-              Три сетапа закрыты в плюс. Следующий доступен после долива маржи {extra} USDT.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setPaidExtra(true);
-                onDeposit?.();
-              }}
-              className="mt-3 w-full rounded-2xl bg-amber-400 py-2.5 text-sm font-semibold text-ink"
-            >
-              Пополнить на {extra} USDT
-            </button>
-          </section>
+        <p className="text-center text-[11px] text-slate-500">
+          Доступно: <span className="font-semibold text-slate-300">{bal.toFixed(2)} USDT</span>
+        </p>
+        {serverActive && !running && (
+          <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-100">
+            На счёте зарезервирована маржа сессии бота ({serverActive.margin} USDT). Если сетап не отображается в истории — обновите экран или дождитесь окончания таймера.
+          </p>
         )}
           {tab === "setups" && (
           <>

@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -34,6 +35,7 @@ _MONEY = re.compile(r"^\d{1,20}(\.\d{1,18})?$")
 _ASSET = re.compile(r"^[A-Z0-9]{2,12}$")
 _INSTRUMENT = re.compile(r"^[A-Z0-9]{2,16}-USDT(-PERP)?$")
 _KEY = re.compile(r"^[A-Za-z0-9:_\-]{8,100}$")
+_BOT_SESSION_ID = re.compile(r"^[A-Za-z0-9:_\-]{8,64}$")
 
 
 def _json_default(v):
@@ -161,9 +163,10 @@ class BotStartBody(StrictBody):
     @field_validator("sessionId")
     @classmethod
     def _v_session(cls, v):
-        if not re.match(r"^[0-9]{10,20}$", str(v)):
+        s = str(v).strip()
+        if not _BOT_SESSION_ID.match(s):
             raise ValueError("неверный идентификатор сессии")
-        return str(v)
+        return s
 
 
 class BotFinishBody(StrictBody):
@@ -188,9 +191,10 @@ class BotFinishBody(StrictBody):
     @field_validator("sessionId")
     @classmethod
     def _v_session(cls, v):
-        if not re.match(r"^[0-9]{10,20}$", str(v)):
+        s = str(v).strip()
+        if not _BOT_SESSION_ID.match(s):
             raise ValueError("неверный идентификатор сессии")
-        return str(v)
+        return s
 
 
 # ---------------------------------------------------------------- приложение
@@ -244,6 +248,18 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     max_age=600,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation(_: Request, e: RequestValidationError):
+    parts = []
+    for err in e.errors():
+        loc = ".".join(str(x) for x in err.get("loc", []) if x not in ("body",))
+        msg = err.get("msg", "Неверные данные")
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    message = parts[0] if len(parts) == 1 else "; ".join(parts)
+    log.warning("validation: %s", message)
+    return respond({"error": {"code": "WU400", "message": message}}, 422)
 
 
 @app.exception_handler(CoreError)
@@ -685,6 +701,7 @@ async def bot_session_start(
 ):
     user = await _telegram_user(authorization)
     await _ensure_bot_sessions()
+    log.info("bot session start telegram_id=%s session_id=%s margin=%s", user.id, body.sessionId, body.margin)
     async with state.pool.acquire() as c:
         active = await c.fetchrow(
             "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
@@ -698,11 +715,21 @@ async def bot_session_start(
         if row and row["status"] == "closed":
             raise HTTPException(409, "Сессия уже завершена")
         if active and active["session_id"] != body.sessionId:
+            log.warning(
+                "bot start rejected: active session telegram_id=%s active=%s requested=%s",
+                user.id,
+                active["session_id"],
+                body.sessionId,
+            )
             snapshot = await _provider().state(account_id)
             return respond(
                 {
-                    "error": {"code": "active_session", "message": "Уже есть активная сессия бота"},
+                    "error": {
+                        "code": "active_session",
+                        "message": "Уже идёт другая сессия бота. Дождитесь её завершения или остановите в истории.",
+                    },
                     "activeSessionId": active["session_id"],
+                    "activeMargin": format(active["margin"], "f"),
                     "state": snapshot,
                     "serverTime": int(time.time() * 1000),
                 },
@@ -735,7 +762,11 @@ async def bot_session_start(
                     )
                 raise
     key = f"bot:lock:{body.sessionId}"
-    result = await _provider().remove_funds(account_id, key, "USDT", body.margin)
+    try:
+        result = await _provider().remove_funds(account_id, key, "USDT", body.margin)
+    except CoreError as e:
+        log.warning("bot start remove_funds failed telegram_id=%s session_id=%s: %s", user.id, body.sessionId, e.message)
+        raise
     return await _with_state(account_id, result)
 
 
@@ -781,6 +812,32 @@ async def bot_session_finish(
             snapshot = await _provider().state(account_id)
             return respond({"result": result, "state": snapshot, "serverTime": int(time.time() * 1000)})
     return await _with_state(account_id, result)
+
+
+@app.get("/api/bot/session/active")
+async def bot_active_session(authorization: str | None = Header(default=None)):
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        return {"active": None}
+    await _ensure_bot_sessions()
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow(
+            "select session_id, margin, symbol, side, leverage, trades from wu.bot_sessions "
+            "where telegram_id = $1 and status = 'active' limit 1",
+            user.id,
+        )
+    if not row:
+        return {"active": None}
+    return {
+        "active": {
+            "sessionId": row["session_id"],
+            "margin": format(row["margin"], "f"),
+            "symbol": row["symbol"],
+            "side": row["side"],
+            "leverage": row["leverage"],
+            "trades": row["trades"],
+        }
+    }
 
 
 @app.get("/api/bot/history")
