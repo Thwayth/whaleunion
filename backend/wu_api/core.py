@@ -134,6 +134,30 @@ class PaperExecutionProvider:
             "select wu.paper_perp_open($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::int, $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::numeric, $12::numeric)",
             account_id, key, h, instrument, side, leverage, margin, price, PERP_FEE, MAINT_MARGIN, tp, sl)
 
+    async def update_position_tpsl(self, account_id, position_id, tp, sl):
+        try:
+            pid = uuid.UUID(str(position_id))
+        except ValueError:
+            from .db import CoreError
+            raise CoreError("WU404", "Позиция не найдена")
+        async with self.pool.acquire() as c:
+            row = await c.fetchrow(
+                "select id from wu.positions where id = $1 and account_id = $2 and status = 'open'",
+                pid,
+                account_id,
+            )
+            if not row:
+                from .db import CoreError
+                raise CoreError("WU404", "Позиция не найдена")
+            await c.execute(
+                "update wu.positions set tp = $3, sl = $4 where id = $1 and account_id = $2",
+                pid,
+                account_id,
+                tp,
+                sl,
+            )
+        return {"positionId": str(pid), "tp": tp, "sl": sl}
+
     async def close_position(self, account_id, key, position_id, reason="manual", price=None):
         try:
             pid = uuid.UUID(str(position_id))

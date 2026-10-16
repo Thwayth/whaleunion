@@ -39,7 +39,19 @@ def _qty_step(price: float) -> float:
     return 1000.0
 
 
-def _make_pair(base: str, kind: str, price: float, change: float, max_leverage: int, quote_vol: float) -> dict:
+def _make_pair(
+    base: str,
+    kind: str,
+    price: float,
+    change: float,
+    max_leverage: int,
+    quote_vol: float,
+    *,
+    high24: float | None = None,
+    low24: float | None = None,
+    mark_price: float | None = None,
+    funding_rate: float | None = None,
+) -> dict:
     thousand = kind == "futures" and base in THOUSAND_CONTRACT
     mult = 1000.0 if thousand else 1.0
     contract_base = f"1000{base}" if thousand else base
@@ -62,6 +74,10 @@ def _make_pair(base: str, kind: str, price: float, change: float, max_leverage: 
         "step": step,
         "maxLeverage": max_leverage if kind == "futures" else 1,
         "quoteVolume": quote_vol,
+        "high24": (high24 or price) * mult,
+        "low24": (low24 or price) * mult,
+        "markPrice": (mark_price or price) * mult,
+        "fundingRate": funding_rate if funding_rate is not None else 0.0,
         "fromMexc": True,
     }
 
@@ -112,7 +128,12 @@ async def refresh() -> dict[str, Any]:
                 continue
             if price <= 0:
                 continue
-            spot_by_base[base] = {"price": price, "change": change, "quoteVolume": qv}
+            try:
+                hi = float(row.get("highPrice") or price)
+                lo = float(row.get("lowPrice") or price)
+            except (TypeError, ValueError):
+                hi, lo = price, price
+            spot_by_base[base] = {"price": price, "change": change, "quoteVolume": qv, "high24": hi, "low24": lo}
 
     lev_by_symbol: dict[str, int] = {}
     if isinstance(fut_detail_raw, dict) and fut_detail_raw.get("success") and isinstance(fut_detail_raw.get("data"), list):
@@ -148,15 +169,30 @@ async def refresh() -> dict[str, Any]:
             if price <= 0:
                 continue
             lev_key = sym.replace("_USDT", "")
+            try:
+                hi = float(row.get("high24Price") or row.get("high24") or price)
+                lo = float(row.get("lower24Price") or row.get("low24Price") or price)
+                mark = float(row.get("fairPrice") or row.get("indexPrice") or price)
+                fr = float(row.get("fundingRate") or 0)
+            except (TypeError, ValueError):
+                hi, lo, mark, fr = price, price, price, 0.0
+            unit = price / mult if mult > 1 else price
             futures_by_base[base] = {
-                "price": price / mult if mult > 1 else price,
+                "price": unit,
                 "change": change,
                 "quoteVolume": qv,
                 "maxLeverage": lev_by_symbol.get(lev_key, lev_by_symbol.get(base, 50)),
+                "high24": hi / mult if mult > 1 else hi,
+                "low24": lo / mult if mult > 1 else lo,
+                "markPrice": mark / mult if mult > 1 else mark,
+                "fundingRate": fr,
             }
 
     spot_pairs = [
-        _make_pair(b, "spot", v["price"], v["change"], 1, v["quoteVolume"])
+        _make_pair(
+            b, "spot", v["price"], v["change"], 1, v["quoteVolume"],
+            high24=v.get("high24"), low24=v.get("low24"), mark_price=v["price"],
+        )
         for b, v in spot_by_base.items()
     ]
     fut_pairs = [
@@ -167,6 +203,10 @@ async def refresh() -> dict[str, Any]:
             v["change"],
             int(v.get("maxLeverage") or 50),
             v["quoteVolume"],
+            high24=v.get("high24"),
+            low24=v.get("low24"),
+            mark_price=v.get("markPrice"),
+            funding_rate=v.get("fundingRate"),
         )
         for b, v in futures_by_base.items()
     ]

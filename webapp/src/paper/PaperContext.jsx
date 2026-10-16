@@ -136,6 +136,11 @@ const OPS = {
     },
   ],
   closeFutures: (i) => [`/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/close`, {}],
+  updateTpsl: (i) => [
+    `/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/tpsl`,
+    { tp: plain(i.tp, 12), sl: plain(i.sl, 12) },
+    "PATCH",
+  ],
 };
 
 const EMPTY = { holdings: {}, positions: [], history: [] };
@@ -220,10 +225,17 @@ export function PaperProvider({ children }) {
       const idempotencyKey = crypto.randomUUID(); // один ключ на одно действие пользователя
       const seq = ++reqSeq.current;
       try {
-        const [path, body] = build(input);
-        const data = await api(path, { method: "POST", body, idempotencyKey });
+        const built = build(input);
+        const path = built[0];
+        const body = built[1];
+        const method = built[2] || "POST";
+        const data = await api(path, {
+          method,
+          body: method === "GET" ? undefined : body,
+          idempotencyKey: method === "POST" ? idempotencyKey : undefined,
+        });
         apply(data, seq);
-        const record = adaptState({ history: [data.result] }).history[0];
+        const record = data.result ? adaptState({ history: [data.result] }).history[0] : null;
         return { ok: true, record };
       } catch (e) {
         if (e.status === 401) setStatus("unauthenticated");

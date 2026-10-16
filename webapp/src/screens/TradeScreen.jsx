@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import MarketCard from "../components/MarketCard";
 import PairSheet from "../components/PairSheet";
+import FuturesTerminal from "../components/terminal/FuturesTerminal";
+import InstrumentBar from "../components/terminal/InstrumentBar";
+import MarketCenter from "../components/terminal/MarketCenter";
+import BottomDock from "../components/terminal/BottomDock";
 import { IconAlert, IconLink, IconLock, IconShield } from "../components/Icons";
 import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui";
 import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } from "../data/markets";
@@ -9,7 +12,6 @@ import { money, signed } from "../lib/format";
 import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "../paper/PaperContext";
 import { walletApi } from "../lib/walletApi";
-import { PaperPositions } from "../paper/lists";
 import { FUTURES_FEE, SPOT_FEE } from "../paper/services";
 import { PaperBanner, PaperStatusNotice, PaperTag, fmtAmount } from "../paper/ui";
 import { AddFundsSheet } from "../paper/sheets";
@@ -600,6 +602,14 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const openPositions = Array.isArray(positions) ? positions : [];
   const useLedger = account === "account";
 
+  useEffect(() => {
+    const key = isFutures ? futuresKey : spotKey;
+    if (!findPair(pairs, key) && pairs.major?.[0]) {
+      if (isFutures) setFuturesKey(pairs.major[0].key);
+      else setSpotKey(pairs.major[0].key);
+    }
+  }, [pairs, isFutures, futuresKey, spotKey]);
+
   return (
     <>
       <ScreenHeader
@@ -642,60 +652,55 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           />
         </div>
 
-        {pair && (
-        <div className="-mx-4 overflow-hidden border-y border-line/50 bg-[#0B0E11]">
-          <MarketCard
-            key={basePair.key}
-            pair={pair}
-            exchange={exchange}
-            terminal
-            onOpenPicker={() => setPickerOpen(true)}
-            onPickPrice={(price) => {
-              haptic("light");
-              setChartPrice(price);
-              notify(`Тейк: ${fmtPrice(price)}`);
-            }}
-            levels={(() => {
-              const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
-              if (!pos) return [];
-              return [
-                { price: Number(pos.entry), label: "Вход", color: "#60A5FA" },
-                pos.tp ? { price: Number(pos.tp), label: "TP", color: "#22C55E" } : null,
-                pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
-                chartPrice ? { price: Number(chartPrice), label: "TP", color: "#22C55E" } : null,
-              ].filter(Boolean);
-            })()}
-          />
-        </div>
-        )}
-
         {!useLedger && !exchange && (
-          <Notice icon={IconLink} className="animate-fade-up">
+          <Notice icon={IconLink} className="animate-fade-up mx-0 mt-2">
             Ордера исполняются только на вашем аккаунте биржи. Подключите биржу по API-ключу без права вывода —
             после проверки ключа кнопка ордера станет активной.
           </Notice>
         )}
 
-        {pair && (
-        <div key={`${account}:${market}:${basePair.key}`} className="mt-3 space-y-3 px-0">
-          {isFutures ? (
-            <FuturesForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} chartPrice={chartPrice} />
-          ) : (
-            <SpotForm pair={pair} account={useLedger ? "paper" : account} exchange={exchange} openScreen={openScreen} notify={notify} />
-          )}
-        </div>
+        {pair && useLedger && isFutures && (
+          <FuturesTerminal
+            pair={pair}
+            positions={openPositions}
+            onOpenPicker={() => setPickerOpen(true)}
+            onPickPrice={(price) => {
+              haptic("light");
+              setChartPrice(price);
+              notify(`TP: ${fmtPrice(price)}`);
+            }}
+            chartPrice={chartPrice}
+            notify={notify}
+          />
         )}
 
-        {useLedger && isFutures && (
-          <section className="wu-card mt-3 p-4 animate-fade-up">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-white">Позиции {openPositions.length ? `· ${openPositions.length}` : ""}</h2>
-              <button type="button" onClick={() => goTab?.("assets")} className="text-xs font-medium text-accent-soft hover:text-white">
-                Портфель →
-              </button>
+        {pair && useLedger && !isFutures && (
+          <div className="-mx-4 bg-[#0B0E11]">
+            <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
+            <MarketCenter
+              pair={pair}
+              isFutures={false}
+              levels={[]}
+              onPickPrice={(price) => {
+                haptic("light");
+                notify(`Цена ${fmtPrice(price)}`);
+              }}
+            />
+            <div className="p-3">
+              <SpotForm pair={pair} account="paper" exchange={exchange} openScreen={openScreen} notify={notify} />
             </div>
-            <PaperPositions notify={notify} />
-          </section>
+            <BottomDock notify={notify} />
+          </div>
+        )}
+
+        {pair && !useLedger && (
+          <div className="mt-3 space-y-3">
+            {isFutures ? (
+              <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} chartPrice={chartPrice} />
+            ) : (
+              <SpotForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
+            )}
+          </div>
         )}
       </main>
 

@@ -111,6 +111,16 @@ class SpotBody(StrictBody):
         return None if v in (None, "") else _money(v)
 
 
+class TpslBody(StrictBody):
+    tp: Decimal | None = None
+    sl: Decimal | None = None
+
+    @field_validator("tp", "sl", mode="before")
+    @classmethod
+    def _v_optional_price(cls, v):
+        return None if v in (None, "") else _money(v)
+
+
 class OpenBody(StrictBody):
     instrument: str
     side: Literal["long", "short"]
@@ -816,6 +826,16 @@ async def paper_close_position(
     key: str = Depends(idempotency_key),
 ):
     result = await _provider().close_position(account_id, key, position_id)
+    return await _with_state(account_id, result)
+
+
+@app.patch("/api/paper/perp/positions/{position_id}/tpsl")
+async def paper_update_tpsl(
+    position_id: str,
+    body: TpslBody,
+    account_id: int = Depends(current_account),
+):
+    result = await _provider().update_position_tpsl(account_id, position_id, body.tp, body.sl)
     return await _with_state(account_id, result)
 
 
