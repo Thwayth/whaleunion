@@ -377,6 +377,102 @@ async def get_depth(kind: str, base: str, contract_base: str, limit: int = 12) -
     return {"symbol": sym, "asks": asks, "bids": bids, "source": "MEXC"}
 
 
+_KLINE_TF_FUTURES = {
+    "1m": "Min1",
+    "5m": "Min5",
+    "15m": "Min15",
+    "1h": "Min60",
+    "4h": "Hour4",
+    "1d": "Day1",
+}
+_KLINE_TF_SPOT = {
+    "1m": "1m",
+    "5m": "5m",
+    "15m": "15m",
+    "1h": "1h",
+    "4h": "4h",
+    "1d": "1d",
+}
+
+
+def _candles_from_futures_kline(data: dict, mult: float = 1.0) -> list[dict]:
+    times = data.get("time") or []
+    opens = data.get("open") or []
+    highs = data.get("high") or []
+    lows = data.get("low") or []
+    closes = data.get("close") or []
+    vols = data.get("vol") or data.get("amount") or []
+    n = min(len(times), len(opens), len(highs), len(lows), len(closes))
+    out: list[dict] = []
+    for i in range(n):
+        try:
+            t = int(times[i])
+            o, h, l, c = float(opens[i]), float(highs[i]), float(lows[i]), float(closes[i])
+            v = float(vols[i]) if i < len(vols) else 0.0
+        except (TypeError, ValueError):
+            continue
+        if t < 1e12:
+            t *= 1000
+        out.append({"t": t, "o": o * mult, "h": h * mult, "l": l * mult, "c": c * mult, "v": v})
+    out.sort(key=lambda x: x["t"])
+    return out
+
+
+def _candles_from_spot_kline(rows: list, mult: float = 1.0) -> list[dict]:
+    out: list[dict] = []
+    for row in rows or []:
+        if not isinstance(row, (list, tuple)) or len(row) < 6:
+            continue
+        try:
+            t = int(row[0])
+            o, h, l, c = float(row[1]), float(row[2]), float(row[3]), float(row[4])
+            v = float(row[5])
+        except (TypeError, ValueError):
+            continue
+        out.append({"t": t, "o": o * mult, "h": h * mult, "l": l * mult, "c": c * mult, "v": v})
+    out.sort(key=lambda x: x["t"])
+    return out
+
+
+async def get_klines(
+    kind: str,
+    base: str,
+    contract_base: str,
+    interval: str,
+    limit: int = 120,
+    mult: float = 1.0,
+) -> dict:
+    aiohttp = __import__("aiohttp")
+    limit = max(20, min(int(limit), 500))
+    m = float(mult) if mult and mult > 0 else 1.0
+    async with aiohttp.ClientSession(headers={"User-Agent": "WhaleUnion/1.0"}) as session:
+        if kind == "futures":
+            sym = f"{contract_base}_USDT"
+            mexc_iv = _KLINE_TF_FUTURES.get(interval, "Min15")
+            url = f"https://contract.mexc.com/api/v1/contract/kline/{sym}?interval={mexc_iv}"
+            raw = await _fetch_json(session, url)
+            if not isinstance(raw, dict) or not raw.get("success"):
+                raise RuntimeError("kline unavailable")
+            candles = _candles_from_futures_kline(raw.get("data") or {}, m)
+            if len(candles) > limit:
+                candles = candles[-limit:]
+        else:
+            sym = f"{base}USDT"
+            spot_iv = _KLINE_TF_SPOT.get(interval, "15m")
+            url = f"https://api.mexc.com/api/v3/klines?symbol={sym}&interval={spot_iv}&limit={limit}"
+            rows = await _fetch_json(session, url)
+            candles = _candles_from_spot_kline(rows if isinstance(rows, list) else [], m)
+            if len(candles) > limit:
+                candles = candles[-limit:]
+    return {
+        "symbol": sym,
+        "interval": interval,
+        "candles": candles,
+        "source": "MEXC",
+        "serverTime": int(time.time() * 1000),
+    }
+
+
 async def get_trades(kind: str, base: str, contract_base: str, limit: int = 20) -> dict:
     aiohttp = __import__("aiohttp")
     limit = max(5, min(limit, 50))

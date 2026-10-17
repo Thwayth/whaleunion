@@ -104,7 +104,7 @@ export default function MarketCard({ pair, onOpenPicker, exchange, levels = [], 
             ))}
           </div>
           <div className="mt-1">
-            <CandleChart candles={candles} tfId={tf} levels={levels} onPickPrice={onPickPrice} height={terminal ? 280 : undefined} />
+            <CandleChart candles={candles} tfId={tf} levels={levels} height={terminal ? 280 : undefined} seriesKey={pair?.key} />
           </div>
         </>
       ) : (

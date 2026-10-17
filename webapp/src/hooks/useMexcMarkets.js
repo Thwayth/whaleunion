@@ -25,7 +25,7 @@ export function useMexcMarkets() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 30_000);
+    const t = setInterval(load, 5000);
     return () => clearInterval(t);
   }, [load]);
 

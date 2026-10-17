@@ -129,7 +129,7 @@ const notSentText = "Ордер проверен, но не отправлен: 
 
 // ---------- Фьючерсы ----------
 
-function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }) {
+function FuturesForm({ pair, account, exchange, openScreen, notify }) {
   const paperCtx = usePaper();
   const paper = account === "paper";
   const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
@@ -143,11 +143,6 @@ function FuturesForm({ pair, account, exchange, openScreen, notify, chartPrice }
   const [tpsl, setTpsl] = useState(false);
   const [tp, setTp] = useState("");
   const [sl, setSl] = useState("");
-  useEffect(() => {
-    if (!chartPrice) return;
-    setTpsl(true);
-    setTp(String(chartPrice));
-  }, [chartPrice]);
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState(null);
 
@@ -593,8 +588,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
   const [spotKey, setSpotKey] = useState(SPOT_PAIRS.major[0].key);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [chartPrice, setChartPrice] = useState(null);
-
   const isFutures = market === "futures";
   const pairs = isFutures ? mexcFutures : mexcSpot;
   const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
@@ -664,12 +657,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             pair={pair}
             positions={openPositions}
             onOpenPicker={() => setPickerOpen(true)}
-            onPickPrice={(price) => {
-              haptic("light");
-              setChartPrice(price);
-              notify(`TP: ${fmtPrice(price)}`);
-            }}
-            chartPrice={chartPrice}
             notify={notify}
           />
         )}
@@ -677,15 +664,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         {pair && useLedger && !isFutures && (
           <div className="-mx-4 bg-[#0B0E11]">
             <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
-            <MarketCenter
-              pair={pair}
-              isFutures={false}
-              levels={[]}
-              onPickPrice={(price) => {
-                haptic("light");
-                notify(`Цена ${fmtPrice(price)}`);
-              }}
-            />
+            <MarketCenter pair={pair} isFutures={false} levels={[]} />
             <div className="p-3">
               <SpotForm pair={pair} account="paper" exchange={exchange} openScreen={openScreen} notify={notify} />
             </div>
@@ -696,7 +675,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         {pair && !useLedger && (
           <div className="mt-3 space-y-3">
             {isFutures ? (
-              <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} chartPrice={chartPrice} />
+              <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
             ) : (
               <SpotForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
             )}

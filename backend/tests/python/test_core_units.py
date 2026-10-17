@@ -25,6 +25,7 @@ from wu_api.auth import AuthError, sign_init_data, verify_init_data  # noqa: E40
 from wu_api.core import request_hash  # noqa: E402
 from wu_api.prices import instrument_price, unit_price  # noqa: E402
 from wu_api.triggers import check_trigger  # noqa: E402
+from wu_api.mexc import _candles_from_futures_kline, _candles_from_spot_kline  # noqa: E402
 
 TOKEN = "123456:TEST-token-for-unit-tests"
 NOW = 1_791_462_000
@@ -105,6 +106,29 @@ class TriggerTest(unittest.TestCase):
         self.assertEqual(check_trigger("short", 120, 115, None, None), ("liq", 115))
         self.assertEqual(check_trigger("short", 104, 130, None, 103), ("sl", 103))
         self.assertEqual(check_trigger("short", 90, 130, 95, None), ("tp", 95))
+
+
+class KlineParseTest(unittest.TestCase):
+    def test_futures_kline_mult(self):
+        data = {
+            "time": [1609740600, 1609740660],
+            "open": [100.0, 101.0],
+            "high": [102.0, 103.0],
+            "low": [99.0, 100.5],
+            "close": [101.0, 102.5],
+            "vol": [10.0, 11.0],
+        }
+        c = _candles_from_futures_kline(data, mult=2.0)
+        self.assertEqual(len(c), 2)
+        self.assertEqual(c[0]["c"], 202.0)
+        self.assertEqual(c[0]["t"], 1609740600000)
+
+    def test_spot_kline(self):
+        rows = [[1609740600000, "1", "2", "0.5", "1.5", "100"]]
+        c = _candles_from_spot_kline(rows, mult=1.0)
+        self.assertEqual(len(c), 1)
+        self.assertEqual(c[0]["o"], 1.0)
+        self.assertEqual(c[0]["v"], 100.0)
 
 
 class RequestHashTest(unittest.TestCase):

@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
-import { TIMEFRAMES, demoCandles, demoOrderBook, fmtPrice } from "../../data/markets";
+import { useEffect, useMemo, useState } from "react";
+import { TIMEFRAMES, demoOrderBook, fmtPrice } from "../../data/markets";
 import { pct, tone } from "../../lib/format";
+import { useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
+import FeedStatusBadge from "./FeedStatusBadge";
 import { Segmented } from "../ui";
 
 function DepthPanel({ pair, depth, live }) {
@@ -27,7 +29,11 @@ function DepthPanel({ pair, depth, live }) {
   );
   return (
     <div className="px-3 py-2">
-      {live && <p className="mb-1 text-[10px] font-semibold text-up">Стакан MEXC · live</p>}
+      {live ? (
+        <p className="mb-1 text-[10px] font-semibold text-up">Стакан MEXC · live</p>
+      ) : (
+        <p className="mb-1 text-[10px] text-amber-400">Стакан · демо (нет MEXC)</p>
+      )}
       <div className="grid grid-cols-2 gap-4 text-[10px] uppercase text-slate-600">
         <span>Цена</span>
         <span className="text-right">Объём</span>
@@ -43,9 +49,10 @@ function DepthPanel({ pair, depth, live }) {
   );
 }
 
-function InfoPanel({ pair, isFutures }) {
+function InfoPanel({ pair, isFutures, feedStatus }) {
   return (
     <div className="space-y-2 px-3 py-3 text-xs text-slate-400">
+      <FeedStatusBadge status={feedStatus} />
       <p>
         <span className="text-slate-500">Контракт:</span> {pair.symbol}
       </p>
@@ -61,20 +68,27 @@ function InfoPanel({ pair, isFutures }) {
         </p>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Котировки и пул инструментов — MEXC. Исполнение ордеров на вашем USDT-счёте (ledger).
+        Свечи и last — MEXC REST (~4 с). Исполнение ордеров — paper ledger USDT.
       </p>
     </div>
   );
 }
 
-export default function MarketCenter({ pair, isFutures, levels, onPickPrice, depth, depthLive }) {
+export default function MarketCenter({ pair, isFutures, levels, depth, depthLive, onLastPrice }) {
   const [centerTab, setCenterTab] = useState("chart");
   const [tf, setTf] = useState("15m");
-  const candles = useMemo(() => demoCandles(pair, tf), [pair, tf]);
+  const kind = isFutures ? "futures" : "spot";
+  const { candles, status: feedStatus, lastClose } = useMexcKlines(pair, tf, kind);
+
+  useEffect(() => {
+    if (lastClose != null && onLastPrice) onLastPrice(lastClose);
+  }, [lastClose, onLastPrice]);
+
+  const seriesKey = `${pair?.key}:${tf}`;
 
   return (
     <section className="bg-[#0B0E11]">
-      <div className="border-b border-line/30 px-3 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-line/30 px-3 py-2">
         <Segmented
           size="sm"
           value={centerTab}
@@ -85,6 +99,7 @@ export default function MarketCenter({ pair, isFutures, levels, onPickPrice, dep
             { id: "info", label: "Инфо" },
           ]}
         />
+        <FeedStatusBadge status={feedStatus} />
       </div>
       {centerTab === "chart" && (
         <>
@@ -102,11 +117,11 @@ export default function MarketCenter({ pair, isFutures, levels, onPickPrice, dep
               </button>
             ))}
           </div>
-          <CandleChart candles={candles} tfId={tf} levels={levels} onPickPrice={onPickPrice} height={260} />
+          <CandleChart candles={candles} tfId={tf} levels={levels} height={260} seriesKey={seriesKey} />
         </>
       )}
       {centerTab === "depth" && <DepthPanel pair={pair} depth={depth} live={depthLive} />}
-      {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} />}
+      {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} feedStatus={feedStatus} />}
     </section>
   );
 }

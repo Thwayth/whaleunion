@@ -42,7 +42,7 @@ function Row({ label, value, valueClass = "text-slate-200" }) {
   );
 }
 
-export default function FuturesOrderPanel({ pair, notify, chartPrice }) {
+export default function FuturesOrderPanel({ pair, notify }) {
   const paperCtx = usePaper();
   const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
 
@@ -59,12 +59,6 @@ export default function FuturesOrderPanel({ pair, notify, chartPrice }) {
   const [sl, setSl] = useState("");
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState(null);
-
-  useEffect(() => {
-    if (!chartPrice) return;
-    setTpsl(true);
-    setTp(String(chartPrice));
-  }, [chartPrice]);
 
   const maxLev = Math.max(1, Math.min(500, Number(pair.maxLeverage) || 50));
   const lev = Math.min(Math.max(1, leverage), maxLev);

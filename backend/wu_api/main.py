@@ -426,6 +426,28 @@ async def market_mexc_trades(kind: Literal["spot", "futures"] = "futures", base:
         raise HTTPException(503, "Лента сделок временно недоступна") from e
 
 
+@app.get("/api/market/mexc/kline")
+async def market_mexc_kline(
+    kind: Literal["spot", "futures"] = "futures",
+    base: str = "BTC",
+    contractBase: str | None = None,
+    interval: str = "15m",
+    limit: int = 120,
+    mult: float = 1.0,
+):
+    cb = (contractBase or base).upper()
+    b = base.upper()
+    if not re.match(r"^[A-Z0-9]{2,16}$", b) or not re.match(r"^[A-Z0-9]{2,20}$", cb):
+        raise HTTPException(400, "Неверный символ")
+    if interval not in ("1m", "5m", "15m", "1h", "4h", "1d"):
+        raise HTTPException(400, "Неверный интервал")
+    try:
+        return await mexc.get_klines(kind, b, cb, interval, limit=limit, mult=mult)
+    except Exception as e:
+        log.warning("market_mexc_kline: %s", e)
+        raise HTTPException(503, "Свечи временно недоступны") from e
+
+
 async def _require_admin(authorization: str | None):
     if not authorization or not authorization.startswith("tma "):
         raise HTTPException(401, "Требуется авторизация Telegram")

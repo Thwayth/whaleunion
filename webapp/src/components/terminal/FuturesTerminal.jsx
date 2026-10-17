@@ -1,3 +1,4 @@
+import { useCallback, useMemo, useState } from "react";
 import { useMexcBook } from "../../hooks/useMexcBook";
 import { usePaper } from "../../paper/PaperContext";
 import { money } from "../../lib/format";
@@ -9,11 +10,21 @@ import FuturesOrderPanel from "./FuturesOrderPanel";
 import BottomDock from "./BottomDock";
 
 /** Bybit Pro–раскладка (mobile-first): шапка → график → стакан+лента | ордер → dock позиций. */
-export default function FuturesTerminal({ pair, positions, onOpenPicker, onPickPrice, chartPrice, notify }) {
+export default function FuturesTerminal({ pair, positions, onOpenPicker, notify }) {
   const { depth, trades, live: bookLive } = useMexcBook(pair, "futures");
   const paper = usePaper();
   const bal = Number(paper.holdings?.USDT) || 0;
   const openPositions = positions || [];
+  const [lastPrice, setLastPrice] = useState(null);
+
+  const pairLive = useMemo(() => {
+    if (lastPrice == null || !pair) return pair;
+    return { ...pair, price: lastPrice };
+  }, [pair, lastPrice]);
+
+  const onLastPrice = useCallback((p) => {
+    if (p > 0) setLastPrice(p);
+  }, []);
 
   const levels = (() => {
     const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
@@ -27,18 +38,20 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onPickP
 
   return (
     <div className="-mx-4 flex flex-col bg-[#0B0E11] text-slate-100">
-      <InstrumentBar pair={pair} isFutures onOpenPicker={onOpenPicker} />
+      <InstrumentBar pair={pairLive} isFutures onOpenPicker={onOpenPicker} />
 
       <div className="border-b border-line/30 px-3 py-1.5 text-center text-[10px] tabular-nums text-slate-500">
         Баланс счёта: <span className="font-semibold text-slate-200">{money(bal)} USDT</span>
+        <span className="mx-2 text-line">·</span>
+        Paper trading · один ledger USDT
       </div>
 
       <section className="border-b border-line/40">
         <MarketCenter
-          pair={pair}
+          pair={pairLive}
           isFutures
           levels={levels}
-          onPickPrice={onPickPrice}
+          onLastPrice={onLastPrice}
           depth={depth}
           depthLive={bookLive}
         />
@@ -46,11 +59,11 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onPickP
 
       <section className="grid grid-cols-12 gap-2 border-b border-line/40 px-2 py-2">
         <div className="col-span-5 flex min-w-0 flex-col gap-1.5">
-          <CompactOrderBook pair={pair} depth={depth} live={bookLive} levels={10} />
-          <TradesTape pair={pair} trades={trades} live={bookLive} />
+          <CompactOrderBook pair={pairLive} depth={depth} live={bookLive} levels={10} />
+          <TradesTape pair={pairLive} trades={trades} live={bookLive} />
         </div>
         <div className="col-span-7 min-w-0">
-          <FuturesOrderPanel pair={pair} notify={notify} chartPrice={chartPrice} />
+          <FuturesOrderPanel pair={pairLive} notify={notify} />
         </div>
       </section>
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
+import { chartWindow, sma } from "../lib/chartMath";
 
 const UP = "#0ECB81";
 const DOWN = "#F6465D";
@@ -38,21 +39,7 @@ function niceTicks(min, max, count = 6) {
   return ticks;
 }
 
-function sma(values, period) {
-  const out = [];
-  for (let i = 0; i < values.length; i++) {
-    if (i < period - 1) {
-      out.push(null);
-      continue;
-    }
-    let s = 0;
-    for (let j = i - period + 1; j <= i; j++) s += values[j];
-    out.push(s / period);
-  }
-  return out;
-}
-
-export default function CandleChart({ candles, tfId, levels = [], onPickPrice, height }) {
+export default function CandleChart({ candles, tfId, levels = [], height, seriesKey }) {
   const { H, PRICE_H, VOL_TOP } = layout(height);
   const wrapRef = useRef(null);
   const pinchRef = useRef(null);
@@ -63,6 +50,7 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
   const [rulerMode, setRulerMode] = useState(false);
   const [measure, setMeasure] = useState(null);
   const dragPan = useRef(null);
+  const dragged = useRef(false);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -72,14 +60,23 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
     return () => ro.disconnect();
   }, []);
 
-  const view = useMemo(() => {
-    const count = Math.max(20, Math.round(candles.length / zoom));
-    const end = Math.max(count, candles.length - pan);
-    const start = Math.max(0, end - count);
-    return candles.slice(start, end);
-  }, [candles, zoom, pan]);
+  useEffect(() => {
+    setZoom(1);
+    setPan(0);
+    setMeasure(null);
+    setHover(null);
+  }, [seriesKey, tfId]);
+
+  const closesAll = useMemo(() => (candles || []).map((c) => c.c), [candles]);
+  const ma7All = useMemo(() => sma(closesAll, 7), [closesAll]);
+  const ma14All = useMemo(() => sma(closesAll, 14), [closesAll]);
+
+  const { start, view } = useMemo(() => chartWindow(candles || [], zoom, pan), [candles, zoom, pan]);
 
   const geo = useMemo(() => {
+    if (!view.length) {
+      return null;
+    }
     const plotW = width - AXIS_W;
     const lo = Math.min(...view.map((c) => c.l));
     const hi = Math.max(...view.map((c) => c.h));
@@ -90,45 +87,36 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
     const slot = plotW / view.length;
     const body = Math.max(2, Math.min(10, slot * 0.7));
     const x = (i) => i * slot + slot / 2;
-    const vmax = Math.max(...view.map((c) => c.v));
+    const vmax = Math.max(...view.map((c) => c.v), 1e-9);
     const vy = (v) => H - 4 - (v / vmax) * (H - 4 - VOL_TOP);
     const priceAt = (py) => max - ((py - PAD_TOP) / (PRICE_H - PAD_TOP)) * (max - min);
-    const closes = view.map((c) => c.c);
-    const ma7 = sma(closes, 7);
-    const ma14 = sma(closes, 14);
+    const ma7 = view.map((_, i) => ma7All[start + i]);
+    const ma14 = view.map((_, i) => ma14All[start + i]);
     return { plotW, min, max, y, slot, body, x, vy, priceAt, ticks: niceTicks(min, max), ma7, ma14 };
-  }, [view, width]);
+  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP]);
+
+  if (!geo || !view.length) {
+    return <div className="py-12 text-center text-xs text-slate-500">Нет данных графика</div>;
+  }
 
   const last = view[view.length - 1];
   const lastUp = last.c >= last.o;
-  const shown = hover != null ? view[hover] : null;
+  const activeIdx = hover != null ? hover : null;
+  const shown = activeIdx != null ? view[activeIdx] : null;
+
+  const indexAt = (px) => Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot)));
 
   const onPointer = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
     if (px > geo.plotW) return setHover(null);
-    const i = Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot)));
+    const i = indexAt(px);
     setHover(i);
     if (rulerMode && measure?.p1 != null && e.buttons === 1) {
       const p2 = geo.priceAt(py);
-      setMeasure((m) => ({ ...m, p2 }));
+      setMeasure((m) => ({ ...m, p2, i2: i }));
     }
-  };
-
-  const pick = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-    if (rulerMode) {
-      const price = geo.priceAt(py);
-      if (!measure?.p1) setMeasure({ p1: price, p2: price });
-      else setMeasure(null);
-      return;
-    }
-    if (!onPickPrice) return;
-    if (py < PAD_TOP || py > PRICE_H) return;
-    onPickPrice(Number(geo.priceAt(py).toFixed(4)));
   };
 
   const measurePct =
@@ -136,7 +124,9 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
       ? (((measure.p2 - measure.p1) / measure.p1) * 100).toFixed(2)
       : null;
   const measurePts =
-    measure?.p1 != null && measure?.p2 != null ? Math.abs(measure.p2 - measure.p1) : null;
+    measure?.p1 != null && measure?.p2 != null ? measure.p2 - measure.p1 : null;
+  const measureBars =
+    measure?.i1 != null && measure?.i2 != null ? Math.abs(measure.i2 - measure.i1) : null;
 
   const timeMarks = [0.08, 0.3, 0.52, 0.74, 0.92].map((f) => Math.round(f * (view.length - 1)));
 
@@ -150,11 +140,12 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
   };
 
   return (
-    <div ref={wrapRef} className="relative select-none" style={{ touchAction: rulerMode ? "none" : "pan-y" }}>
+    <div ref={wrapRef} className="relative select-none" style={{ touchAction: rulerMode ? "none" : "pan-x pan-y" }}>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums text-slate-500">
         {shown ? (
           <>
             <span className={shown.c >= shown.o ? "text-up" : "text-down"}>{shown.c >= shown.o ? "▲" : "▼"}</span>
+            <span>{timeLabel(shown.t, tfId)}</span>
             <span>O {fmtPrice(shown.o)}</span>
             <span>H {fmtPrice(shown.h)}</span>
             <span>L {fmtPrice(shown.l)}</span>
@@ -162,10 +153,11 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
           </>
         ) : measurePct != null ? (
           <span className="text-accent-soft">
-            Δ {measurePct.replace(".", ",")}% · {fmtPrice(measurePts)} USDT
+            Δ {measurePct.replace(".", ",")}% · {fmtPrice(Math.abs(measurePts))} USDT
+            {measureBars != null ? ` · ${measureBars} св.` : ""}
           </span>
         ) : (
-          <span className="text-slate-600">{rulerMode ? "Линейка: 2 тапа по цене" : "Тап — тейк"}</span>
+          <span className="text-slate-600">{rulerMode ? "Линейка: перетащите по цене" : "Перекрестие · линейка отдельно"}</span>
         )}
       </div>
 
@@ -176,17 +168,21 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
         onPointerMove={(e) => {
           if (dragPan.current && !rulerMode) {
             const dx = e.clientX - dragPan.current.x;
+            if (Math.abs(dx) > 4) dragged.current = true;
             const shift = Math.round(-dx / 8);
             setPan(Math.max(0, Math.min(candles.length - 20, dragPan.current.pan + shift)));
           }
           onPointer(e);
         }}
         onPointerDown={(e) => {
+          dragged.current = false;
           if (rulerMode && e.button === 0) {
             const rect = e.currentTarget.getBoundingClientRect();
             const py = e.clientY - rect.top;
+            const px = e.clientX - rect.left;
             const p1 = geo.priceAt(py);
-            setMeasure({ p1, p2: p1 });
+            const i1 = indexAt(px);
+            setMeasure({ p1, p2: p1, i1, i2: i1 });
           } else if (!rulerMode && e.button === 0) {
             dragPan.current = { x: e.clientX, pan };
           }
@@ -195,7 +191,16 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
         onPointerUp={() => {
           dragPan.current = null;
         }}
-        onClick={pick}
+        onClick={(e) => {
+          if (dragged.current) return;
+          if (rulerMode) {
+            setMeasure(null);
+            return;
+          }
+          const rect = e.currentTarget.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          if (px <= geo.plotW) setHover(indexAt(px));
+        }}
         onWheel={(e) => {
           e.preventDefault();
           setZoom((z) => Math.min(4, Math.max(1, z + (e.deltaY < 0 ? 0.25 : -0.25))));
@@ -232,7 +237,7 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
 
         {view.map((c, i) => (
           <rect
-            key={`v${i}`}
+            key={`v${c.t}-${i}`}
             x={geo.x(i) - geo.body / 2}
             y={geo.vy(c.v)}
             width={geo.body}
@@ -252,7 +257,7 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
           const bottom = geo.y(Math.min(c.o, c.c));
           const bh = Math.max(1.5, bottom - top);
           return (
-            <g key={i} opacity={hover == null || hover === i ? 1 : 0.55}>
+            <g key={`c${c.t}-${i}`} opacity={hover == null || hover === i ? 1 : 0.55}>
               <line x1={geo.x(i)} x2={geo.x(i)} y1={geo.y(c.h)} y2={geo.y(c.l)} stroke={color} strokeWidth={1.2} />
               <rect x={geo.x(i) - geo.body / 2} y={top} width={geo.body} height={bh} fill={color} rx={0.5} />
             </g>
@@ -261,32 +266,18 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
 
         {measure?.p1 != null && measure?.p2 != null && (
           <g pointerEvents="none">
-            <line
-              x1={0}
-              x2={geo.plotW}
-              y1={geo.y(measure.p1)}
-              y2={geo.y(measure.p1)}
-              stroke="#A78BFA"
-              strokeDasharray="4 2"
-            />
-            <line
-              x1={0}
-              x2={geo.plotW}
-              y1={geo.y(measure.p2)}
-              y2={geo.y(measure.p2)}
-              stroke="#A78BFA"
-              strokeWidth={1.5}
-            />
-            <rect x={geo.plotW * 0.28} y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) - 10} width={96} height={18} rx={4} fill="#1e293b" />
+            <line x1={0} x2={geo.plotW} y1={geo.y(measure.p1)} y2={geo.y(measure.p1)} stroke="#A78BFA" strokeDasharray="4 2" />
+            <line x1={0} x2={geo.plotW} y1={geo.y(measure.p2)} y2={geo.y(measure.p2)} stroke="#A78BFA" strokeWidth={1.5} />
+            <rect x={geo.plotW * 0.22} y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) - 10} width={110} height={18} rx={4} fill="#1e293b" />
             <text
-              x={geo.plotW * 0.28 + 48}
+              x={geo.plotW * 0.22 + 55}
               y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) + 3}
               textAnchor="middle"
               fontSize="10"
               fill="#C4B5FD"
               className="tabular-nums"
             >
-              {measurePct}% · {fmtPrice(measurePts)}
+              {measurePct}% · {fmtPrice(Math.abs(measurePts))}
             </text>
           </g>
         )}
@@ -307,9 +298,9 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
           {fmtPrice(last.c)}
         </text>
 
-        {shown && (
+        {shown && activeIdx != null && (
           <g pointerEvents="none">
-            <line x1={geo.x(hover)} x2={geo.x(hover)} y1={0} y2={H} stroke={CROSS} strokeOpacity={0.6} strokeDasharray="2 2" />
+            <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={H} stroke={CROSS} strokeOpacity={0.6} strokeDasharray="2 2" />
             <line x1={0} x2={geo.plotW} y1={geo.y(shown.c)} y2={geo.y(shown.c)} stroke={CROSS} strokeOpacity={0.4} strokeDasharray="2 2" />
           </g>
         )}
@@ -350,7 +341,7 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
             }}
             className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
           >
-            сброс
+            К последней
           </button>
         </div>
       </div>
