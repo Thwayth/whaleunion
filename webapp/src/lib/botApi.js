@@ -15,7 +15,6 @@ function parseApiError(data, status) {
   if (data?.detail && typeof data.detail === "object") {
     return data.detail.message || JSON.stringify(data.detail);
   }
-  if (status === 402 || status === 409) return "Операция отклонена сервером";
   return `Ошибка сервера (${status})`;
 }
 

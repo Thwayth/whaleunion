@@ -126,7 +126,7 @@ class TpslBody(StrictBody):
 class OpenBody(StrictBody):
     instrument: str
     side: Literal["long", "short"]
-    leverage: int = Field(ge=1, le=125)
+    leverage: int = Field(ge=1, le=500)
     margin: Decimal
     tp: Decimal | None = None
     sl: Decimal | None = None

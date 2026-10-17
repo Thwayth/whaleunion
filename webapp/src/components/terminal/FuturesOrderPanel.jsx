@@ -15,11 +15,19 @@ function Switch({ checked, onChange, label }) {
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between py-1 text-[11px] font-medium text-slate-300"
+      className="flex w-full items-center justify-between gap-2 py-1 text-[11px] font-medium text-slate-300"
     >
-      {label}
-      <span className={`relative h-5 w-9 rounded-full ${checked ? "bg-accent" : "bg-line"}`}>
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${checked ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+      <span className="min-w-0">{label}</span>
+      <span
+        className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${
+          checked ? "bg-accent" : "bg-line"
+        }`}
+      >
+        <span
+          className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
+            checked ? "translate-x-[22px]" : "translate-x-0.5"
+          }`}
+        />
       </span>
     </button>
   );
@@ -93,14 +101,21 @@ export default function FuturesOrderPanel({ pair, notify, chartPrice }) {
   else if (!(m > 0)) errors.size = "—";
   else if (tooManyDecimals(size, sizeUnit === "usdt" ? 2 : stepDecimals(pair.step))) errors.size = "Точность";
   else if (m < 5) errors.size = "Мин. 5 USDT";
-  else if (m + (calc?.fee ?? 0) > available + 1e-9) errors.size = "Мало USDT";
+  else if (m + (calc?.fee ?? 0) > available + 1e-9) {
+    errors.size = `Недостаточно маржи (нужно ${money(m + (calc?.fee ?? 0))} с учётом комиссии)`;
+  }
+  if (lev > maxLev) errors.leverage = `Макс. плечо по паре — ${maxLev}×`;
   if (tpsl && entry > 0) {
     const t = num(tp);
     const s = num(sl);
-    if (tp && !(t > 0)) errors.tp = "TP";
-    else if (t > 0 && (long ? t <= entry : t >= entry)) errors.tp = "TP";
-    if (sl && !(s > 0)) errors.sl = "SL";
-    else if (s > 0 && calc && (long ? s <= calc.liq : s >= calc.liq)) errors.sl = "SL";
+    if (tp && !(t > 0)) errors.tp = "Укажите цену TP";
+    else if (t > 0 && (long ? t <= entry : t >= entry)) {
+      errors.tp = long ? "TP должен быть выше цены входа" : "TP должен быть ниже цены входа";
+    }
+    if (sl && !(s > 0)) errors.sl = "Укажите цену SL";
+    else if (s > 0 && (long ? s >= entry : s <= entry)) {
+      errors.sl = long ? "SL должен быть ниже цены входа" : "SL должен быть выше цены входа";
+    } else if (s > 0 && calc && (long ? s <= calc.liq : s >= calc.liq)) errors.sl = "SL за ценой ликвидации";
   }
   const valid = Object.keys(errors).length === 0;
   const show = (k) => (touched ? errors[k] : undefined);
@@ -276,8 +291,10 @@ export default function FuturesOrderPanel({ pair, notify, chartPrice }) {
         </div>
       </div>
 
+      {show("leverage") && <p className="mt-1 text-[10px] text-down">{show("leverage")}</p>}
+
       <div className="mt-2 rounded-md border border-line/50 p-2">
-        <Switch checked={tpsl} onChange={setTpsl} label="TP / SL" />
+        <Switch checked={tpsl} onChange={(v) => { setTpsl(v); if (!v) { setTp(""); setSl(""); } }} label="TP / SL" />
         {tpsl && (
           <div className="mt-2 grid grid-cols-2 gap-1.5">
             <Field label="TP" inputMode="decimal" value={tp} onChange={(e) => setTp(cleanInput(e.target.value))} error={show("tp")} />

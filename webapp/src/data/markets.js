@@ -183,6 +183,8 @@ function mulberry32(seed) {
 }
 
 export const TIMEFRAMES = [
+  { id: "1m", label: "1м", ms: 60e3, vol: 0.0018 },
+  { id: "5m", label: "5м", ms: 5 * 60e3, vol: 0.0025 },
   { id: "15m", label: "15м", ms: 15 * 60e3, vol: 0.0035 },
   { id: "1h", label: "1ч", ms: 60 * 60e3, vol: 0.007 },
   { id: "4h", label: "4ч", ms: 4 * 60 * 60e3, vol: 0.014 },

@@ -100,10 +100,12 @@ async function api(path, { method = "GET", body, idempotencyKey } = {}) {
     }
     const data = await res.json().catch(() => ({}));
     if (res.ok) return data;
-    const message =
-      data?.error?.message ||
-      (typeof data?.detail === "string" ? data.detail : Array.isArray(data?.detail) ? "Неверные данные запроса" : null) ||
-      `Ошибка сервера (${res.status})`;
+    let message = data?.error?.message;
+    if (!message && typeof data?.detail === "string") message = data.detail;
+    if (!message && Array.isArray(data?.detail)) {
+      message = data.detail.map((d) => (typeof d === "string" ? d : d.msg || d.message)).filter(Boolean).join("; ");
+    }
+    if (!message) message = `Ошибка сервера (${res.status})`;
     if (res.status >= 500 && attempt < 2) {
       lastError = new ApiError(message, res.status);
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
