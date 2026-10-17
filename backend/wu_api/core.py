@@ -90,6 +90,17 @@ class PaperExecutionProvider:
         except asyncpg.PostgresError as e:
             raise translate(e) from e
 
+    async def _mutate(self, account_id: int, sql: str, *args) -> tuple[dict, dict]:
+        """Одна транзакция: ledger-операция + снимок paper_state (без гонки с фоновым refresh)."""
+        try:
+            async with self.pool.acquire() as c:
+                async with c.transaction():
+                    result = await c.fetchval(sql, *args)
+                    snapshot = await c.fetchval("select wu.paper_state($1::bigint)", account_id)
+                    return result, snapshot
+        except asyncpg.PostgresError as e:
+            raise translate(e) from e
+
     # ---------- аккаунт ----------
 
     async def ensure_account(self, telegram_id: int, username: str | None, first_name: str | None) -> int:
@@ -106,24 +117,30 @@ class PaperExecutionProvider:
 
     async def add_funds(self, account_id, key, asset, amount):
         h = request_hash("add", {"asset": asset, "amount": amount})
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_fund($1::bigint, $2::text, $3::text, $4::text, $5::numeric, $6::numeric)",
             account_id, key, h, asset, amount, unit_price(asset))
 
     async def remove_funds(self, account_id, key, asset, amount):
         h = request_hash("remove", {"asset": asset, "amount": amount})
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_defund($1::bigint, $2::text, $3::text, $4::text, $5::numeric)",
             account_id, key, h, asset, amount)
 
     async def swap(self, account_id, key, from_asset, to_asset, amount):
         h = request_hash("swap", {"from": from_asset, "to": to_asset, "amount": amount})
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_swap($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::numeric, $7::numeric, $8::numeric, $9::numeric)",
             account_id, key, h, from_asset, to_asset, amount, unit_price(from_asset), unit_price(to_asset), SWAP_FEE)
 
     async def reset(self, account_id, key):
-        return await self._call("select wu.paper_reset($1::bigint, $2::text, $3::text)", account_id, key, request_hash("reset", {}))
+        return await self._mutate(
+            account_id,
+            "select wu.paper_reset($1::bigint, $2::text, $3::text)",
+            account_id, key, request_hash("reset", {}))
 
     # ---------- торговля ----------
 
@@ -131,7 +148,8 @@ class PaperExecutionProvider:
         i = self._instrument(instrument, "spot")
         price = unit_price(i["base"]) if i else None
         h = request_hash("spot", {"instrument": instrument, "side": side, "qty": qty, "limit": limit_price})
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_spot_order($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::numeric, $7::numeric, $8::numeric, $9::numeric)",
             account_id, key, h, instrument, side, qty, price, SPOT_FEE, limit_price)
 
@@ -140,7 +158,8 @@ class PaperExecutionProvider:
             "limit_open",
             {"instrument": instrument, "side": side, "leverage": leverage, "margin": margin, "limit": limit_price, "tp": tp, "sl": sl},
         )
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_perp_limit_place($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::int, $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::numeric)",
             account_id, key, h, instrument, side, leverage, margin, limit_price, PERP_FEE, tp, sl,
         )
@@ -150,7 +169,8 @@ class PaperExecutionProvider:
             "conditional_open",
             {"instrument": instrument, "side": side, "leverage": leverage, "margin": margin, "trigger": trigger_price, "tp": tp, "sl": sl},
         )
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_perp_conditional_place($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::int, $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::numeric)",
             account_id, key, h, instrument, side, leverage, margin, trigger_price, PERP_FEE, tp, sl,
         )
@@ -162,7 +182,8 @@ class PaperExecutionProvider:
             from .db import CoreError
             raise CoreError("WU404", "Ордер не найден")
         h = request_hash("order_cancel", {"order": str(oid)})
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_perp_open_order_cancel($1::bigint, $2::text, $3::text, $4::uuid)",
             account_id, key, h, oid,
         )
@@ -197,33 +218,23 @@ class PaperExecutionProvider:
         i = self._instrument(instrument, "perp")
         price = instrument_price(i["base"], i["contract_size"]) if i else None
         h = request_hash("open", {"instrument": instrument, "side": side, "leverage": leverage, "margin": margin, "tp": tp, "sl": sl})
-        return await self._call(
+        return await self._mutate(
+            account_id,
             "select wu.paper_perp_open($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::int, $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::numeric, $12::numeric)",
             account_id, key, h, instrument, side, leverage, margin, price, PERP_FEE, MAINT_MARGIN, tp, sl)
 
-    async def update_position_tpsl(self, account_id, position_id, tp, sl):
+    async def update_position_tpsl(self, account_id, key, position_id, tp, sl):
         try:
             pid = uuid.UUID(str(position_id))
         except ValueError:
             from .db import CoreError
             raise CoreError("WU404", "Позиция не найдена")
-        async with self.pool.acquire() as c:
-            row = await c.fetchrow(
-                "select id from wu.positions where id = $1 and account_id = $2 and status = 'open'",
-                pid,
-                account_id,
-            )
-            if not row:
-                from .db import CoreError
-                raise CoreError("WU404", "Позиция не найдена")
-            await c.execute(
-                "update wu.positions set tp = $3, sl = $4 where id = $1 and account_id = $2",
-                pid,
-                account_id,
-                tp,
-                sl,
-            )
-        return {"positionId": str(pid), "tp": tp, "sl": sl}
+        h = request_hash("tpsl", {"position": str(pid), "tp": tp, "sl": sl})
+        return await self._mutate(
+            account_id,
+            "select wu.paper_perp_tpsl_update($1::bigint, $2::text, $3::text, $4::uuid, $5::numeric, $6::numeric, $7::numeric)",
+            account_id, key, h, pid, tp, sl, MAINT_MARGIN,
+        )
 
     async def close_position(
         self,
@@ -259,17 +270,13 @@ class PaperExecutionProvider:
         if close_qty is not None:
             hash_body["qty"] = close_qty
         h = request_hash("close", hash_body) if reason == "manual" else "auto"
-        return await self._call(
-            "select wu.paper_perp_close($1::bigint, $2::text, $3::text, $4::uuid, $5::numeric, $6::numeric, $7::text, $8::numeric)",
-            account_id,
-            key,
-            h,
-            pid,
-            price,
-            PERP_FEE,
-            reason,
-            close_qty,
+        sql = (
+            "select wu.paper_perp_close($1::bigint, $2::text, $3::text, $4::uuid, $5::numeric, $6::numeric, $7::text, $8::numeric, $9::numeric)"
         )
+        args = (account_id, key, h, pid, price, PERP_FEE, reason, close_qty, MAINT_MARGIN)
+        if reason == "manual":
+            return await self._mutate(account_id, sql, *args)
+        return await self._call(sql, *args)
 
 
 class UnavailableProvider:

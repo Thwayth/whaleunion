@@ -377,9 +377,13 @@ def _bot_pnl_cap(margin: Decimal, pnl: Decimal) -> Decimal:
     return capped.quantize(Decimal("0.01"))
 
 
-async def _with_state(account_id: int, result: dict) -> Response:
-    snapshot = await _provider().state(account_id)
-    return respond({"result": result, "state": snapshot, "serverTime": int(time.time() * 1000)})
+async def _with_state(account_id: int, result: dict | tuple) -> Response:
+    if isinstance(result, tuple):
+        payload, snapshot = result
+    else:
+        payload = result
+        snapshot = await _provider().state(account_id)
+    return respond({"result": payload, "state": snapshot, "serverTime": int(time.time() * 1000)})
 
 
 # ---------------------------------------------------------------- маршруты
@@ -1074,8 +1078,9 @@ async def paper_update_tpsl(
     position_id: str,
     body: TpslBody,
     account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
 ):
-    result = await _provider().update_position_tpsl(account_id, position_id, body.tp, body.sl)
+    result = await _provider().update_position_tpsl(account_id, key, position_id, body.tp, body.sl)
     return await _with_state(account_id, result)
 
 

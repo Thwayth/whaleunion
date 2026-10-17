@@ -318,6 +318,8 @@ export default function BottomDock({ notify, filterSymbol }) {
             {t.label}
             {t.id === "positions" && posList.length > 0 ? ` (${posList.length})` : ""}
             {t.id === "orders" && orderList.length > 0 ? ` (${orderList.length})` : ""}
+            {t.id === "orderHist" && orderHist.length > 0 ? ` (${orderHist.length})` : ""}
+            {t.id === "trades" && tradeHist.length > 0 ? ` (${tradeHist.length})` : ""}
           </button>
         ))}
       </div>

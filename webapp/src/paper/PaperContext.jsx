@@ -288,7 +288,7 @@ export function PaperProvider({ children }) {
         const data = await api(path, {
           method,
           body: method === "GET" ? undefined : body,
-          idempotencyKey: method === "POST" ? idempotencyKey : undefined,
+          idempotencyKey: method !== "GET" ? idempotencyKey : undefined,
         });
         apply(data, seq, { force: true });
         reqSeq.current = Math.max(reqSeq.current, seq);

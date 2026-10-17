@@ -303,6 +303,38 @@ describe("paper-фьючерсы", () => {
     expect(await errnoOf(sql`select wu.paper_perp_close(${acc}, ${key()}, 'x', ${o.positionId}::uuid, 141, ${FEE_PERP}, 'manual')`)).toBe("WU409");
   });
 
+  test("TP/SL: идемпотентность и валидация", async () => {
+    const acc = await newAccount();
+    const open = await call(
+      sql`select wu.paper_perp_open(${acc}, ${key()}, 'x', 'BTC-USDT-PERP', 'long', 10, 500, 62000, ${FEE_PERP}, ${MMR}, null, null) as r`,
+    );
+    const k = key();
+    const h = "tpsl-hash";
+    const r1 = await call(
+      sql`select wu.paper_perp_tpsl_update(${acc}, ${k}, ${h}, ${open.positionId}::uuid, 65000, 60000, ${MMR}) as r`,
+    );
+    expect(r1.type).toBe("fut_tpsl");
+    const r2 = await call(
+      sql`select wu.paper_perp_tpsl_update(${acc}, ${k}, ${h}, ${open.positionId}::uuid, 65000, 60000, ${MMR}) as r`,
+    );
+    expect(r2.replayed).toBe(true);
+    expect(await errnoOf(sql`select wu.paper_perp_tpsl_update(${acc}, ${k}, 'other', ${open.positionId}::uuid, 65000, 60000, ${MMR})`)).toBe(
+      "WU409",
+    );
+  });
+
+  test("reset отменяет открытые limit-ордера", async () => {
+    const acc = await newAccount();
+    await call(
+      sql`select wu.paper_perp_limit_place(${acc}, ${key()}, 'x', 'BTC-USDT-PERP', 'long', 10, 100, 50000, ${FEE_PERP}, null, null) as r`,
+    );
+    const [st1] = await sql`select wu.paper_state(${acc}) as s`;
+    expect(st1.s.orders).toHaveLength(1);
+    await call(sql`select wu.paper_reset(${acc}, ${key()}, 'x') as r`);
+    const [st2] = await sql`select wu.paper_state(${acc}) as s`;
+    expect(st2.s.orders).toHaveLength(0);
+  });
+
   test("валидация открытия: плечо, TP/SL, маржа больше баланса, 1000-контракт", async () => {
     const acc = await newAccount();
     expect(await errnoOf(sql`select wu.paper_perp_open(${acc}, ${key()}, 'x', 'BTC-USDT-PERP', 'long', 500, 100, 62000, ${FEE_PERP}, ${MMR}, null, null)`)).toBe("WU400");
