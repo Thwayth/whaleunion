@@ -434,6 +434,8 @@ async def market_mexc_kline(
     interval: str = "15m",
     limit: int = 120,
     mult: float = 1.0,
+    endTime: int | None = None,
+    startTime: int | None = None,
 ):
     cb = (contractBase or base).upper()
     b = base.upper()
@@ -441,8 +443,14 @@ async def market_mexc_kline(
         raise HTTPException(400, "Неверный символ")
     if interval not in ("1m", "5m", "15m", "1h", "4h", "1d"):
         raise HTTPException(400, "Неверный интервал")
+    if endTime is not None and endTime < 1:
+        raise HTTPException(400, "endTime должен быть unix-ms")
+    if startTime is not None and startTime < 1:
+        raise HTTPException(400, "startTime должен быть unix-ms")
     try:
-        return await mexc.get_klines(kind, b, cb, interval, limit=limit, mult=mult)
+        return await mexc.get_klines(
+            kind, b, cb, interval, limit=limit, mult=mult, end_ms=endTime, start_ms=startTime
+        )
     except Exception as e:
         log.warning("market_mexc_kline: %s", e)
         raise HTTPException(503, "Свечи временно недоступны") from e

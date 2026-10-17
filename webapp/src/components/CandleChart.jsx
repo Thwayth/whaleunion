@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
-import { chartWindow, sma } from "../lib/chartMath";
+import { atChartLeftEdge, chartWindow, sma } from "../lib/chartMath";
 
 const UP = "#0ECB81";
 const DOWN = "#F6465D";
@@ -39,7 +39,16 @@ function niceTicks(min, max, count = 6) {
   return ticks;
 }
 
-export default function CandleChart({ candles, tfId, levels = [], height, seriesKey }) {
+export default function CandleChart({
+  candles,
+  tfId,
+  levels = [],
+  height,
+  seriesKey,
+  loadOlder,
+  historyLoading = false,
+  hasMoreHistory = true,
+}) {
   const { H, PRICE_H, VOL_TOP } = layout(height);
   const wrapRef = useRef(null);
   const pinchRef = useRef(null);
@@ -51,6 +60,7 @@ export default function CandleChart({ candles, tfId, levels = [], height, series
   const [measure, setMeasure] = useState(null);
   const dragPan = useRef(null);
   const dragged = useRef(false);
+  const historyReqRef = useRef(false);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -72,6 +82,19 @@ export default function CandleChart({ candles, tfId, levels = [], height, series
   const ma14All = useMemo(() => sma(closesAll, 14), [closesAll]);
 
   const { start, view } = useMemo(() => chartWindow(candles || [], zoom, pan), [candles, zoom, pan]);
+
+  useEffect(() => {
+    if (!loadOlder || !hasMoreHistory || historyLoading || historyReqRef.current) return;
+    if (!atChartLeftEdge(candles || [], zoom, pan)) return;
+    historyReqRef.current = true;
+    loadOlder()
+      .then((added) => {
+        if (added > 0) setPan((p) => p + added);
+      })
+      .finally(() => {
+        historyReqRef.current = false;
+      });
+  }, [candles, zoom, pan, loadOlder, hasMoreHistory, historyLoading]);
 
   const geo = useMemo(() => {
     if (!view.length) {
@@ -170,7 +193,9 @@ export default function CandleChart({ candles, tfId, levels = [], height, series
             const dx = e.clientX - dragPan.current.x;
             if (Math.abs(dx) > 4) dragged.current = true;
             const shift = Math.round(-dx / 8);
-            setPan(Math.max(0, Math.min(candles.length - 20, dragPan.current.pan + shift)));
+            const { count } = chartWindow(candles, zoom, dragPan.current.pan);
+            const maxPan = Math.max(0, candles.length - count);
+            setPan(Math.max(0, Math.min(maxPan, dragPan.current.pan + shift)));
           }
           onPointer(e);
         }}
@@ -312,9 +337,10 @@ export default function CandleChart({ candles, tfId, levels = [], height, series
         ))}
       </svg>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
-        <div className="flex gap-1 text-[9px] text-slate-500">
+        <div className="flex items-center gap-2 text-[9px] text-slate-500">
           <span style={{ color: MA7 }}>MA7</span>
           <span style={{ color: MA14 }}>MA14</span>
+          {historyLoading && <span className="text-accent-soft">История…</span>}
         </div>
         <div className="flex gap-1">
           <button

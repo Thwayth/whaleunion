@@ -441,6 +441,9 @@ async def get_klines(
     interval: str,
     limit: int = 120,
     mult: float = 1.0,
+    *,
+    end_ms: int | None = None,
+    start_ms: int | None = None,
 ) -> dict:
     aiohttp = __import__("aiohttp")
     limit = max(20, min(int(limit), 500))
@@ -450,18 +453,30 @@ async def get_klines(
             sym = f"{contract_base}_USDT"
             mexc_iv = _KLINE_TF_FUTURES.get(interval, "Min15")
             url = f"https://contract.mexc.com/api/v1/contract/kline/{sym}?interval={mexc_iv}"
+            if end_ms is not None:
+                url += f"&end={int(end_ms // 1000)}"
+            elif start_ms is not None:
+                url += f"&start={int(start_ms // 1000)}"
             raw = await _fetch_json(session, url)
             if not isinstance(raw, dict) or not raw.get("success"):
                 raise RuntimeError("kline unavailable")
             candles = _candles_from_futures_kline(raw.get("data") or {}, m)
+            if end_ms is not None:
+                candles = [c for c in candles if c["t"] < end_ms]
             if len(candles) > limit:
                 candles = candles[-limit:]
         else:
             sym = f"{base}USDT"
             spot_iv = _KLINE_TF_SPOT.get(interval, "15m")
             url = f"https://api.mexc.com/api/v3/klines?symbol={sym}&interval={spot_iv}&limit={limit}"
+            if end_ms is not None:
+                url += f"&endTime={int(end_ms - 1)}"
+            if start_ms is not None:
+                url += f"&startTime={int(start_ms)}"
             rows = await _fetch_json(session, url)
             candles = _candles_from_spot_kline(rows if isinstance(rows, list) else [], m)
+            if end_ms is not None:
+                candles = [c for c in candles if c["t"] < end_ms]
             if len(candles) > limit:
                 candles = candles[-limit:]
     return {

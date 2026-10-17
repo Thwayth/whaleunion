@@ -19,5 +19,23 @@ export function chartWindow(candles, zoom, pan) {
   const count = Math.max(20, Math.round(n / zoom));
   const end = Math.max(count, n - pan);
   const start = Math.max(0, end - count);
-  return { start, end, view: candles.slice(start, end) };
+  return { start, end, count, view: candles.slice(start, end) };
+}
+
+/** Объединить серии по времени `t`; при совпадении берём более свежий объект из incoming. */
+export function mergeCandleSeries(existing, incoming) {
+  const map = new Map();
+  for (const c of existing || []) map.set(c.t, c);
+  for (const c of incoming || []) map.set(c.t, c);
+  return [...map.values()].sort((a, b) => a.t - b.t);
+}
+
+/** Пользователь дотянул pan до левого края загруженной истории. */
+export function atChartLeftEdge(candles, zoom, pan, slack = 1) {
+  const n = candles?.length || 0;
+  if (n < 2) return false;
+  const { start, count } = chartWindow(candles, zoom, pan);
+  if (start !== 0) return false;
+  const maxPan = Math.max(0, n - count);
+  return pan >= maxPan - slack;
 }

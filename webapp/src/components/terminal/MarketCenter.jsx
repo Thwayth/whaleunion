@@ -78,7 +78,11 @@ export default function MarketCenter({ pair, isFutures, levels, depth, depthLive
   const [centerTab, setCenterTab] = useState("chart");
   const [tf, setTf] = useState("15m");
   const kind = isFutures ? "futures" : "spot";
-  const { candles, status: feedStatus, lastClose } = useMexcKlines(pair, tf, kind);
+  const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory } = useMexcKlines(
+    pair,
+    tf,
+    kind,
+  );
 
   useEffect(() => {
     if (lastClose != null && onLastPrice) onLastPrice(lastClose);
@@ -117,7 +121,16 @@ export default function MarketCenter({ pair, isFutures, levels, depth, depthLive
               </button>
             ))}
           </div>
-          <CandleChart candles={candles} tfId={tf} levels={levels} height={260} seriesKey={seriesKey} />
+          <CandleChart
+            candles={candles}
+            tfId={tf}
+            levels={levels}
+            height={260}
+            seriesKey={seriesKey}
+            loadOlder={loadOlder}
+            historyLoading={historyLoading}
+            hasMoreHistory={hasMoreHistory}
+          />
         </>
       )}
       {centerTab === "depth" && <DepthPanel pair={pair} depth={depth} live={depthLive} />}
