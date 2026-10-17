@@ -130,10 +130,11 @@ export default function FuturesOrderPanel({ pair, notify }) {
     setServerError(null);
     if (!valid) return haptic("medium");
     if (orderType === "conditional") {
-      haptic("light");
-      notify("Conditional-ордера исполняются как лимит после триггера (упрощённо — лимит по цене)");
+      haptic("medium");
+      setServerError("Conditional (стоп) — следующий этап. Сейчас доступны Market и Limit.");
+      return;
     }
-    const r = await paperCtx.run("openFutures", {
+    const payload = {
       base: pair.base,
       contractBase: pair.contractBase,
       mult: pair.mult,
@@ -142,7 +143,11 @@ export default function FuturesOrderPanel({ pair, notify }) {
       margin: m,
       tp: tpsl && num(tp) > 0 ? num(tp) : null,
       sl: tpsl && num(sl) > 0 ? num(sl) : null,
-    });
+    };
+    const r =
+      orderType === "limit"
+        ? await paperCtx.run("limitFutures", { ...payload, limitPrice: num(limitPrice) })
+        : await paperCtx.run("openFutures", payload);
     if (r.ignored) return;
     if (!r.ok) {
       haptic("medium");
@@ -150,7 +155,11 @@ export default function FuturesOrderPanel({ pair, notify }) {
       return;
     }
     hapticSuccess();
-    notify(`${pair.contractBase} ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(r.record.entry)}`);
+    if (orderType === "limit") {
+      notify(`Limit ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(num(limitPrice))} · в «Ордера»`);
+    } else {
+      notify(`${pair.contractBase} ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(r.record.entry)}`);
+    }
     setSize("");
     setTp("");
     setSl("");

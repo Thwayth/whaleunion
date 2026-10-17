@@ -131,6 +131,15 @@ class OpenBody(StrictBody):
     tp: Decimal | None = None
     sl: Decimal | None = None
 
+
+class PerpLimitBody(OpenBody):
+    limitPrice: Decimal
+
+    @field_validator("limitPrice", mode="before")
+    @classmethod
+    def _v_limit_price(cls, v):
+        return _money(v)
+
     @field_validator("margin", mode="before")
     @classmethod
     def _v_margin(cls, v):
@@ -955,6 +964,46 @@ async def paper_open_position(
     result = await _provider().open_position(
         account_id, key, body.instrument, body.side, body.leverage, body.margin, body.tp, body.sl
     )
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/perp/orders")
+async def paper_perp_limit_order(
+    body: PerpLimitBody,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    if state.pool:
+        await mexc.ensure_perp_instrument(state.pool, body.instrument)
+        if state.paper:
+            await state.paper.load_instruments()
+    cap = mexc.max_leverage_for_instrument(body.instrument)
+    inst = state.paper._instrument(body.instrument, "perp") if state.paper else None
+    db_cap = int(inst["max_leverage"]) if inst else None
+    effective_cap = min(500, cap if cap is not None else (db_cap if db_cap is not None else 500))
+    if body.leverage > effective_cap:
+        raise HTTPException(400, f"Плечо выше max ({effective_cap}×)")
+    result = await _provider().place_perp_limit(
+        account_id,
+        key,
+        body.instrument,
+        body.side,
+        body.leverage,
+        body.margin,
+        body.limitPrice,
+        body.tp,
+        body.sl,
+    )
+    return await _with_state(account_id, result)
+
+
+@app.post("/api/paper/perp/orders/{order_id}/cancel")
+async def paper_perp_limit_cancel(
+    order_id: str,
+    account_id: int = Depends(current_account),
+    key: str = Depends(idempotency_key),
+):
+    result = await _provider().cancel_perp_limit(account_id, key, order_id)
     return await _with_state(account_id, result)
 
 

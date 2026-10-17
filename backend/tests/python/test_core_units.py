@@ -24,7 +24,7 @@ if "asyncpg" not in sys.modules:
 from wu_api.auth import AuthError, sign_init_data, verify_init_data  # noqa: E402
 from wu_api.core import request_hash  # noqa: E402
 from wu_api.prices import instrument_price, unit_price  # noqa: E402
-from wu_api.triggers import check_trigger  # noqa: E402
+from wu_api.triggers import check_limit_fill, check_trigger  # noqa: E402
 from wu_api.mexc import _candles_from_futures_kline, _candles_from_spot_kline  # noqa: E402
 
 TOKEN = "123456:TEST-token-for-unit-tests"
@@ -93,6 +93,14 @@ class PricesTest(unittest.TestCase):
     def test_thousand_contract(self):
         t = 1_791_462_000_000
         self.assertEqual(instrument_price("PEPE", Decimal(1000), t), unit_price("PEPE", t) * 1000)
+
+
+class LimitFillTest(unittest.TestCase):
+    def test_long_short_limits(self):
+        self.assertTrue(check_limit_fill("long", 99, 100))
+        self.assertFalse(check_limit_fill("long", 101, 100))
+        self.assertTrue(check_limit_fill("short", 101, 100))
+        self.assertFalse(check_limit_fill("short", 99, 100))
 
 
 class TriggerTest(unittest.TestCase):

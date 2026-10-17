@@ -126,6 +126,41 @@ class PaperExecutionProvider:
             "select wu.paper_spot_order($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::numeric, $7::numeric, $8::numeric, $9::numeric)",
             account_id, key, h, instrument, side, qty, price, SPOT_FEE, limit_price)
 
+    async def place_perp_limit(self, account_id, key, instrument, side, leverage, margin, limit_price, tp, sl):
+        h = request_hash(
+            "limit_open",
+            {"instrument": instrument, "side": side, "leverage": leverage, "margin": margin, "limit": limit_price, "tp": tp, "sl": sl},
+        )
+        return await self._call(
+            "select wu.paper_perp_limit_place($1::bigint, $2::text, $3::text, $4::text, $5::text, $6::int, $7::numeric, $8::numeric, $9::numeric, $10::numeric, $11::numeric)",
+            account_id, key, h, instrument, side, leverage, margin, limit_price, PERP_FEE, tp, sl,
+        )
+
+    async def cancel_perp_limit(self, account_id, key, order_id):
+        try:
+            oid = uuid.UUID(str(order_id))
+        except ValueError:
+            from .db import CoreError
+            raise CoreError("WU404", "Ордер не найден")
+        h = request_hash("limit_cancel", {"order": str(oid)})
+        return await self._call(
+            "select wu.paper_perp_limit_cancel($1::bigint, $2::text, $3::text, $4::uuid)",
+            account_id, key, h, oid,
+        )
+
+    async def fill_perp_limit(self, account_id, order_id, price):
+        try:
+            oid = uuid.UUID(str(order_id))
+        except ValueError:
+            from .db import CoreError
+            raise CoreError("WU404", "Ордер не найден")
+        key = f"auto:limit:{oid}"
+        h = request_hash("limit_fill", {"order": str(oid), "price": price})
+        return await self._call(
+            "select wu.paper_perp_limit_fill($1::bigint, $2::text, $3::text, $4::uuid, $5::numeric, $6::numeric, $7::numeric)",
+            account_id, key, h, oid, price, PERP_FEE, MAINT_MARGIN,
+        )
+
     async def open_position(self, account_id, key, instrument, side, leverage, margin, tp, sl):
         i = self._instrument(instrument, "perp")
         price = instrument_price(i["base"], i["contract_size"]) if i else None

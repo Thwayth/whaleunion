@@ -70,7 +70,25 @@ function adaptState(s) {
     symbol: h.symbol ? String(h.symbol).replace(/-PERP$/, "").replace("-", "") : h.symbol,
     leverage: h.leverage != null ? Number(h.leverage) : h.leverage,
   }));
-  return { holdings: withoutSeed(holdings), positions, history };
+  const orders = (st.orders ?? []).map((o) => ({
+    id: o.id,
+    instrument: o.instrument,
+    base: o.base,
+    mult: o.contractSize ?? 1,
+    contractBase: String(o.instrument || "").replace(/-USDT-PERP$/, ""),
+    symbol: String(o.instrument || "").replace(/-PERP$/, "").replace("-", ""),
+    side: o.side,
+    leverage: Number(o.leverage),
+    margin: o.margin,
+    qty: o.qty,
+    limitPrice: o.limitPrice,
+    fee: o.fee,
+    tp: o.tp ?? null,
+    sl: o.sl ?? null,
+    status: o.status,
+    createdAt: o.createdAt,
+  }));
+  return { holdings: withoutSeed(holdings), positions, orders, history };
 }
 
 class ApiError extends Error {
@@ -137,6 +155,19 @@ const OPS = {
       sl: plain(i.sl, 12),
     },
   ],
+  limitFutures: (i) => [
+    "/api/paper/perp/orders",
+    {
+      instrument: `${i.contractBase ?? i.base}-USDT-PERP`,
+      side: i.side,
+      leverage: i.leverage,
+      margin: plain(i.margin, 2),
+      limitPrice: plain(i.limitPrice, 12),
+      tp: plain(i.tp, 12),
+      sl: plain(i.sl, 12),
+    },
+  ],
+  cancelLimitOrder: (i) => [`/api/paper/perp/orders/${encodeURIComponent(i.orderId)}/cancel`, {}],
   closeFutures: (i) => [`/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/close`, {}],
   updateTpsl: (i) => [
     `/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/tpsl`,
@@ -145,7 +176,7 @@ const OPS = {
   ],
 };
 
-const EMPTY = { holdings: {}, positions: [], history: [] };
+const EMPTY = { holdings: {}, positions: [], orders: [], history: [] };
 const Ctx = createContext(null);
 
 export function PaperProvider({ children }) {
@@ -212,9 +243,9 @@ export function PaperProvider({ children }) {
     if (status !== "ready") return;
     const id = setInterval(() => {
       if (!busyRef.current && document.visibilityState !== "hidden") refresh();
-    }, state.positions.length ? POLL_OPEN_MS : POLL_IDLE_MS);
+    }, state.positions.length || state.orders.length ? POLL_OPEN_MS : POLL_IDLE_MS);
     return () => clearInterval(id);
-  }, [status, state.positions.length, refresh]);
+  }, [status, state.positions.length, state.orders.length, refresh]);
 
   /** Выполнить операцию на сервере. Возвращает { ok, record } | { ok: false, error } | { ignored }. */
   const run = useCallback(
@@ -260,6 +291,7 @@ export function PaperProvider({ children }) {
       statusMessage,
       holdings,
       positions: state.positions,
+      orders: state.orders,
       history: state.history,
       ...v,
       busy,

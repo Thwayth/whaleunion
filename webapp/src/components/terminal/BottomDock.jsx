@@ -79,15 +79,12 @@ function PositionRow({ p, now, onClose, onSaveTpsl, busy }) {
           </button>
         </div>
       ) : (
-        <div className="mt-2 grid grid-cols-3 gap-1.5">
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
           <button type="button" disabled={busy} onClick={() => onClose(p.id)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-200">
             Закрыть
           </button>
           <button type="button" onClick={() => setEdit(true)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-400">
             TP/SL
-          </button>
-          <button type="button" disabled className="rounded border border-line/50 py-1.5 text-[10px] text-slate-600">
-            Лимит (скоро)
           </button>
         </div>
       )}
@@ -95,12 +92,54 @@ function PositionRow({ p, now, onClose, onSaveTpsl, busy }) {
   );
 }
 
+function OrderRow({ o, onCancel, busy }) {
+  const long = o.side === "long";
+  return (
+    <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <span className="font-semibold text-white">{o.symbol}</span>
+          <span className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${long ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}>
+            Limit · {long ? "Long" : "Short"} {o.leverage}×
+          </span>
+        </div>
+        <span className="text-[10px] font-semibold uppercase text-amber-400/90">{o.status === "open" ? "Open" : o.status}</span>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-x-2 tabular-nums text-slate-400">
+        <div>
+          <div className="text-[9px] uppercase text-slate-600">Цена</div>
+          {fmtPrice(o.limitPrice)}
+        </div>
+        <div>
+          <div className="text-[9px] uppercase text-slate-600">Маржа</div>
+          {fmtUsd(o.margin)}
+        </div>
+        <div>
+          <div className="text-[9px] uppercase text-slate-600">Qty</div>
+          {(o.qty ?? 0).toFixed(4)}
+        </div>
+      </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onCancel(o.id)}
+        className="mt-2 w-full rounded border border-line py-1.5 text-[10px] font-semibold text-slate-300"
+      >
+        Отменить
+      </button>
+    </div>
+  );
+}
+
 export default function BottomDock({ notify, filterSymbol }) {
-  const { positions, history, holdings, now, run, busy } = usePaper();
+  const { positions, orders, history, holdings, now, run, busy } = usePaper();
   const [tab, setTab] = useState("positions");
 
   const posList = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
-  const orderHist = history.filter((h) => h.type === "fut_open" || h.type === "spot_buy" || h.type === "spot_sell");
+  const orderList = filterSymbol ? orders.filter((o) => o.symbol === filterSymbol) : orders;
+  const orderHist = history.filter((h) =>
+    ["fut_open", "fut_limit_place", "fut_limit_cancel", "fut_limit_fill", "spot_buy", "spot_sell"].includes(h.type),
+  );
   const tradeHist = history.filter((h) => h.type === "fut_close" || h.type?.startsWith("spot"));
 
   const close = async (id) => {
@@ -116,6 +155,14 @@ export default function BottomDock({ notify, filterSymbol }) {
     if (r.ok) {
       hapticSuccess();
       notify?.("TP/SL обновлены");
+    } else if (!r.ignored) notify?.(r.error);
+  };
+
+  const cancelOrder = async (orderId) => {
+    const r = await run("cancelLimitOrder", { orderId });
+    if (r.ok) {
+      hapticSuccess();
+      notify?.("Лимитный ордер отменён · маржа возвращена");
     } else if (!r.ignored) notify?.(r.error);
   };
 
@@ -138,6 +185,7 @@ export default function BottomDock({ notify, filterSymbol }) {
           >
             {t.label}
             {t.id === "positions" && posList.length > 0 ? ` (${posList.length})` : ""}
+            {t.id === "orders" && orderList.length > 0 ? ` (${orderList.length})` : ""}
           </button>
         ))}
       </div>
@@ -150,15 +198,20 @@ export default function BottomDock({ notify, filterSymbol }) {
             <p className="px-3 py-8 text-center text-sm text-slate-500">Нет открытых позиций</p>
           ))}
 
-        {tab === "orders" && (
-          <p className="px-3 py-8 text-center text-sm text-slate-500">Активных лимитных ордеров нет · этап 2</p>
-        )}
+        {tab === "orders" &&
+          (orderList.length ? (
+            orderList.map((o) => <OrderRow key={o.id} o={o} onCancel={cancelOrder} busy={busy} />)
+          ) : (
+            <p className="px-3 py-8 text-center text-sm text-slate-500">Нет активных лимитных ордеров</p>
+          ))}
 
         {tab === "orderHist" &&
           (orderHist.length ? (
             orderHist.slice(0, 40).map((h) => (
               <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px] text-slate-400">
-                <span className="text-slate-200">{h.type}</span> · {h.symbol || h.asset} · {new Date(h.timestamp).toLocaleString("ru-RU")}
+                <span className="text-slate-200">{h.type}</span> · {h.symbol || h.asset}
+                {h.limitPrice != null ? ` · ${fmtPrice(h.limitPrice)}` : h.entry != null ? ` · ${fmtPrice(h.entry)}` : ""}
+                {h.status ? ` · ${h.status}` : ""} · {new Date(h.timestamp).toLocaleString("ru-RU")}
               </div>
             ))
           ) : (
@@ -169,7 +222,9 @@ export default function BottomDock({ notify, filterSymbol }) {
           (tradeHist.length ? (
             tradeHist.slice(0, 40).map((h) => (
               <div key={h.id} className="flex justify-between border-b border-line/30 px-3 py-2 text-[11px]">
-                <span className="text-slate-300">{h.symbol} {h.side}</span>
+                <span className="text-slate-300">
+                  {h.symbol} {h.side}
+                </span>
                 <span className={h.pnl >= 0 ? "text-up" : "text-down"}>{h.pnl != null ? signed(h.pnl) : "—"}</span>
               </div>
             ))

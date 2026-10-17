@@ -24,7 +24,39 @@ def check_trigger(side: str, mark, liq, tp, sl):
     return None
 
 
+def check_limit_fill(side: str, mark, limit_price) -> bool:
+    if side == "long":
+        return mark <= limit_price
+    return mark >= limit_price
+
+
+async def run_limit_fills(provider: PaperExecutionProvider) -> int:
+    async with provider.pool.acquire() as c:
+        rows = await c.fetch(
+            "select o.id, o.account_id, o.perp_side, o.limit_price, i.base, i.contract_size "
+            "from wu.orders o join wu.instruments i on i.symbol = o.instrument "
+            "where o.status = 'open' and o.type = 'limit' and o.intent = 'open' and o.perp_side is not null"
+        )
+    filled = 0
+    for r in rows:
+        mark = instrument_price(r["base"], r["contract_size"])
+        if mark is None:
+            continue
+        if not check_limit_fill(r["perp_side"], mark, r["limit_price"]):
+            continue
+        try:
+            await provider.fill_perp_limit(r["account_id"], str(r["id"]), r["limit_price"])
+            filled += 1
+        except CoreError as e:
+            if e.code != "WU409":
+                log.warning("limit-fill %s failed: %s", r["id"], e.message)
+        except Exception:
+            log.exception("limit-fill %s crashed", r["id"])
+    return filled
+
+
 async def run_once(provider: PaperExecutionProvider) -> int:
+    await run_limit_fills(provider)
     async with provider.pool.acquire() as c:
         rows = await c.fetch(
             "select p.id, p.account_id, p.side, p.liq_price, p.tp, p.sl, i.base, i.contract_size "
