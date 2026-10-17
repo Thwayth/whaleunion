@@ -26,8 +26,7 @@ function FuturesBalanceStrip() {
 
 /** Bybit Pro–раскладка (mobile-first): шапка → график → стакан+лента | ордер → dock позиций. */
 export default function FuturesTerminal({ pair, positions, onOpenPicker, notify }) {
-  if (!pair?.base) return null;
-  const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair, "futures");
+  const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
   const { pairKey, snapshot } = useChartPair(pair, "futures");
   const openPositions = positions || [];
   const [lastPrice, setLastPrice] = useState(null);
@@ -52,6 +51,8 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
       pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
     ].filter(Boolean);
   }, [openPositions, pair?.symbol, pair?.contractBase]);
+
+  if (!pair?.base) return null;
 
   return (
     <div className="-mx-4 flex flex-col bg-[#0B0E11] text-slate-100">
