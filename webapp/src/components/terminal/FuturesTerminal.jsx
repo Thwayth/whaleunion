@@ -56,7 +56,10 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
   if (!pair?.base) return null;
 
   return (
-    <div className="-mx-4 flex flex-col text-slate-100" style={{ background: TERMINAL.bg }}>
+    <div
+      className="-mx-4 flex flex-col overscroll-contain text-slate-100"
+      style={{ background: TERMINAL.bg, touchAction: "pan-y" }}
+    >
       <InstrumentBar
         pair={pair}
         isFutures

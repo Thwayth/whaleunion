@@ -17,6 +17,11 @@ export function initTelegram() {
   } catch {
     /* старые клиенты Telegram не поддерживают — не критично */
   }
+  try {
+    tg.disableVerticalSwipes?.();
+  } catch {
+    /* Bot API 7.7+ */
+  }
 }
 
 /** Пользователь из initDataUnsafe — ТОЛЬКО для отображения имени/аватара.

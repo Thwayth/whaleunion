@@ -60,9 +60,14 @@ function CandleChart({
   const [rulerMode, setRulerMode] = useState(false);
   const [measure, setMeasure] = useState(null);
   const dragPan = useRef(null);
+  const touchPan = useRef(null);
   const dragged = useRef(false);
   const historyReqRef = useRef(false);
   const yDomainRef = useRef({ key: "", min: 0, max: 1 });
+  const panRef = useRef(pan);
+  const zoomRef = useRef(zoom);
+  panRef.current = pan;
+  zoomRef.current = zoom;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -71,6 +76,61 @@ function CandleChart({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const applyPanDx = (dx, basePan) => {
+      if (Math.abs(dx) > 3) dragged.current = true;
+      const shift = Math.round(-dx / 8);
+      const { count } = chartWindow(series, zoomRef.current, basePan);
+      const maxPan = Math.max(0, series.length - count);
+      setPan(Math.max(0, Math.min(maxPan, basePan + shift)));
+    };
+    const onTouchStart = (e) => {
+      if (e.touches.length === 1 && !rulerMode) {
+        touchPan.current = { x: e.touches[0].clientX, pan: panRef.current };
+        e.preventDefault();
+      }
+      if (e.touches.length === 2) {
+        const d = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY,
+        );
+        pinchRef.current = { d, z: zoomRef.current };
+        e.preventDefault();
+      }
+    };
+    const onTouchMove = (e) => {
+      if (e.touches.length === 1 && touchPan.current && !rulerMode) {
+        e.preventDefault();
+        applyPanDx(e.touches[0].clientX - touchPan.current.x, touchPan.current.pan);
+      }
+      if (e.touches.length === 2 && pinchRef.current) {
+        e.preventDefault();
+        const d = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY,
+        );
+        const ratio = d / pinchRef.current.d;
+        setZoom(Math.min(4, Math.max(1, pinchRef.current.z * ratio)));
+      }
+    };
+    const onTouchEnd = () => {
+      touchPan.current = null;
+      pinchRef.current = null;
+    };
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd);
+    el.addEventListener("touchcancel", onTouchEnd);
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, [series, rulerMode]);
 
   useEffect(() => {
     setZoom(1);
@@ -180,7 +240,7 @@ function CandleChart({
     <div
       ref={wrapRef}
       className="relative select-none rounded-md"
-      style={{ touchAction: rulerMode ? "none" : "pan-x pan-y", background: TERMINAL.bg }}
+      style={{ touchAction: "none", overscrollBehavior: "contain", background: TERMINAL.bg }}
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums text-slate-500">
         {rulerMode && measureReady ? (
@@ -218,6 +278,12 @@ function CandleChart({
           onPointer(e);
         }}
         onPointerDown={(e) => {
+          e.preventDefault();
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
           dragged.current = false;
           if (rulerMode && e.button === 0) {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -231,8 +297,13 @@ function CandleChart({
           }
           onPointer(e);
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
           dragPan.current = null;
+          try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
         }}
         onClick={(e) => {
           if (dragged.current) return;
@@ -247,23 +318,6 @@ function CandleChart({
         onWheel={(e) => {
           e.preventDefault();
           setZoom((z) => Math.min(4, Math.max(1, z + (e.deltaY < 0 ? 0.25 : -0.25))));
-        }}
-        onTouchStart={(e) => {
-          if (e.touches.length === 2) {
-            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            pinchRef.current = { d, z: zoom };
-          }
-        }}
-        onTouchMove={(e) => {
-          if (e.touches.length === 2 && pinchRef.current) {
-            e.preventDefault();
-            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-            const ratio = d / pinchRef.current.d;
-            setZoom(Math.min(4, Math.max(1, pinchRef.current.z * ratio)));
-          }
-        }}
-        onTouchEnd={() => {
-          pinchRef.current = null;
         }}
         onPointerLeave={() => setHover(null)}
         role="img"

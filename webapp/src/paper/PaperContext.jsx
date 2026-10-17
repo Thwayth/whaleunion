@@ -216,9 +216,10 @@ export function PaperProvider({ children }) {
   const appliedSeq = useRef(0);
   const [lastAuto, setLastAuto] = useState(null);
 
-  const apply = useCallback((data, seq) => {
-    if (seq < appliedSeq.current) return false; // устаревший ответ
-    appliedSeq.current = seq;
+  const apply = useCallback((data, seq, opts = {}) => {
+    const force = opts.force === true;
+    if (!force && seq < appliedSeq.current) return false;
+    appliedSeq.current = Math.max(appliedSeq.current, seq);
     if (data.serverTime) setOffset(data.serverTime - Date.now());
     const next = adaptState(data.state);
     // Автозакрытие сервером (TP/SL/ликвидация) — для уведомления
@@ -289,12 +290,14 @@ export function PaperProvider({ children }) {
           body: method === "GET" ? undefined : body,
           idempotencyKey: method === "POST" ? idempotencyKey : undefined,
         });
-        apply(data, seq);
-        const record = data.result ? adaptState({ history: [data.result] }).history[0] : null;
-        return { ok: true, record };
+        apply(data, seq, { force: true });
+        reqSeq.current = Math.max(reqSeq.current, seq);
+        const record = data.result ? toNumbers(data.result) : null;
+        return { ok: true, record, state: adaptState(data.state) };
       } catch (e) {
         if (e.status === 401) setStatus("unauthenticated");
-        return { ok: false, error: e.message };
+        const msg = e.message || "Операция не выполнена";
+        return { ok: false, error: msg };
       } finally {
         busyRef.current = false;
         setBusy(false);

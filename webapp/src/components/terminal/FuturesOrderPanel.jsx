@@ -123,7 +123,7 @@ function FuturesOrderPanel({ pair, notify }) {
     } else if (s > 0 && calc && (long ? s <= calc.liq : s >= calc.liq)) errors.sl = "SL за ценой ликвидации";
   }
   const valid = Object.keys(errors).length === 0;
-  const canSubmit = valid;
+  const canSubmit = valid && !busy;
   const show = (k) => (touched ? errors[k] : undefined);
 
   const pickPct = (p) => {
@@ -153,19 +153,25 @@ function FuturesOrderPanel({ pair, notify }) {
         : orderType === "conditional"
           ? await run("conditionalFutures", { ...payload, triggerPrice: num(triggerPrice) })
           : await run("openFutures", payload);
-    if (r.ignored) return;
+    if (r.ignored) {
+      notify?.("Подождите, предыдущая операция…");
+      return;
+    }
     if (!r.ok) {
       haptic("medium");
-      setServerError(r.error);
+      const err = r.error || "Не удалось выполнить ордер";
+      setServerError(err);
+      notify?.(err);
       return;
     }
     hapticSuccess();
+    const entryPx = r.record?.entry ?? r.record?.limitPrice ?? pair.price;
     if (orderType === "limit") {
-      notify(`Limit ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(num(limitPrice))} · в «Ордера»`);
+      notify?.(`Limit ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(num(limitPrice))} · в «Ордера»`);
     } else if (orderType === "conditional") {
-      notify(`Stop ${long ? "Long" : "Short"} ${lev}× trigger ${fmtPrice(num(triggerPrice))} · в «Ордера»`);
+      notify?.(`Stop ${long ? "Long" : "Short"} ${lev}× trigger ${fmtPrice(num(triggerPrice))} · в «Ордера»`);
     } else {
-      notify(`${pair.contractBase} ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(r.record.entry)}`);
+      notify?.(`${pair.contractBase} ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(entryPx)} · позиция открыта`);
     }
     setSize("");
     setTp("");
