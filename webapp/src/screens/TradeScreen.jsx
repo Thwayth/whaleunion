@@ -7,6 +7,7 @@ import BottomDock from "../components/terminal/BottomDock";
 import { IconAlert, IconLink, IconLock, IconShield } from "../components/Icons";
 import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui";
 import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } from "../data/markets";
+import { useChartPair } from "../lib/chartPair";
 import { useMexcMarkets } from "../hooks/useMexcMarkets";
 import { money, signed } from "../lib/format";
 import { haptic, hapticSuccess } from "../lib/telegram";
@@ -596,6 +597,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     if (isFutures) return basePair;
     return livePair(basePair, now);
   }, [basePair, isFutures, now]);
+  const spotChart = useChartPair(isFutures ? null : pair, "spot");
   const openPositions = Array.isArray(positions) ? positions : [];
   const useLedger = account === "account";
 
@@ -668,7 +670,13 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         {pair && useLedger && !isFutures && (
           <div className="-mx-4 bg-[#0B0E11]">
             <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
-            <MarketCenter pair={pair} isFutures={false} levels={[]} />
+            <MarketCenter
+              pair={pair}
+              pairKey={spotChart.pairKey}
+              pairSnapshot={spotChart.snapshot}
+              isFutures={false}
+              levels={[]}
+            />
             <div className="p-3">
               <SpotForm pair={pair} account="paper" exchange={exchange} openScreen={openScreen} notify={notify} />
             </div>

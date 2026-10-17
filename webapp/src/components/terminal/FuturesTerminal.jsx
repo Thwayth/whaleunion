@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMexcBook } from "../../hooks/useMexcBook";
-import { usePaper } from "../../paper/PaperContext";
+import { useChartPair } from "../../lib/chartPair";
 import { money } from "../../lib/format";
 import InstrumentBar from "./InstrumentBar";
 import MarketCenter from "./MarketCenter";
@@ -8,12 +8,26 @@ import CompactOrderBook from "./CompactOrderBook";
 import TradesTape from "./TradesTape";
 import FuturesOrderPanel from "./FuturesOrderPanel";
 import BottomDock from "./BottomDock";
+import { usePaper } from "../../paper/PaperContext";
+
+function FuturesBalanceStrip() {
+  const bal = Number(usePaper().holdings?.USDT) || 0;
+  return (
+    <div className="border-b border-line/30 px-3 py-1.5 text-center text-[10px] tabular-nums text-slate-500">
+      Баланс счёта: <span className="font-semibold text-slate-200">{money(bal)} USDT</span>
+      <span className="mx-2 text-line">·</span>
+      Paper trading · один ledger USDT
+      {bal < 0.01 ? (
+        <span className="mt-0.5 block text-[9px] text-amber-400/90">Нулевой available — пополните paper-счёт или проверьте /api/paper/state</span>
+      ) : null}
+    </div>
+  );
+}
 
 /** Bybit Pro–раскладка (mobile-first): шапка → график → стакан+лента | ордер → dock позиций. */
 export default function FuturesTerminal({ pair, positions, onOpenPicker, notify }) {
   const { depth, trades, live: bookLive } = useMexcBook(pair, "futures");
-  const paper = usePaper();
-  const bal = Number(paper.holdings?.USDT) || 0;
+  const { pairKey, snapshot } = useChartPair(pair, "futures");
   const openPositions = positions || [];
   const [lastPrice, setLastPrice] = useState(null);
 
@@ -41,16 +55,13 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
   return (
     <div className="-mx-4 flex flex-col bg-[#0B0E11] text-slate-100">
       <InstrumentBar pair={pairLive} isFutures onOpenPicker={onOpenPicker} />
-
-      <div className="border-b border-line/30 px-3 py-1.5 text-center text-[10px] tabular-nums text-slate-500">
-        Баланс счёта: <span className="font-semibold text-slate-200">{money(bal)} USDT</span>
-        <span className="mx-2 text-line">·</span>
-        Paper trading · один ledger USDT
-      </div>
+      <FuturesBalanceStrip />
 
       <section className="border-b border-line/40">
         <MarketCenter
-          pair={pair}
+          pair={pairLive}
+          pairKey={pairKey}
+          pairSnapshot={snapshot}
           isFutures
           levels={levels}
           onLastPrice={onLastPrice}

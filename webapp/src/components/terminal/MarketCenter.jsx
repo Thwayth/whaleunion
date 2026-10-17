@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { TIMEFRAMES, demoOrderBook, fmtPrice } from "../../data/markets";
-import { pct, tone } from "../../lib/format";
-import { marketPairKey, useMexcKlines } from "../../hooks/useMexcKlines";
+import { tone } from "../../lib/format";
+import { useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
 import FeedStatusBadge from "./FeedStatusBadge";
 import { Segmented } from "../ui";
@@ -49,10 +49,9 @@ function DepthPanel({ pair, depth, live }) {
   );
 }
 
-function InfoPanel({ pair, isFutures, feedStatus }) {
+function InfoPanel({ pair, isFutures }) {
   return (
     <div className="space-y-2 px-3 py-3 text-xs text-slate-400">
-      <FeedStatusBadge status={feedStatus} />
       <p>
         <span className="text-slate-500">Контракт:</span> {pair.symbol}
       </p>
@@ -74,25 +73,28 @@ function InfoPanel({ pair, isFutures, feedStatus }) {
   );
 }
 
-const ChartPanel = memo(function ChartPanel({
-  pair,
+/** График изолирован от стакана и формы — только pairKey + snapshot + levels. */
+export const MarketChartPanel = memo(function MarketChartPanel({
+  pairKey,
+  pairSnapshot,
   isFutures,
   levels,
   onLastPrice,
 }) {
   const [tf, setTf] = useState("15m");
   const kind = isFutures ? "futures" : "spot";
-  const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory } = useMexcKlines(
-    pair,
+  const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory, showEmpty } = useMexcKlines(
+    pairKey,
     tf,
     kind,
+    pairSnapshot,
   );
 
   useEffect(() => {
     if (lastClose != null && onLastPrice) onLastPrice(lastClose);
   }, [lastClose, onLastPrice]);
 
-  const seriesKey = `${marketPairKey(pair, kind)}:${tf}`;
+  const seriesKey = `${pairKey}:${tf}`;
 
   return (
     <>
@@ -113,7 +115,12 @@ const ChartPanel = memo(function ChartPanel({
           </button>
         ))}
       </div>
-      {candles.length > 0 ? (
+      {showEmpty ? (
+        <div className="flex min-h-[260px] flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
+          <FeedStatusBadge status={feedStatus} />
+          <span>{feedStatus === "loading" ? "Загрузка свечей…" : "Нет данных графика"}</span>
+        </div>
+      ) : (
         <CandleChart
           candles={candles}
           tfId={tf}
@@ -124,17 +131,17 @@ const ChartPanel = memo(function ChartPanel({
           historyLoading={historyLoading}
           hasMoreHistory={hasMoreHistory}
         />
-      ) : (
-        <div className="flex min-h-[260px] flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
-          <FeedStatusBadge status={feedStatus} />
-          <span>{feedStatus === "loading" ? "Загрузка свечей…" : "Нет данных графика"}</span>
-        </div>
       )}
     </>
   );
-}, (a, b) => a.pair?.key === b.pair?.key && a.levels === b.levels && a.isFutures === b.isFutures);
+}, (a, b) =>
+  a.pairKey === b.pairKey &&
+  a.pairSnapshot === b.pairSnapshot &&
+  a.levels === b.levels &&
+  a.isFutures === b.isFutures &&
+  a.onLastPrice === b.onLastPrice);
 
-function MarketCenter({ pair, isFutures, levels, depth, depthLive, onLastPrice }) {
+function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, depthLive, onLastPrice }) {
   const [centerTab, setCenterTab] = useState("chart");
 
   return (
@@ -151,22 +158,19 @@ function MarketCenter({ pair, isFutures, levels, depth, depthLive, onLastPrice }
           ]}
         />
       </div>
-      {centerTab === "chart" && (
-        <ChartPanel pair={pair} isFutures={isFutures} levels={levels} onLastPrice={onLastPrice} />
-      )}
+      <div className={centerTab === "chart" ? "" : "hidden"} aria-hidden={centerTab !== "chart"}>
+        <MarketChartPanel
+          pairKey={pairKey}
+          pairSnapshot={pairSnapshot}
+          isFutures={isFutures}
+          levels={levels}
+          onLastPrice={onLastPrice}
+        />
+      </div>
       {centerTab === "depth" && <DepthPanel pair={pair} depth={depth} live={depthLive} />}
-      {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} feedStatus="connected" />}
+      {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} />}
     </section>
   );
 }
 
-export default memo(
-  MarketCenter,
-  (a, b) =>
-    a.pair?.key === b.pair?.key &&
-    a.levels === b.levels &&
-    a.isFutures === b.isFutures &&
-    a.depth === b.depth &&
-    a.depthLive === b.depthLive &&
-    a.onLastPrice === b.onLastPrice,
-);
+export default memo(MarketCenter);
