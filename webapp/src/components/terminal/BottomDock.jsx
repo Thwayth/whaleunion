@@ -94,21 +94,24 @@ function PositionRow({ p, now, onClose, onSaveTpsl, busy }) {
 
 function OrderRow({ o, onCancel, busy }) {
   const long = o.side === "long";
+  const isCond = o.orderType === "conditional";
+  const label = isCond ? "Conditional" : "Limit";
+  const price = isCond ? o.triggerPrice : o.limitPrice;
   return (
     <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
       <div className="flex items-center justify-between gap-2">
         <div>
           <span className="font-semibold text-white">{o.symbol}</span>
           <span className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${long ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}>
-            Limit · {long ? "Long" : "Short"} {o.leverage}×
+            {label} · {long ? "Long" : "Short"} {o.leverage}×
           </span>
         </div>
         <span className="text-[10px] font-semibold uppercase text-amber-400/90">{o.status === "open" ? "Open" : o.status}</span>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-x-2 tabular-nums text-slate-400">
         <div>
-          <div className="text-[9px] uppercase text-slate-600">Цена</div>
-          {fmtPrice(o.limitPrice)}
+          <div className="text-[9px] uppercase text-slate-600">{isCond ? "Trigger" : "Цена"}</div>
+          {fmtPrice(price)}
         </div>
         <div>
           <div className="text-[9px] uppercase text-slate-600">Маржа</div>
@@ -138,7 +141,17 @@ export default function BottomDock({ notify, filterSymbol }) {
   const posList = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
   const orderList = filterSymbol ? orders.filter((o) => o.symbol === filterSymbol) : orders;
   const orderHist = history.filter((h) =>
-    ["fut_open", "fut_limit_place", "fut_limit_cancel", "fut_limit_fill", "spot_buy", "spot_sell"].includes(h.type),
+    [
+      "fut_open",
+      "fut_limit_place",
+      "fut_limit_cancel",
+      "fut_limit_fill",
+      "fut_conditional_place",
+      "fut_conditional_cancel",
+      "fut_conditional_fill",
+      "spot_buy",
+      "spot_sell",
+    ].includes(h.type),
   );
   const tradeHist = history.filter((h) => h.type === "fut_close" || h.type?.startsWith("spot"));
 
@@ -210,7 +223,13 @@ export default function BottomDock({ notify, filterSymbol }) {
             orderHist.slice(0, 40).map((h) => (
               <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px] text-slate-400">
                 <span className="text-slate-200">{h.type}</span> · {h.symbol || h.asset}
-                {h.limitPrice != null ? ` · ${fmtPrice(h.limitPrice)}` : h.entry != null ? ` · ${fmtPrice(h.entry)}` : ""}
+                {h.triggerPrice != null
+                  ? ` · trg ${fmtPrice(h.triggerPrice)}`
+                  : h.limitPrice != null
+                    ? ` · ${fmtPrice(h.limitPrice)}`
+                    : h.entry != null
+                      ? ` · ${fmtPrice(h.entry)}`
+                      : ""}
                 {h.status ? ` · ${h.status}` : ""} · {new Date(h.timestamp).toLocaleString("ru-RU")}
               </div>
             ))

@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .auth import AuthError, verify_init_data
 from .config import settings
@@ -132,13 +132,15 @@ class OpenBody(StrictBody):
     sl: Decimal | None = None
 
 
-class PerpLimitBody(OpenBody):
-    limitPrice: Decimal
+class PerpOrderBody(OpenBody):
+    type: Literal["limit", "conditional"] = "limit"
+    limitPrice: Decimal | None = None
+    triggerPrice: Decimal | None = None
 
-    @field_validator("limitPrice", mode="before")
+    @field_validator("limitPrice", "triggerPrice", mode="before")
     @classmethod
-    def _v_limit_price(cls, v):
-        return _money(v)
+    def _v_optional_price(cls, v):
+        return None if v in (None, "") else _money(v)
 
     @field_validator("margin", mode="before")
     @classmethod
@@ -149,6 +151,14 @@ class PerpLimitBody(OpenBody):
     @classmethod
     def _v_tpsl(cls, v):
         return None if v in (None, "") else _money(v)
+
+    @model_validator(mode="after")
+    def _check_order_prices(self):
+        if self.type == "limit" and self.limitPrice is None:
+            raise ValueError("limitPrice обязателен для type=limit")
+        if self.type == "conditional" and self.triggerPrice is None:
+            raise ValueError("triggerPrice обязателен для type=conditional")
+        return self
 
 
 def _signed_decimal(v) -> Decimal:
@@ -969,7 +979,7 @@ async def paper_open_position(
 
 @app.post("/api/paper/perp/orders")
 async def paper_perp_limit_order(
-    body: PerpLimitBody,
+    body: PerpOrderBody,
     account_id: int = Depends(current_account),
     key: str = Depends(idempotency_key),
 ):
@@ -983,17 +993,30 @@ async def paper_perp_limit_order(
     effective_cap = min(500, cap if cap is not None else (db_cap if db_cap is not None else 500))
     if body.leverage > effective_cap:
         raise HTTPException(400, f"Плечо выше max ({effective_cap}×)")
-    result = await _provider().place_perp_limit(
-        account_id,
-        key,
-        body.instrument,
-        body.side,
-        body.leverage,
-        body.margin,
-        body.limitPrice,
-        body.tp,
-        body.sl,
-    )
+    if body.type == "conditional":
+        result = await _provider().place_perp_conditional(
+            account_id,
+            key,
+            body.instrument,
+            body.side,
+            body.leverage,
+            body.margin,
+            body.triggerPrice,
+            body.tp,
+            body.sl,
+        )
+    else:
+        result = await _provider().place_perp_limit(
+            account_id,
+            key,
+            body.instrument,
+            body.side,
+            body.leverage,
+            body.margin,
+            body.limitPrice,
+            body.tp,
+            body.sl,
+        )
     return await _with_state(account_id, result)
 
 

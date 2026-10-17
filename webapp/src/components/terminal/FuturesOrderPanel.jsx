@@ -67,7 +67,12 @@ export default function FuturesOrderPanel({ pair, notify }) {
     setLeverage((l) => Math.min(Math.max(1, l), maxLev));
   }, [maxLev, pair?.key]);
   const long = side === "long";
-  const entry = orderType === "market" ? pair.price : num(limitPrice) || pair.price;
+  const entry =
+    orderType === "market"
+      ? pair.price
+      : orderType === "conditional"
+        ? num(triggerPrice) || pair.price
+        : num(limitPrice) || pair.price;
 
   const margin = useMemo(() => {
     const s = num(size);
@@ -90,10 +95,7 @@ export default function FuturesOrderPanel({ pair, notify }) {
 
   const errors = {};
   if (orderType === "limit" && !(num(limitPrice) > 0)) errors.limitPrice = "Цена";
-  if (orderType === "conditional") {
-    if (!(num(triggerPrice) > 0)) errors.triggerPrice = "Триггер";
-    if (!(num(limitPrice) > 0)) errors.limitPrice = "Цена";
-  }
+  if (orderType === "conditional" && !(num(triggerPrice) > 0)) errors.triggerPrice = "Trigger";
   const m = margin;
   if (!(num(size) > 0)) errors.size = "Размер";
   else if (!(m > 0)) errors.size = "—";
@@ -129,11 +131,6 @@ export default function FuturesOrderPanel({ pair, notify }) {
     setTouched(true);
     setServerError(null);
     if (!valid) return haptic("medium");
-    if (orderType === "conditional") {
-      haptic("medium");
-      setServerError("Conditional (стоп) — следующий этап. Сейчас доступны Market и Limit.");
-      return;
-    }
     const payload = {
       base: pair.base,
       contractBase: pair.contractBase,
@@ -147,7 +144,9 @@ export default function FuturesOrderPanel({ pair, notify }) {
     const r =
       orderType === "limit"
         ? await paperCtx.run("limitFutures", { ...payload, limitPrice: num(limitPrice) })
-        : await paperCtx.run("openFutures", payload);
+        : orderType === "conditional"
+          ? await paperCtx.run("conditionalFutures", { ...payload, triggerPrice: num(triggerPrice) })
+          : await paperCtx.run("openFutures", payload);
     if (r.ignored) return;
     if (!r.ok) {
       haptic("medium");
@@ -157,6 +156,8 @@ export default function FuturesOrderPanel({ pair, notify }) {
     hapticSuccess();
     if (orderType === "limit") {
       notify(`Limit ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(num(limitPrice))} · в «Ордера»`);
+    } else if (orderType === "conditional") {
+      notify(`Stop ${long ? "Long" : "Short"} ${lev}× trigger ${fmtPrice(num(triggerPrice))} · в «Ордера»`);
     } else {
       notify(`${pair.contractBase} ${long ? "Long" : "Short"} ${lev}× @ ${fmtPrice(r.record.entry)}`);
     }
@@ -219,10 +220,10 @@ export default function FuturesOrderPanel({ pair, notify }) {
         <p className="mt-1 text-[9px] text-slate-500">Cross: маржа считается от всего USDT (отображение; расчёт как isolated).</p>
       )}
 
-      {orderType !== "market" && (
+      {orderType === "limit" && (
         <Field
           className="mt-2"
-          label={orderType === "conditional" ? "Limit цена" : "Цена"}
+          label="Цена лимита"
           inputMode="decimal"
           placeholder={fmtPrice(pair.price)}
           suffix="USDT"
@@ -234,7 +235,7 @@ export default function FuturesOrderPanel({ pair, notify }) {
       {orderType === "conditional" && (
         <Field
           className="mt-2"
-          label="Trigger"
+          label="Trigger (stop-market)"
           inputMode="decimal"
           placeholder={fmtPrice(pair.price)}
           suffix="USDT"
@@ -242,6 +243,11 @@ export default function FuturesOrderPanel({ pair, notify }) {
           onChange={(e) => setTriggerPrice(cleanInput(e.target.value))}
           error={show("triggerPrice")}
         />
+      )}
+      {orderType === "conditional" && (
+        <p className="mt-1 text-[9px] leading-snug text-slate-500">
+          Bybit: Long — когда цена ≥ trigger; Short — когда цена ≤ trigger. Исполнение по рынку (mark).
+        </p>
       )}
 
       <div className="mt-2">
