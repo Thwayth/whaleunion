@@ -18,18 +18,31 @@ import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 
 class ScreenGuard extends Component {
-  state = { error: null };
+  state = { error: null, detail: null };
   static getDerivedStateFromError(error) {
-    return { error };
+    return { error, detail: error?.message || String(error) };
+  }
+  componentDidCatch(error, info) {
+    console.error("[ScreenGuard]", error, info?.componentStack);
   }
   componentDidUpdate(prev) {
-    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null, detail: null });
   }
   render() {
     if (this.state.error) {
       return (
-        <div className="wu-card p-5 text-sm text-slate-300">
-          Экран не открылся. Закройте вкладку и зайдите снова.
+        <div className="wu-card space-y-3 p-5 text-sm text-slate-300">
+          <p>Экран не открылся. Можно попробовать снова.</p>
+          {this.state.detail ? (
+            <p className="break-all font-mono text-[11px] text-amber-400/90">{this.state.detail}</p>
+          ) : null}
+          <button
+            type="button"
+            className="w-full rounded-xl bg-accent py-2.5 text-sm font-semibold text-white"
+            onClick={() => this.setState({ error: null, detail: null })}
+          >
+            Повторить
+          </button>
         </div>
       );
     }

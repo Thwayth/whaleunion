@@ -43,6 +43,7 @@ function Row({ label, value, valueClass = "text-slate-200" }) {
 }
 
 function FuturesOrderPanel({ pair, notify }) {
+  if (!pair?.base) return null;
   const paperCtx = usePaper();
   const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
   const run = paperCtx.run;

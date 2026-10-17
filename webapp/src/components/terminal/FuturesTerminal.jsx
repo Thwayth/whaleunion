@@ -26,6 +26,7 @@ function FuturesBalanceStrip() {
 
 /** Bybit Pro–раскладка (mobile-first): шапка → график → стакан+лента | ордер → dock позиций. */
 export default function FuturesTerminal({ pair, positions, onOpenPicker, notify }) {
+  if (!pair?.base) return null;
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair, "futures");
   const { pairKey, snapshot } = useChartPair(pair, "futures");
   const openPositions = positions || [];

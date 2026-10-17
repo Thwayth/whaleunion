@@ -79,15 +79,17 @@ function CandleChart({
     yDomainRef.current = { key: "", min: 0, max: 1 };
   }, [seriesKey, tfId]);
 
-  const closesAll = useMemo(() => (candles || []).map((c) => c.c), [candles]);
+  const series = Array.isArray(candles) ? candles : [];
+
+  const closesAll = useMemo(() => series.map((c) => c.c), [series]);
   const ma7All = useMemo(() => sma(closesAll, 7), [closesAll]);
   const ma14All = useMemo(() => sma(closesAll, 14), [closesAll]);
 
-  const { start, view } = useMemo(() => chartWindow(candles || [], zoom, pan), [candles, zoom, pan]);
+  const { start, view } = useMemo(() => chartWindow(series, zoom, pan), [series, zoom, pan]);
 
   useEffect(() => {
     if (!loadOlder || !hasMoreHistory || historyLoading || historyReqRef.current) return;
-    if (!atChartLeftEdge(candles || [], zoom, pan)) return;
+    if (!atChartLeftEdge(series, zoom, pan)) return;
     historyReqRef.current = true;
     loadOlder()
       .then((added) => {
@@ -96,7 +98,7 @@ function CandleChart({
       .finally(() => {
         historyReqRef.current = false;
       });
-  }, [candles, zoom, pan, loadOlder, hasMoreHistory, historyLoading]);
+  }, [series, zoom, pan, loadOlder, hasMoreHistory, historyLoading]);
 
   const geo = useMemo(() => {
     if (!view.length) {
@@ -204,8 +206,8 @@ function CandleChart({
             const dx = e.clientX - dragPan.current.x;
             if (Math.abs(dx) > 4) dragged.current = true;
             const shift = Math.round(-dx / 8);
-            const { count } = chartWindow(candles, zoom, dragPan.current.pan);
-            const maxPan = Math.max(0, candles.length - count);
+            const { count } = chartWindow(series, zoom, dragPan.current.pan);
+            const maxPan = Math.max(0, series.length - count);
             setPan(Math.max(0, Math.min(maxPan, dragPan.current.pan + shift)));
           }
           onPointer(e);

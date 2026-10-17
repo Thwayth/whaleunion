@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { TIMEFRAMES, demoOrderBook, fmtPrice } from "../../data/markets";
 import { tone } from "../../lib/format";
 import { useMexcKlines } from "../../hooks/useMexcKlines";
