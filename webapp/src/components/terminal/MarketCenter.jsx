@@ -5,6 +5,7 @@ import { useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
 import FeedStatusBadge from "./FeedStatusBadge";
 import { Segmented } from "../ui";
+import { TERMINAL, CHART_HEIGHT_VH } from "./terminalTheme";
 
 function DepthPanel({ pair, depth, live }) {
   const book = useMemo(() => {
@@ -20,10 +21,17 @@ function DepthPanel({ pair, depth, live }) {
   const Row = ({ l, side }) => (
     <div className="relative grid grid-cols-2 gap-2 py-[2px] text-[10px] tabular-nums">
       <span
-        className={`absolute inset-y-0 ${side === "ask" ? "right-0 bg-down/10" : "left-0 bg-up/10"}`}
-        style={{ width: `${(l.size / maxSize) * 100}%` }}
+        className="absolute inset-y-0"
+        style={{
+          width: `${(l.size / maxSize) * 100}%`,
+          right: side === "ask" ? 0 : undefined,
+          left: side === "bid" ? 0 : undefined,
+          background: side === "ask" ? TERMINAL.downDim : TERMINAL.upDim,
+        }}
       />
-      <span className={`relative ${side === "ask" ? "text-down" : "text-up"}`}>{fmtPrice(l.price)}</span>
+      <span className="relative" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
+        {fmtPrice(l.price)}
+      </span>
       <span className="relative text-right text-slate-400">{l.size.toFixed(3)}</span>
     </div>
   );
@@ -32,7 +40,7 @@ function DepthPanel({ pair, depth, live }) {
       {live ? (
         <p className="mb-1 text-[10px] font-semibold text-up">Стакан MEXC · live</p>
       ) : (
-        <p className="mb-1 text-[10px] text-amber-400">Стакан · демо (нет MEXC)</p>
+        <p className="mb-1 text-[10px] text-amber-400/90">Стакан · демо</p>
       )}
       <div className="grid grid-cols-2 gap-4 text-[10px] uppercase text-slate-600">
         <span>Цена</span>
@@ -45,6 +53,38 @@ function DepthPanel({ pair, depth, live }) {
       {book.bids.map((l, i) => (
         <Row key={`b${i}`} l={l} side="bid" />
       ))}
+    </div>
+  );
+}
+
+function OverviewPanel({ pair, isFutures }) {
+  return (
+    <div className="space-y-3 px-3 py-3 text-xs text-slate-400">
+      <p className="text-sm font-semibold text-slate-200">Обзор · {pair.symbol || pair.contractBase}</p>
+      <div className="grid grid-cols-2 gap-2 rounded-md border border-line/50 p-2" style={{ background: TERMINAL.panel }}>
+        <div>
+          <div className="text-[10px] text-slate-500">24h High</div>
+          <div className="font-semibold text-slate-200">{fmtPrice(pair.high24 ?? pair.price)}</div>
+        </div>
+        <div>
+          <div className="text-[10px] text-slate-500">24h Low</div>
+          <div className="font-semibold text-slate-200">{fmtPrice(pair.low24 ?? pair.price)}</div>
+        </div>
+        <div>
+          <div className="text-[10px] text-slate-500">Max leverage</div>
+          <div className="font-semibold text-slate-200">{pair.maxLeverage}×</div>
+        </div>
+        <div>
+          <div className="text-[10px] text-slate-500">Step</div>
+          <div className="font-semibold text-slate-200">{pair.step}</div>
+        </div>
+      </div>
+      {isFutures && (
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Funding {(Number(pair.fundingRate || 0) * 100).toFixed(4)}% / 8ч · исполнение paper USDT.
+        </p>
+      )}
+      <p className="text-[11px] text-slate-600">Расширенная аналитика — в следующих версиях.</p>
     </div>
   );
 }
@@ -67,13 +107,12 @@ function InfoPanel({ pair, isFutures }) {
         </p>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Свечи и last — MEXC REST (~4 с). Исполнение ордеров — paper ledger USDT.
+        Свечи и last — MEXC REST. Исполнение ордеров — paper ledger USDT.
       </p>
     </div>
   );
 }
 
-/** График изолирован от стакана и формы — только pairKey + snapshot + levels. */
 export const MarketChartPanel = memo(function MarketChartPanel({
   pairKey,
   pairSnapshot,
@@ -86,13 +125,10 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   const kind = isFutures ? "futures" : "spot";
   const liveMarkRef = useRef(liveMark);
   liveMarkRef.current = liveMark;
-  const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory, showEmpty } = useMexcKlines(
-    pairKey,
-    tf,
-    kind,
-    pairSnapshot,
-    liveMarkRef,
-  );
+  const chartH = useMemo(() => Math.max(280, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * (CHART_HEIGHT_VH / 100))), []);
+
+  const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory, showEmpty, loadingTf } =
+    useMexcKlines(pairKey, tf, kind, pairSnapshot, liveMarkRef);
 
   useEffect(() => {
     if (lastClose != null && onLastPrice) onLastPrice(lastClose);
@@ -104,6 +140,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
     <>
       <div className="flex items-center justify-end px-3 pt-1.5">
         <FeedStatusBadge status={feedStatus} />
+        {loadingTf ? <span className="ml-2 text-[10px] text-slate-500">Обновление {tf}…</span> : null}
       </div>
       <div className="flex gap-1 px-3 pt-1">
         {TIMEFRAMES.map((t) => (
@@ -112,30 +149,34 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             type="button"
             onClick={() => setTf(t.id)}
             className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-              tf === t.id ? "bg-accent/20 text-accent-soft" : "text-slate-500"
+              tf === t.id ? "bg-line/80 text-slate-100" : "text-slate-500"
             }`}
           >
             {t.label}
           </button>
         ))}
       </div>
-      {showEmpty ? (
-        <div className="flex min-h-[260px] flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
-          <FeedStatusBadge status={feedStatus} />
-          <span>{feedStatus === "loading" ? "Загрузка свечей…" : "Нет данных графика"}</span>
-        </div>
-      ) : (
-        <CandleChart
-          candles={candles}
-          tfId={tf}
-          levels={levels}
-          height={260}
-          seriesKey={seriesKey}
-          loadOlder={loadOlder}
-          historyLoading={historyLoading}
-          hasMoreHistory={hasMoreHistory}
-        />
-      )}
+      <div className="relative min-h-[280px]" style={{ minHeight: `${CHART_HEIGHT_VH}vh` }}>
+        {showEmpty ? (
+          <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
+            <FeedStatusBadge status={feedStatus} />
+            <span>{feedStatus === "loading" ? "Загрузка свечей…" : "Нет данных графика"}</span>
+          </div>
+        ) : (
+          <div className={loadingTf ? "opacity-80 transition-opacity" : ""}>
+            <CandleChart
+              candles={candles}
+              tfId={tf}
+              levels={levels}
+              height={chartH}
+              seriesKey={seriesKey}
+              loadOlder={loadOlder}
+              historyLoading={historyLoading}
+              hasMoreHistory={hasMoreHistory}
+            />
+          </div>
+        )}
+      </div>
     </>
   );
 }, (a, b) =>
@@ -149,7 +190,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, d
   const [centerTab, setCenterTab] = useState("chart");
 
   return (
-    <section className="bg-[#0B0E11]">
+    <section style={{ background: TERMINAL.bg }}>
       <div className="flex items-center justify-between gap-2 border-b border-line/30 px-3 py-2">
         <Segmented
           size="sm"
@@ -157,6 +198,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, d
           onChange={setCenterTab}
           options={[
             { id: "chart", label: "График" },
+            { id: "overview", label: "Обзор" },
             { id: "depth", label: "Глубина" },
             { id: "info", label: "Инфо" },
           ]}
@@ -172,6 +214,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, d
           liveMark={liveMark}
         />
       </div>
+      {centerTab === "overview" && <OverviewPanel pair={pair} isFutures={isFutures} />}
       {centerTab === "depth" && <DepthPanel pair={pair} depth={depth} live={depthLive} />}
       {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} />}
     </section>

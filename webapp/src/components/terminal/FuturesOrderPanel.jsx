@@ -62,6 +62,8 @@ function FuturesOrderPanel({ pair, notify }) {
   const [sl, setSl] = useState("");
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState(null);
+  const [postOnly, setPostOnly] = useState(false);
+  const [reduceOnly, setReduceOnly] = useState(false);
 
   const maxLev = Math.max(1, Math.min(500, Number(pair.maxLeverage) || 50));
   const lev = Math.min(Math.max(1, leverage), maxLev);
@@ -175,7 +177,7 @@ function FuturesOrderPanel({ pair, notify }) {
   if (levPresets[levPresets.length - 1] !== maxLev && maxLev > 1) levPresets[levPresets.length - 1] = maxLev;
 
   return (
-    <div className="rounded-lg border border-line/50 bg-card/90 p-2.5">
+    <div className="rounded-md border border-line/50 bg-card p-2.5">
       <Segmented
         size="lg"
         value={side}
@@ -322,7 +324,18 @@ function FuturesOrderPanel({ pair, notify }) {
 
       {show("leverage") && <p className="mt-1 text-[10px] text-down">{show("leverage")}</p>}
 
-      <div className="mt-2 rounded-md border border-line/50 p-2">
+      <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-slate-400">
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="accent-accent" />
+          Post-Only
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={reduceOnly} onChange={(e) => setReduceOnly(e.target.checked)} className="accent-accent" />
+          Reduce-Only
+        </label>
+      </div>
+
+      <div className="mt-2 rounded-md border border-line/50 bg-ink/40 p-2">
         <Switch checked={tpsl} onChange={(v) => { setTpsl(v); if (!v) { setTp(""); setSl(""); } }} label="TP / SL" />
         {tpsl && (
           <div className="mt-2 grid grid-cols-2 gap-1.5">

@@ -3,14 +3,15 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
 import { atChartLeftEdge, chartWindow, sma } from "../lib/chartMath";
+import { TERMINAL } from "./terminal/terminalTheme";
 
-const UP = "#0ECB81";
-const DOWN = "#F6465D";
-const GRID = "rgba(255,255,255,0.03)";
-const AXIS = "#848E9C";
-const CROSS = "#5E6673";
-const MA7 = "#F59E0B";
-const MA14 = "#60A5FA";
+const UP = TERMINAL.up;
+const DOWN = TERMINAL.down;
+const GRID = TERMINAL.grid;
+const AXIS = TERMINAL.axis;
+const CROSS = TERMINAL.cross;
+const MA7 = TERMINAL.ma7;
+const MA14 = TERMINAL.ma14;
 
 const DEFAULT_H = 240;
 
@@ -176,7 +177,11 @@ function CandleChart({
   };
 
   return (
-    <div ref={wrapRef} className="relative select-none" style={{ touchAction: rulerMode ? "none" : "pan-x pan-y" }}>
+    <div
+      ref={wrapRef}
+      className="relative select-none rounded-md"
+      style={{ touchAction: rulerMode ? "none" : "pan-x pan-y", background: TERMINAL.bg }}
+    >
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums text-slate-500">
         {rulerMode && measureReady ? (
           <span className="text-accent-soft">
@@ -280,8 +285,8 @@ function CandleChart({
             y={geo.vy(c.v)}
             width={geo.body}
             height={H - 4 - geo.vy(c.v)}
-            fill={c.c >= c.o ? UP : DOWN}
-            opacity={hover === i ? 0.5 : 0.25}
+            fill={c.c >= c.o ? TERMINAL.volUp : TERMINAL.volDown}
+            opacity={hover === i ? 0.65 : 0.45}
           />
         ))}
 
@@ -304,15 +309,15 @@ function CandleChart({
 
         {measureReady && (
           <g pointerEvents="none">
-            <line x1={0} x2={geo.plotW} y1={geo.y(measure.p1)} y2={geo.y(measure.p1)} stroke="#A78BFA" strokeDasharray="4 2" />
-            <line x1={0} x2={geo.plotW} y1={geo.y(measure.p2)} y2={geo.y(measure.p2)} stroke="#A78BFA" strokeWidth={1.5} />
-            <rect x={geo.plotW * 0.22} y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) - 10} width={110} height={18} rx={4} fill="#1e293b" />
+            <line x1={0} x2={geo.plotW} y1={geo.y(measure.p1)} y2={geo.y(measure.p1)} stroke={TERMINAL.ruler} strokeDasharray="4 2" />
+            <line x1={0} x2={geo.plotW} y1={geo.y(measure.p2)} y2={geo.y(measure.p2)} stroke={TERMINAL.ruler} strokeWidth={1.5} />
+            <rect x={geo.plotW * 0.22} y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) - 10} width={110} height={18} rx={4} fill={TERMINAL.panel} />
             <text
               x={geo.plotW * 0.22 + 55}
               y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) + 3}
               textAnchor="middle"
               fontSize="10"
-              fill="#C4B5FD"
+              fill={TERMINAL.ruler}
               className="tabular-nums"
             >
               {measurePct}% · {fmtPrice(Math.abs(measurePts))}

@@ -4,6 +4,7 @@ import { money, pct, tone } from "../../lib/format";
 import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
 import { haptic } from "../../lib/telegram";
 import { IconChevron } from "../Icons";
+import { TERMINAL } from "./terminalTheme";
 
 function Stat({ label, value, valueClass = "text-slate-200" }) {
   return (
@@ -14,21 +15,35 @@ function Stat({ label, value, valueClass = "text-slate-200" }) {
   );
 }
 
-export default function InstrumentBar({ pair, isFutures, onOpenPicker }) {
+export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice, markPrice }) {
   const [fundLeft, setFundLeft] = useState(() => fundingCountdownMs());
+  const [smoothLast, setSmoothLast] = useState(() => lastPrice ?? pair?.price ?? 0);
 
   useEffect(() => {
     const id = setInterval(() => setFundLeft(fundingCountdownMs()), 1000);
     return () => clearInterval(id);
   }, []);
 
+  const targetLast = lastPrice ?? pair?.price ?? 0;
+  useEffect(() => {
+    const id = setInterval(() => {
+      setSmoothLast((p) => {
+        const d = targetLast - p;
+        if (Math.abs(d) < Math.max(targetLast * 1e-7, 1e-8)) return targetLast;
+        return p + d * 0.35;
+      });
+    }, 120);
+    return () => clearInterval(id);
+  }, [targetLast]);
+
   if (!pair) return null;
   const vol = pair.quoteVolume != null ? money(pair.quoteVolume) : "—";
   const fr = Number(pair.fundingRate ?? 0) * 100;
-  const mark = pair.markPrice ?? pair.price;
+  const mark = markPrice ?? pair.markPrice ?? pair.price;
+  const last = smoothLast > 0 ? smoothLast : targetLast;
 
   return (
-    <header className="border-b border-line/40 bg-[#0B0E11]">
+    <header className="border-b border-line/40" style={{ background: TERMINAL.bg }}>
       <div className="flex items-start justify-between gap-2 px-3 py-2.5">
         <button
           type="button"
@@ -45,17 +60,19 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker }) {
           <span className="text-[10px] text-slate-500">{isFutures ? "Perpetual · MEXC" : "Spot · MEXC"}</span>
         </button>
         <div className="text-right">
-          <div className="text-lg font-bold tabular-nums text-white">{fmtPrice(pair.price)}</div>
-          <div className={`text-xs font-semibold tabular-nums ${tone(pair.change)}`}>{pct(pair.change)}</div>
+          <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last)}</div>
+          <div className="text-[10px] text-slate-500">
+            Last · <span className={`text-xs font-semibold tabular-nums ${tone(pair.change)}`}>{pct(pair.change)}</span>
+          </div>
         </div>
       </div>
-      <div className="flex gap-0 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex gap-0 overflow-x-auto border-t border-line/25 pb-2 pt-1 scrollbar-none">
         <Stat label="24h High" value={fmtPrice(pair.high24 ?? pair.price)} />
         <Stat label="24h Low" value={fmtPrice(pair.low24 ?? pair.price)} />
         <Stat label="Vol 24h" value={`${vol} USDT`} />
         {isFutures && (
           <>
-            <Stat label="Mark" value={fmtPrice(mark)} valueClass="text-slate-100" />
+            <Stat label="Mark" value={fmtPrice(mark)} valueClass="text-accent-soft" />
             <Stat
               label="Funding"
               value={`${fr >= 0 ? "+" : ""}${fr.toFixed(4)}%`}

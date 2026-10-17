@@ -1,42 +1,82 @@
-import { useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { demoOrderBook, fmtPrice } from "../../data/markets";
 import { depthMark } from "../../lib/chartMath";
+import { aggregateSide, bookImbalance } from "../../lib/orderBookAgg";
+import { TERMINAL } from "./terminalTheme";
 
-/** Компактный стакан: live MEXC или fallback. */
-export default function CompactOrderBook({ pair, levels = 7, depth, live }) {
-  const book = useMemo(() => {
+const STEPS = [0.1, 1, 10, 50];
+
+function CompactOrderBook({ pair, levels = 12, depth, live }) {
+  const [step, setStep] = useState(1);
+
+  const { asks, bids, mid, imb } = useMemo(() => {
     if (depth?.asks?.length || depth?.bids?.length) {
+      const rawAsks = [...depth.asks].sort((a, b) => a.price - b.price);
+      const rawBids = [...depth.bids].sort((a, b) => b.price - a.price);
+      const asksAgg = aggregateSide(rawAsks, step, "ask").slice(0, levels);
+      const bidsAgg = aggregateSide(rawBids, step, "bid").slice(0, levels);
       return {
-        asks: [...depth.asks].sort((a, b) => a.price - b.price).slice(-levels),
-        bids: [...depth.bids].sort((a, b) => b.price - a.price).slice(0, levels),
+        asks: asksAgg,
+        bids: bidsAgg,
+        mid: depthMark(depth) ?? pair.price,
+        imb: bookImbalance(rawBids, rawAsks),
       };
     }
-    return demoOrderBook(pair, levels);
-  }, [depth, pair, levels]);
+    const demo = demoOrderBook(pair, levels);
+    return { asks: demo.asks, bids: demo.bids, mid: pair.price, imb: { buyPct: 50, sellPct: 50 } };
+  }, [depth, pair, levels, step]);
 
-  const mid = depthMark(depth) ?? pair.price;
-  const maxSize = Math.max(...book.asks.map((a) => a.size), ...book.bids.map((b) => b.size), 1);
+  const maxSize = Math.max(...asks.map((a) => a.size), ...bids.map((b) => b.size), 1);
 
   const line = (l, side) => (
-    <div key={`${side}-${l.price}`} className="relative flex justify-between py-px text-[9px] tabular-nums">
+    <div key={`${side}-${l.price}`} className="relative flex justify-between py-[1px] text-[9px] tabular-nums">
       <span
-        className={`absolute inset-y-0 right-0 ${side === "ask" ? "bg-down/12" : "bg-up/12"}`}
-        style={{ width: `${(l.size / maxSize) * 100}%` }}
+        className="absolute inset-y-0 right-0"
+        style={{
+          width: `${(l.size / maxSize) * 100}%`,
+          background: side === "ask" ? TERMINAL.downDim : TERMINAL.upDim,
+        }}
       />
-      <span className={`relative ${side === "ask" ? "text-down" : "text-up"}`}>{fmtPrice(l.price)}</span>
+      <span className="relative" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
+        {fmtPrice(l.price)}
+      </span>
       <span className="relative text-slate-500">{l.size.toFixed(2)}</span>
     </div>
   );
 
   return (
-    <div className="rounded-lg border border-line/40 bg-[#0B0E11]/80 p-1.5">
-      <div className="mb-1 flex items-center justify-between">
+    <div className="rounded-md border border-line/50 p-1.5" style={{ background: TERMINAL.panel }}>
+      <div className="mb-1 flex items-center justify-between gap-1">
         <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Стакан</span>
         {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}
       </div>
-      {book.asks.slice(-levels).map((l) => line(l, "ask"))}
-      <div className="my-0.5 text-center text-[10px] font-bold tabular-nums text-white">{fmtPrice(mid)}</div>
-      {book.bids.slice(0, levels).map((l) => line(l, "bid"))}
+      <div className="mb-1 flex h-1 overflow-hidden rounded-full bg-ink">
+        <span className="bg-up/80 transition-all duration-300" style={{ width: `${imb.buyPct}%` }} />
+        <span className="bg-down/80 transition-all duration-300" style={{ width: `${imb.sellPct}%` }} />
+      </div>
+      <div className="mb-1 flex justify-between text-[8px] tabular-nums text-slate-500">
+        <span>B {imb.buyPct.toFixed(0)}%</span>
+        <span>S {imb.sellPct.toFixed(0)}%</span>
+      </div>
+      <div className="mb-1 flex gap-0.5">
+        {STEPS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setStep(s)}
+            className={`flex-1 rounded py-0.5 text-[8px] font-semibold ${
+              step === s ? "bg-line/80 text-white" : "text-slate-500"
+            }`}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+      {asks.slice().reverse().map((l) => line(l, "ask"))}
+      <div className="my-0.5 text-center text-[10px] font-bold tabular-nums text-slate-100">{fmtPrice(mid)}</div>
+      {bids.map((l) => line(l, "bid"))}
     </div>
   );
 }
+
+export default memo(CompactOrderBook, (a, b) => a.depth === b.depth && a.pair?.key === b.pair?.key && a.live === b.live);

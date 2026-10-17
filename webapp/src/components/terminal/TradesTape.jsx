@@ -3,7 +3,7 @@ import { fmtPrice } from "../../data/markets";
 /** Лента последних сделок MEXC. */
 export default function TradesTape({ pair, trades = [], live }) {
   return (
-    <div className="mt-1.5 rounded-lg border border-line/40 bg-[#0B0E11]/80 p-1.5">
+    <div className="mt-1.5 rounded-md border border-line/50 bg-card p-1.5">
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Сделки</span>
         {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}

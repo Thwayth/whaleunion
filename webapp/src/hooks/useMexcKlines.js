@@ -90,6 +90,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     loadingOlder: false,
     candles: cached?.candles ?? [],
     historyLoaded: Boolean(cached?.candles?.length),
+    lastPairKey: pairKey,
   });
 
   useEffect(() => {
@@ -135,11 +136,15 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       setStatus(fromCache.status || "connected");
       setLastAt(fromCache.lastAt ?? null);
     } else {
+      const pairChanged = bag.lastPairKey !== pairKey;
+      bag.lastPairKey = pairKey;
       bag.hasData = false;
       bag.historyLoaded = false;
-      setCandles([]);
-      bag.candles = [];
-      setStatus("loading");
+      if (pairChanged) {
+        setCandles([]);
+        bag.candles = [];
+      }
+      setStatus((s) => (bag.candles.length ? s : "loading"));
     }
     setHasMoreHistory(Boolean(pairRef.current?.fromMexc));
 
@@ -241,10 +246,12 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
   const safeCandles = Array.isArray(candles) ? candles : [];
   const lastClose = safeCandles.length ? safeCandles[safeCandles.length - 1].c : null;
   const showEmpty = safeCandles.length === 0 && status === "loading";
+  const loadingTf = status === "loading" && safeCandles.length > 0;
 
   return {
     candles: safeCandles,
     status,
+    loadingTf,
     lastAt,
     lastClose,
     loadOlder,

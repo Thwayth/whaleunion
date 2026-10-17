@@ -155,6 +155,13 @@ function PositionRow({ p, now, onRequestClose, onSaveTpsl, busy }) {
           {fmtPrice(mark)}
         </div>
         <div>
+          <div className="text-[9px] uppercase text-slate-600">uPnL / ROI</div>
+          <span className={pnl >= 0 ? "text-up" : "text-down"}>
+            {signed(pnl)} · {roe > 0 ? "+" : ""}
+            {roe.toFixed(2)}%
+          </span>
+        </div>
+        <div>
           <div className="text-[9px] uppercase text-slate-600">Liq</div>
           <span className="text-amber-300/90">{fmtPrice(p.liq)}</span>
         </div>
@@ -294,7 +301,7 @@ export default function BottomDock({ notify, filterSymbol }) {
   const assets = Object.entries(holdings).filter(([, v]) => Math.abs(v) > 1e-8).sort((a, b) => b[1] - a[1]);
 
   return (
-    <section className="mt-3 border-t border-line/50 bg-[#0B0E11]">
+    <section className="mt-3 border-t border-line/50 bg-card/30">
       <div className="flex overflow-x-auto border-b border-line/40 scrollbar-none">
         {TABS.map((t) => (
           <button

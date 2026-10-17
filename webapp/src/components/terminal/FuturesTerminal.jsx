@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { TERMINAL } from "./terminalTheme";
 import { useMexcBook } from "../../hooks/useMexcBook";
 import { useChartPair } from "../../lib/chartPair";
 import { money } from "../../lib/format";
@@ -55,8 +56,14 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
   if (!pair?.base) return null;
 
   return (
-    <div className="-mx-4 flex flex-col bg-[#0B0E11] text-slate-100">
-      <InstrumentBar pair={pairLive} isFutures onOpenPicker={onOpenPicker} />
+    <div className="-mx-4 flex flex-col text-slate-100" style={{ background: TERMINAL.bg }}>
+      <InstrumentBar
+        pair={pair}
+        isFutures
+        onOpenPicker={onOpenPicker}
+        lastPrice={lastPrice ?? bookMark ?? pair.price}
+        markPrice={bookMark ?? pair.markPrice ?? pair.price}
+      />
       <FuturesBalanceStrip />
 
       <section className="border-b border-line/40">
@@ -73,9 +80,9 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
         />
       </section>
 
-      <section className="grid grid-cols-12 gap-2 border-b border-line/40 px-2 py-2">
+      <section className="grid min-h-[220px] grid-cols-12 gap-2 border-b border-line/40 px-2 py-2">
         <div className="col-span-5 flex min-w-0 flex-col gap-1.5">
-          <CompactOrderBook pair={pairLive} depth={depth} live={bookLive} levels={10} />
+          <CompactOrderBook pair={pairLive} depth={depth} live={bookLive} levels={12} />
           <TradesTape pair={pairLive} trades={trades} live={bookLive} />
         </div>
         <div className="col-span-7 min-w-0">
