@@ -135,6 +135,8 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
     measure?.p1 > 0 && measure?.p2 != null
       ? (((measure.p2 - measure.p1) / measure.p1) * 100).toFixed(2)
       : null;
+  const measurePts =
+    measure?.p1 != null && measure?.p2 != null ? Math.abs(measure.p2 - measure.p1) : null;
 
   const timeMarks = [0.08, 0.3, 0.52, 0.74, 0.92].map((f) => Math.round(f * (view.length - 1)));
 
@@ -159,7 +161,9 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
             <span className="text-white">C {fmtPrice(shown.c)}</span>
           </>
         ) : measurePct != null ? (
-          <span className="text-accent-soft">Δ {measurePct.replace(".", ",")}%</span>
+          <span className="text-accent-soft">
+            Δ {measurePct.replace(".", ",")}% · {fmtPrice(measurePts)} USDT
+          </span>
         ) : (
           <span className="text-slate-600">{rulerMode ? "Линейка: 2 тапа по цене" : "Тап — тейк"}</span>
         )}
@@ -178,7 +182,14 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
           onPointer(e);
         }}
         onPointerDown={(e) => {
-          if (!rulerMode && e.button === 0) dragPan.current = { x: e.clientX, pan };
+          if (rulerMode && e.button === 0) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const py = e.clientY - rect.top;
+            const p1 = geo.priceAt(py);
+            setMeasure({ p1, p2: p1 });
+          } else if (!rulerMode && e.button === 0) {
+            dragPan.current = { x: e.clientX, pan };
+          }
           onPointer(e);
         }}
         onPointerUp={() => {
@@ -266,16 +277,16 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
               stroke="#A78BFA"
               strokeWidth={1.5}
             />
-            <rect x={geo.plotW * 0.35} y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) - 10} width={72} height={18} rx={4} fill="#1e293b" />
+            <rect x={geo.plotW * 0.28} y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) - 10} width={96} height={18} rx={4} fill="#1e293b" />
             <text
-              x={geo.plotW * 0.35 + 36}
+              x={geo.plotW * 0.28 + 48}
               y={Math.min(geo.y(measure.p1), geo.y(measure.p2)) + 3}
               textAnchor="middle"
               fontSize="10"
               fill="#C4B5FD"
               className="tabular-nums"
             >
-              {measurePct}%
+              {measurePct}% · {fmtPrice(measurePts)}
             </text>
           </g>
         )}

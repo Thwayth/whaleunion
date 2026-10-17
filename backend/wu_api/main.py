@@ -919,9 +919,9 @@ async def paper_open_position(
     cap = mexc.max_leverage_for_instrument(body.instrument)
     inst = state.paper._instrument(body.instrument, "perp") if state.paper else None
     db_cap = int(inst["max_leverage"]) if inst else None
-    effective_cap = min(c for c in (cap, db_cap, 500) if c) if any(x for x in (cap, db_cap)) else 500
+    effective_cap = min(500, cap if cap is not None else (db_cap if db_cap is not None else 500))
     if body.leverage > effective_cap:
-        raise HTTPException(400, f"Плечо от 1 до {effective_cap}")
+        raise HTTPException(400, f"Плечо выше max ({effective_cap}×)")
     result = await _provider().open_position(
         account_id, key, body.instrument, body.side, body.leverage, body.margin, body.tp, body.sl
     )
