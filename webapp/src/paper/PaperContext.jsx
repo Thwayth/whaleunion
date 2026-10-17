@@ -18,6 +18,7 @@ const POLL_IDLE_MS = 5000;
 const NUMERIC = new Set([
   "amount", "fromAmount", "toAmount", "rate", "fee", "price", "total", "margin", "entry", "exit",
   "qty", "pnl", "liq", "tp", "sl", "openFee", "contractSize", "available", "locked",
+  "remainingQty", "remainingMargin", "pct",
 ]);
 
 function toNumbers(v) {
@@ -184,7 +185,12 @@ const OPS = {
     },
   ],
   cancelLimitOrder: (i) => [`/api/paper/perp/orders/${encodeURIComponent(i.orderId)}/cancel`, {}],
-  closeFutures: (i) => [`/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/close`, {}],
+  closeFutures: (i) => {
+    const body = {};
+    if (i.qty != null && i.qty !== "") body.qty = plain(i.qty, 12);
+    if (i.pct != null && i.pct !== "") body.pct = plain(i.pct, 4);
+    return [`/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/close`, body];
+  },
   updateTpsl: (i) => [
     `/api/paper/perp/positions/${encodeURIComponent(i.positionId)}/tpsl`,
     { tp: plain(i.tp, 12), sl: plain(i.sl, 12) },

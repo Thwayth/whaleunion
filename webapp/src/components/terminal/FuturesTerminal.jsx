@@ -18,7 +18,9 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
   const [lastPrice, setLastPrice] = useState(null);
 
   const pairLive = useMemo(() => {
-    if (lastPrice == null || !pair) return pair;
+    if (!pair) return pair;
+    if (lastPrice == null) return pair;
+    if (Math.abs(pair.price - lastPrice) / pair.price < 0.0000001) return pair;
     return { ...pair, price: lastPrice };
   }, [pair, lastPrice]);
 
@@ -26,7 +28,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
     if (p > 0) setLastPrice(p);
   }, []);
 
-  const levels = (() => {
+  const levels = useMemo(() => {
     const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
     if (!pos) return [];
     return [
@@ -34,7 +36,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
       pos.tp ? { price: Number(pos.tp), label: "TP", color: "#22C55E" } : null,
       pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
     ].filter(Boolean);
-  })();
+  }, [openPositions, pair?.symbol, pair?.contractBase]);
 
   return (
     <div className="-mx-4 flex flex-col bg-[#0B0E11] text-slate-100">
@@ -48,7 +50,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
 
       <section className="border-b border-line/40">
         <MarketCenter
-          pair={pairLive}
+          pair={pair}
           isFutures
           levels={levels}
           onLastPrice={onLastPrice}

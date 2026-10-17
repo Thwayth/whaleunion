@@ -123,6 +123,32 @@ class TpslBody(StrictBody):
         return None if v in (None, "") else _money(v)
 
 
+class CloseBody(StrictBody):
+    qty: Decimal | None = None
+    pct: Decimal | None = None
+
+    @field_validator("qty", mode="before")
+    @classmethod
+    def _v_qty(cls, v):
+        return None if v in (None, "") else _money(v)
+
+    @field_validator("pct", mode="before")
+    @classmethod
+    def _v_pct(cls, v):
+        if v in (None, ""):
+            return None
+        d = Decimal(str(v))
+        if d <= 0 or d > 100:
+            raise ValueError("pct должен быть от 0 до 100")
+        return d
+
+    @model_validator(mode="after")
+    def _one_size(self):
+        if self.qty is not None and self.pct is not None:
+            raise ValueError("Укажите qty или pct, не оба")
+        return self
+
+
 class OpenBody(StrictBody):
     instrument: str
     side: Literal["long", "short"]
@@ -1033,10 +1059,13 @@ async def paper_perp_limit_cancel(
 @app.post("/api/paper/perp/positions/{position_id}/close")
 async def paper_close_position(
     position_id: str,
+    body: CloseBody = CloseBody(),
     account_id: int = Depends(current_account),
     key: str = Depends(idempotency_key),
 ):
-    result = await _provider().close_position(account_id, key, position_id)
+    result = await _provider().close_position(
+        account_id, key, position_id, close_qty=body.qty, close_pct=body.pct,
+    )
     return await _with_state(account_id, result)
 
 

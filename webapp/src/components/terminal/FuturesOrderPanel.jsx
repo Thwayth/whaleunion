@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { money, signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
@@ -42,9 +42,11 @@ function Row({ label, value, valueClass = "text-slate-200" }) {
   );
 }
 
-export default function FuturesOrderPanel({ pair, notify }) {
+function FuturesOrderPanel({ pair, notify }) {
   const paperCtx = usePaper();
   const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
+  const run = paperCtx.run;
+  const busy = paperCtx.busy;
 
   const [side, setSide] = useState("long");
   const [orderType, setOrderType] = useState("market");
@@ -118,6 +120,7 @@ export default function FuturesOrderPanel({ pair, notify }) {
     } else if (s > 0 && calc && (long ? s <= calc.liq : s >= calc.liq)) errors.sl = "SL за ценой ликвидации";
   }
   const valid = Object.keys(errors).length === 0;
+  const canSubmit = valid;
   const show = (k) => (touched ? errors[k] : undefined);
 
   const pickPct = (p) => {
@@ -143,10 +146,10 @@ export default function FuturesOrderPanel({ pair, notify }) {
     };
     const r =
       orderType === "limit"
-        ? await paperCtx.run("limitFutures", { ...payload, limitPrice: num(limitPrice) })
+        ? await run("limitFutures", { ...payload, limitPrice: num(limitPrice) })
         : orderType === "conditional"
-          ? await paperCtx.run("conditionalFutures", { ...payload, triggerPrice: num(triggerPrice) })
-          : await paperCtx.run("openFutures", payload);
+          ? await run("conditionalFutures", { ...payload, triggerPrice: num(triggerPrice) })
+          : await run("openFutures", payload);
     if (r.ignored) return;
     if (!r.ok) {
       haptic("medium");
@@ -194,7 +197,12 @@ export default function FuturesOrderPanel({ pair, notify }) {
           <button
             key={t.id}
             type="button"
-            onClick={() => setOrderType(t.id)}
+            onClick={() => {
+              setOrderType(t.id);
+              if (t.id !== "limit") setLimitPrice("");
+              if (t.id !== "conditional") setTriggerPrice("");
+              setServerError(null);
+            }}
             className={`rounded-md py-1.5 font-semibold ${orderType === t.id ? "bg-card text-white" : "text-slate-500"}`}
           >
             {t.label}
@@ -295,7 +303,7 @@ export default function FuturesOrderPanel({ pair, notify }) {
         </div>
         <Field
           inputMode="decimal"
-          placeholder="0"
+          placeholder="мин. 5 USDT"
           suffix={sizeUnit === "usdt" ? "USDT" : pair.contractBase}
           value={size}
           onChange={(e) => setSize(cleanInput(e.target.value))}
@@ -336,8 +344,8 @@ export default function FuturesOrderPanel({ pair, notify }) {
         </p>
       )}
 
-      <Button variant={long ? "up" : "down"} className="mt-2.5 w-full text-sm" onClick={submit} disabled={paperCtx.busy}>
-        {paperCtx.busy ? "…" : long ? "Open Long" : "Open Short"}
+      <Button variant={long ? "up" : "down"} className="mt-2.5 w-full text-sm" onClick={submit} disabled={busy || !canSubmit}>
+        {busy ? "…" : long ? "Open Long" : "Open Short"}
       </Button>
       {calc && tpsl && num(tp) > 0 && !errors.tp && (
         <p className="mt-1 text-center text-[9px] text-slate-500">TP ≈ {signed(calc.pnlAt(num(tp)))} USDT</p>
@@ -345,3 +353,5 @@ export default function FuturesOrderPanel({ pair, notify }) {
     </div>
   );
 }
+
+export default memo(FuturesOrderPanel, (a, b) => a.pair?.key === b.pair?.key && a.pair?.price === b.pair?.price);

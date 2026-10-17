@@ -261,6 +261,37 @@ describe("paper-фьючерсы", () => {
     expect(p.status).toBe("liquidated");
   });
 
+  test("частичное закрытие: маржа и qty уменьшаются, баланс только за закрытую часть", async () => {
+    const acc = await newAccount();
+    const open = await call(
+      sql`select wu.paper_perp_open(${acc}, ${key()}, 'x', 'BTC-USDT-PERP', 'long', 10, 1000, 62000, ${FEE_PERP}, ${MMR}, null, null) as r`,
+    );
+    const usdtBefore = await bal(acc, "USDT");
+    const marginBefore = await bal(acc, "USDT", "margin");
+    expect(marginBefore).toBeCloseTo(1000, 6);
+
+    const half = await call(
+      sql`select wu.paper_perp_close(${acc}, ${key()}, 'x', ${open.positionId}::uuid, 62100, ${FEE_PERP}, 'manual', ${Number(open.qty) / 2}) as r`,
+    );
+    expect(half.partial).toBe(true);
+    expect(Number(half.remainingQty)).toBeCloseTo(Number(open.qty) / 2, 8);
+    expect(await bal(acc, "USDT", "margin")).toBeCloseTo(500, 1);
+
+    const [st] = await sql`select wu.paper_state(${acc}) as s`;
+    expect(st.s.positions).toHaveLength(1);
+    expect(Number(st.s.positions[0].qty)).toBeCloseTo(Number(open.qty) / 2, 8);
+    expect(Number(st.s.positions[0].margin)).toBeCloseTo(500, 1);
+
+    const full = await call(
+      sql`select wu.paper_perp_close(${acc}, ${key()}, 'x', ${open.positionId}::uuid, 62100, ${FEE_PERP}, 'manual') as r`,
+    );
+    expect(full.partial).not.toBe(true);
+    const [st2] = await sql`select wu.paper_state(${acc}) as s`;
+    expect(st2.s.positions).toHaveLength(0);
+    expect(await bal(acc, "USDT", "margin")).toBe(0);
+    expect(await bal(acc, "USDT")).toBeCloseTo(usdtBefore + Number(half.pnl) + Number(full.pnl), 1);
+  });
+
   test("двойное закрытие: тот же ключ → тот же результат; другой ключ → WU409", async () => {
     const acc = await newAccount();
     const o = await call(sql`select wu.paper_perp_open(${acc}, ${key()}, 'x', 'SOL-USDT-PERP', 'long', 10, 200, 140, ${FEE_PERP}, ${MMR}, null, null) as r`);

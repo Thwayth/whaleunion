@@ -591,7 +591,11 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const isFutures = market === "futures";
   const pairs = isFutures ? mexcFutures : mexcSpot;
   const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
-  const pair = useMemo(() => (basePair ? livePair(basePair, now) : null), [basePair, now]);
+  const pair = useMemo(() => {
+    if (!basePair) return null;
+    if (isFutures) return basePair;
+    return livePair(basePair, now);
+  }, [basePair, isFutures, now]);
   const openPositions = Array.isArray(positions) ? positions : [];
   const useLedger = account === "account";
 

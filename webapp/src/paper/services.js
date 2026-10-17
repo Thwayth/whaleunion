@@ -200,24 +200,57 @@ function openFutures(state, { base, contractBase, mult = 1, side, leverage, marg
   };
 }
 
-function closeFutures(state, { positionId, reason = "manual", exitPrice, now }) {
+function closeFutures(state, { positionId, reason = "manual", exitPrice, qty: closeQtyIn, pct, now }) {
   const pos = (state.positions ?? []).find((p) => p.id === positionId);
   if (!pos) throw new PaperError("Позиция уже закрыта");
   const exit = exitPrice ?? markPrice(pos, now);
   if (!(exit > 0)) throw new PaperError("Нет цены для закрытия");
+  let closeQty = pos.qty;
+  if (pct != null && pct > 0) closeQty = (pos.qty * pct) / 100;
+  else if (closeQtyIn != null && closeQtyIn > 0) closeQty = Math.min(closeQtyIn, pos.qty);
+  if (!(closeQty > 0)) throw new PaperError("Размер закрытия должен быть больше нуля");
+  if (closeQty > pos.qty) throw new PaperError("Размер закрытия больше позиции");
+  const ratio = closeQty / pos.qty;
+  const marginPart = round2(pos.margin * ratio);
+  const openFeePart = round2((pos.openFee ?? 0) * ratio);
   const dir = pos.side === "long" ? 1 : -1;
-  const gross = (exit - pos.entry) * pos.qty * dir;
-  const closeFee = pos.qty * exit * FUTURES_FEE;
-  const payout = reason === "liq" ? 0 : Math.max(0, pos.margin + gross - closeFee);
-  const realized = payout - pos.margin - pos.openFee;
+  const gross = (exit - pos.entry) * closeQty * dir;
+  const closeFee = closeQty * exit * FUTURES_FEE;
+  const payout = reason === "liq" ? 0 : Math.max(0, marginPart + gross - closeFee);
+  const realized = payout - marginPart - openFeePart;
+  const partial = closeQty < pos.qty;
+  const nextPositions = partial
+    ? state.positions.map((p) =>
+        p.id === positionId
+          ? {
+              ...p,
+              qty: p.qty - closeQty,
+              margin: round2(p.margin - marginPart),
+              openFee: round2((p.openFee ?? 0) - openFeePart),
+            }
+          : p,
+      )
+    : state.positions.filter((p) => p.id !== positionId);
   return {
     ...state,
     holdings: credit(state.holdings, "USDT", payout),
-    positions: state.positions.filter((p) => p.id !== positionId),
+    positions: nextPositions,
     history: [
       record(
-        { type: "fut_close", positionId, symbol: pos.symbol, side: pos.side, leverage: pos.leverage, entry: pos.entry, exit, qty: pos.qty, pnl: realized, reason },
-        now
+        {
+          type: "fut_close",
+          positionId,
+          symbol: pos.symbol,
+          side: pos.side,
+          leverage: pos.leverage,
+          entry: pos.entry,
+          exit,
+          qty: closeQty,
+          pnl: realized,
+          reason,
+          partial,
+        },
+        now,
       ),
       ...state.history,
     ],

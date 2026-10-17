@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { TIMEFRAMES, demoOrderBook, fmtPrice } from "../../data/markets";
 import { pct, tone } from "../../lib/format";
-import { useMexcKlines } from "../../hooks/useMexcKlines";
+import { marketPairKey, useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
 import FeedStatusBadge from "./FeedStatusBadge";
 import { Segmented } from "../ui";
@@ -74,8 +74,12 @@ function InfoPanel({ pair, isFutures, feedStatus }) {
   );
 }
 
-export default function MarketCenter({ pair, isFutures, levels, depth, depthLive, onLastPrice }) {
-  const [centerTab, setCenterTab] = useState("chart");
+const ChartPanel = memo(function ChartPanel({
+  pair,
+  isFutures,
+  levels,
+  onLastPrice,
+}) {
   const [tf, setTf] = useState("15m");
   const kind = isFutures ? "futures" : "spot";
   const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory } = useMexcKlines(
@@ -88,7 +92,50 @@ export default function MarketCenter({ pair, isFutures, levels, depth, depthLive
     if (lastClose != null && onLastPrice) onLastPrice(lastClose);
   }, [lastClose, onLastPrice]);
 
-  const seriesKey = `${pair?.key}:${tf}`;
+  const seriesKey = `${marketPairKey(pair, kind)}:${tf}`;
+
+  return (
+    <>
+      <div className="flex items-center justify-end px-3 pt-1.5">
+        <FeedStatusBadge status={feedStatus} />
+      </div>
+      <div className="flex gap-1 px-3 pt-1">
+        {TIMEFRAMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTf(t.id)}
+            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+              tf === t.id ? "bg-accent/20 text-accent-soft" : "text-slate-500"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {candles.length > 0 ? (
+        <CandleChart
+          candles={candles}
+          tfId={tf}
+          levels={levels}
+          height={260}
+          seriesKey={seriesKey}
+          loadOlder={loadOlder}
+          historyLoading={historyLoading}
+          hasMoreHistory={hasMoreHistory}
+        />
+      ) : (
+        <div className="flex min-h-[260px] flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
+          <FeedStatusBadge status={feedStatus} />
+          <span>{feedStatus === "loading" ? "Загрузка свечей…" : "Нет данных графика"}</span>
+        </div>
+      )}
+    </>
+  );
+}, (a, b) => a.pair?.key === b.pair?.key && a.levels === b.levels && a.isFutures === b.isFutures);
+
+function MarketCenter({ pair, isFutures, levels, depth, depthLive, onLastPrice }) {
+  const [centerTab, setCenterTab] = useState("chart");
 
   return (
     <section className="bg-[#0B0E11]">
@@ -103,38 +150,23 @@ export default function MarketCenter({ pair, isFutures, levels, depth, depthLive
             { id: "info", label: "Инфо" },
           ]}
         />
-        <FeedStatusBadge status={feedStatus} />
       </div>
       {centerTab === "chart" && (
-        <>
-          <div className="flex gap-1 px-3 pt-2">
-            {TIMEFRAMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setTf(t.id)}
-                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                  tf === t.id ? "bg-accent/20 text-accent-soft" : "text-slate-500"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <CandleChart
-            candles={candles}
-            tfId={tf}
-            levels={levels}
-            height={260}
-            seriesKey={seriesKey}
-            loadOlder={loadOlder}
-            historyLoading={historyLoading}
-            hasMoreHistory={hasMoreHistory}
-          />
-        </>
+        <ChartPanel pair={pair} isFutures={isFutures} levels={levels} onLastPrice={onLastPrice} />
       )}
       {centerTab === "depth" && <DepthPanel pair={pair} depth={depth} live={depthLive} />}
-      {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} feedStatus={feedStatus} />}
+      {centerTab === "info" && <InfoPanel pair={pair} isFutures={isFutures} feedStatus="connected" />}
     </section>
   );
 }
+
+export default memo(
+  MarketCenter,
+  (a, b) =>
+    a.pair?.key === b.pair?.key &&
+    a.levels === b.levels &&
+    a.isFutures === b.isFutures &&
+    a.depth === b.depth &&
+    a.depthLive === b.depthLive &&
+    a.onLastPrice === b.onLastPrice,
+);

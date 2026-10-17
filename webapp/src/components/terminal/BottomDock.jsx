@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
@@ -6,6 +6,111 @@ import { cleanInput, num } from "../../lib/tradeUtils";
 import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
 import { fmtUsd } from "../../paper/ui";
+import { Button } from "../ui";
+
+const CLOSE_PCTS = [25, 50, 75, 100];
+
+function ClosePositionDialog({ position, onDismiss, onConfirm, busy }) {
+  const maxQty = position.qty ?? (position.margin * position.leverage) / position.entry;
+  const [pct, setPct] = useState(100);
+  const [qtyMode, setQtyMode] = useState(false);
+  const [qtyText, setQtyText] = useState("");
+
+  const closeQty = useMemo(() => {
+    if (qtyMode) {
+      const q = num(qtyText);
+      if (!(q > 0)) return 0;
+      return Math.min(q, maxQty);
+    }
+    return (maxQty * pct) / 100;
+  }, [qtyMode, qtyText, maxQty, pct]);
+
+  const isFull = !qtyMode && pct >= 100;
+  const valid = closeQty > 0 && closeQty <= maxQty * (1 + 1e-9);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
+      <div className="w-full max-w-sm rounded-xl border border-line/60 bg-card p-4 shadow-xl">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-white">Закрыть {position.symbol}</h3>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Размер позиции: {maxQty.toFixed(4)} {position.contractBase}
+            </p>
+          </div>
+          <button type="button" onClick={onDismiss} className="text-slate-500 hover:text-slate-300" aria-label="Закрыть">
+            ✕
+          </button>
+        </div>
+
+        {!qtyMode ? (
+          <div className="mt-3 grid grid-cols-4 gap-1">
+            {CLOSE_PCTS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => {
+                  haptic("light");
+                  setPct(p);
+                }}
+                className={`rounded-md py-2 text-[11px] font-semibold ${
+                  pct === p ? "bg-accent text-white" : "bg-ink text-slate-400"
+                }`}
+              >
+                {p}%
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-3">
+            <label className="text-[10px] font-medium uppercase text-slate-500">Количество</label>
+            <input
+              className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm tabular-nums text-white"
+              inputMode="decimal"
+              placeholder={maxQty.toFixed(4)}
+              value={qtyText}
+              onChange={(e) => setQtyText(cleanInput(e.target.value))}
+            />
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="mt-2 text-[10px] font-semibold text-accent-soft"
+          onClick={() => {
+            setQtyMode((v) => !v);
+            setQtyText("");
+          }}
+        >
+          {qtyMode ? "← Выбрать процент" : "Ввести количество"}
+        </button>
+
+        <p className="mt-2 text-[11px] tabular-nums text-slate-400">
+          Закрыть: <span className="font-semibold text-slate-200">{closeQty > 0 ? closeQty.toFixed(4) : "—"}</span> {position.contractBase}
+          {!isFull && closeQty > 0 ? " · частично" : ""}
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="ghost" className="text-xs" onClick={onDismiss} disabled={busy}>
+            Отмена
+          </Button>
+          <Button
+            variant="primary"
+            className="text-xs"
+            disabled={busy || !valid}
+            onClick={() => {
+              if (qtyMode) onConfirm({ qty: closeQty });
+              else if (pct >= 100) onConfirm({});
+              else onConfirm({ pct });
+            }}
+          >
+            {busy ? "…" : "Закрыть по рынку"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const TABS = [
   { id: "positions", label: "Позиции" },
@@ -15,7 +120,7 @@ const TABS = [
   { id: "assets", label: "Активы" },
 ];
 
-function PositionRow({ p, now, onClose, onSaveTpsl, busy }) {
+function PositionRow({ p, now, onRequestClose, onSaveTpsl, busy }) {
   const { mark, pnl, roe } = positionPnl(p, now);
   const long = p.side === "long";
   const [edit, setEdit] = useState(false);
@@ -80,7 +185,7 @@ function PositionRow({ p, now, onClose, onSaveTpsl, busy }) {
         </div>
       ) : (
         <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <button type="button" disabled={busy} onClick={() => onClose(p.id)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-200">
+          <button type="button" disabled={busy} onClick={() => onRequestClose(p)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-200">
             Закрыть
           </button>
           <button type="button" onClick={() => setEdit(true)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-400">
@@ -137,6 +242,7 @@ function OrderRow({ o, onCancel, busy }) {
 export default function BottomDock({ notify, filterSymbol }) {
   const { positions, orders, history, holdings, now, run, busy } = usePaper();
   const [tab, setTab] = useState("positions");
+  const [closeTarget, setCloseTarget] = useState(null);
 
   const posList = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
   const orderList = filterSymbol ? orders.filter((o) => o.symbol === filterSymbol) : orders;
@@ -155,11 +261,17 @@ export default function BottomDock({ notify, filterSymbol }) {
   );
   const tradeHist = history.filter((h) => h.type === "fut_close" || h.type?.startsWith("spot"));
 
-  const close = async (id) => {
-    const r = await run("closeFutures", { positionId: id });
+  const confirmClose = async (opts = {}) => {
+    if (!closeTarget) return;
+    const r = await run("closeFutures", { positionId: closeTarget.id, ...opts });
     if (r.ok) {
       hapticSuccess();
-      notify?.(`Закрыто · PnL ${signed(r.record.pnl)} USDT`);
+      setCloseTarget(null);
+      const partial = r.record?.partial;
+      const msg = partial
+        ? `Частично закрыто · PnL ${signed(r.record.pnl)} USDT · осталось ${Number(r.record.remainingQty).toFixed(4)}`
+        : `Закрыто · PnL ${signed(r.record.pnl)} USDT`;
+      notify?.(msg);
     } else if (!r.ignored) notify?.(r.error);
   };
 
@@ -206,7 +318,19 @@ export default function BottomDock({ notify, filterSymbol }) {
       <div className="max-h-[280px] min-h-[120px] overflow-y-auto">
         {tab === "positions" &&
           (posList.length ? (
-            posList.map((p) => <PositionRow key={p.id} p={p} now={now} onClose={close} onSaveTpsl={saveTpsl} busy={busy} />)
+            posList.map((p) => (
+              <PositionRow
+                key={p.id}
+                p={p}
+                now={now}
+                onRequestClose={(pos) => {
+                  haptic("light");
+                  setCloseTarget(pos);
+                }}
+                onSaveTpsl={saveTpsl}
+                busy={busy}
+              />
+            ))
           ) : (
             <p className="px-3 py-8 text-center text-sm text-slate-500">Нет открытых позиций</p>
           ))}
@@ -263,6 +387,15 @@ export default function BottomDock({ notify, filterSymbol }) {
             <p className="px-3 py-8 text-center text-sm text-slate-500">Нет активов</p>
           ))}
       </div>
+
+      {closeTarget && (
+        <ClosePositionDialog
+          position={closeTarget}
+          busy={busy}
+          onDismiss={() => setCloseTarget(null)}
+          onConfirm={confirmClose}
+        />
+      )}
     </section>
   );
 }

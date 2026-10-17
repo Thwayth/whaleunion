@@ -48,7 +48,16 @@ class ExecutionProvider(Protocol):
     async def reset(self, account_id: int, key: str) -> dict: ...
     async def spot_order(self, account_id: int, key: str, instrument: str, side: str, qty: Decimal, limit_price: Decimal | None) -> dict: ...
     async def open_position(self, account_id: int, key: str, instrument: str, side: str, leverage: int, margin: Decimal, tp: Decimal | None, sl: Decimal | None) -> dict: ...
-    async def close_position(self, account_id: int, key: str, position_id: str, reason: str = "manual", price: Decimal | None = None) -> dict: ...
+    async def close_position(
+        self,
+        account_id: int,
+        key: str,
+        position_id: str,
+        reason: str = "manual",
+        price: Decimal | None = None,
+        close_qty: Decimal | None = None,
+        close_pct: Decimal | None = None,
+    ) -> dict: ...
     async def state(self, account_id: int) -> dict: ...
 
 
@@ -216,22 +225,51 @@ class PaperExecutionProvider:
             )
         return {"positionId": str(pid), "tp": tp, "sl": sl}
 
-    async def close_position(self, account_id, key, position_id, reason="manual", price=None):
+    async def close_position(
+        self,
+        account_id,
+        key,
+        position_id,
+        reason="manual",
+        price=None,
+        close_qty=None,
+        close_pct=None,
+    ):
         try:
             pid = uuid.UUID(str(position_id))
         except ValueError:
             from .db import CoreError
             raise CoreError("WU404", "Позиция не найдена")
+        async with self.pool.acquire() as c:
+            row = await c.fetchrow(
+                "select p.qty, i.base, i.contract_size from wu.positions p "
+                "join wu.instruments i on i.symbol = p.instrument "
+                "where p.id = $1 and p.account_id = $2 and p.status = 'open'",
+                pid,
+                account_id,
+            )
+        if not row:
+            from .db import CoreError
+            raise CoreError("WU404", "Позиция не найдена")
         if price is None:
-            async with self.pool.acquire() as c:
-                row = await c.fetchrow(
-                    "select i.base, i.contract_size from wu.positions p join wu.instruments i on i.symbol = p.instrument "
-                    "where p.id = $1 and p.account_id = $2", pid, account_id)
-            price = instrument_price(row["base"], row["contract_size"]) if row else Decimal("1")
-        h = request_hash("close", {"position": str(pid), "reason": reason}) if reason == "manual" else "auto"
+            price = instrument_price(row["base"], row["contract_size"])
+        if close_pct is not None:
+            close_qty = (Decimal(str(row["qty"])) * close_pct / Decimal("100")).normalize()
+        hash_body: dict[str, Any] = {"position": str(pid), "reason": reason}
+        if close_qty is not None:
+            hash_body["qty"] = close_qty
+        h = request_hash("close", hash_body) if reason == "manual" else "auto"
         return await self._call(
-            "select wu.paper_perp_close($1::bigint, $2::text, $3::text, $4::uuid, $5::numeric, $6::numeric, $7::text)",
-            account_id, key, h, pid, price, PERP_FEE, reason)
+            "select wu.paper_perp_close($1::bigint, $2::text, $3::text, $4::uuid, $5::numeric, $6::numeric, $7::text, $8::numeric)",
+            account_id,
+            key,
+            h,
+            pid,
+            price,
+            PERP_FEE,
+            reason,
+            close_qty,
+        )
 
 
 class UnavailableProvider:

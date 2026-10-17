@@ -7,6 +7,11 @@ const POLL_MS = 4000;
 const STALE_MS = 12_000;
 const PAGE = 120;
 
+export function marketPairKey(pair, kind = "futures") {
+  if (!pair?.base) return "";
+  return `${kind}:${pair.key || pair.base}:${pair.contractBase || pair.base}:${pair.mult || 1}`;
+}
+
 function klineQuery(pair, tfId, kind, extra = {}) {
   const q = new URLSearchParams({
     kind,
@@ -28,7 +33,12 @@ async function fetchKlines(pair, tfId, kind, extra) {
   return res.json();
 }
 
+/** Свечи MEXC; сброс только при смене пары или таймфрейма (не при обновлении price на pair). */
 export function useMexcKlines(pair, tfId, kind = "futures") {
+  const pairKey = marketPairKey(pair, kind);
+  const pairRef = useRef(pair);
+  pairRef.current = pair;
+
   const [candles, setCandles] = useState([]);
   const [status, setStatus] = useState("loading");
   const [lastAt, setLastAt] = useState(null);
@@ -56,38 +66,40 @@ export function useMexcKlines(pair, tfId, kind = "futures") {
   }, []);
 
   const load = useCallback(async () => {
-    if (!pair?.base) return;
+    const p = pairRef.current;
+    if (!p?.base) return;
     const gen = ++genRef.current;
     try {
-      const data = await fetchKlines(pair, tfId, kind);
+      const data = await fetchKlines(p, tfId, kind);
       if (gen !== genRef.current) return;
       const list = data.candles || [];
       if (list.length) {
         applyLive(list, data.serverTime);
       } else if (!hasDataRef.current) {
-        setCandles(demoCandles(pair, tfId));
+        setCandles(demoCandles(p, tfId));
         setHasMoreHistory(false);
         setStatus("disconnected");
       }
     } catch {
       if (gen !== genRef.current) return;
-      if (!hasDataRef.current && pair) {
-        setCandles(demoCandles(pair, tfId));
+      if (!hasDataRef.current && pairRef.current) {
+        setCandles(demoCandles(pairRef.current, tfId));
         setHasMoreHistory(false);
       }
       setStatus(hasDataRef.current ? "stale" : "disconnected");
     }
-  }, [pair, tfId, kind, applyLive]);
+  }, [pairKey, tfId, kind, applyLive]);
 
   const loadOlder = useCallback(async () => {
-    if (!pair?.base || !pair.fromMexc || loadingOlderRef.current || !hasMoreHistory) return 0;
+    const p = pairRef.current;
+    if (!p?.base || !p.fromMexc || loadingOlderRef.current || !hasMoreHistory) return 0;
     const prev = candlesRef.current;
     if (!prev.length) return 0;
     loadingOlderRef.current = true;
     setHistoryLoading(true);
     try {
       const endTime = prev[0].t;
-      const data = await fetchKlines(pair, tfId, kind, { endTime });
+      const data = await fetchKlines(p, tfId, kind, { endTime });
       const older = data.candles || [];
       if (!older.length) {
         setHasMoreHistory(false);
@@ -108,19 +120,20 @@ export function useMexcKlines(pair, tfId, kind = "futures") {
       loadingOlderRef.current = false;
       setHistoryLoading(false);
     }
-  }, [pair, tfId, kind, hasMoreHistory]);
+  }, [pairKey, tfId, kind, hasMoreHistory]);
 
   useEffect(() => {
+    if (!pairKey) return;
     genRef.current += 1;
     hasDataRef.current = false;
     loadingOlderRef.current = false;
     setCandles([]);
-    setHasMoreHistory(Boolean(pair?.fromMexc));
+    setHasMoreHistory(Boolean(pairRef.current?.fromMexc));
     setStatus("loading");
     load();
     const id = setInterval(load, POLL_MS);
     return () => clearInterval(id);
-  }, [load]);
+  }, [pairKey, tfId, kind, load]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -140,7 +153,7 @@ export function useMexcKlines(pair, tfId, kind = "futures") {
     refresh: load,
     loadOlder,
     historyLoading,
-    hasMoreHistory: hasMoreHistory && Boolean(pair?.fromMexc),
+    hasMoreHistory: hasMoreHistory && Boolean(pairRef.current?.fromMexc),
     pollMs: POLL_MS,
   };
 }

@@ -58,7 +58,7 @@ cd backend && python -m unittest discover -s tests/python -v
 | POST | `/api/paper/reset` | — |
 | POST | `/api/paper/spot/orders` | `{instrument: "BTC-USDT", side, qty, limitPrice?}` |
 | POST | `/api/paper/perp/positions` | `{instrument: "BTC-USDT-PERP", side, leverage, margin, tp?, sl?}` |
-| POST | `/api/paper/perp/positions/{id}/close` | — |
+| POST | `/api/paper/perp/positions/{id}/close` | `{ qty? \| pct? }` — частичное или полное закрытие |
 
 Ответ мутации: `{result, state, serverTime}`. Ошибки: `{error: {code, message}}`
 (`WU400` неверные данные, `WU402` недостаточно средств → 409, `WU404`, `WU409` конфликт/повтор ключа).
