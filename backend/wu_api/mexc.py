@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from decimal import Decimal
 from typing import Any
 
 log = logging.getLogger("wu_api.mexc")
@@ -225,6 +226,95 @@ async def refresh() -> dict[str, Any]:
     return payload
 
 
+def max_leverage_for_instrument(instrument: str) -> int | None:
+    """contract symbol BTC-USDT-PERP / 1000PEPE-USDT-PERP → max leverage из кэша MEXC."""
+    if not instrument.endswith("-USDT-PERP"):
+        return None
+    contract_base = instrument[: -len("-USDT-PERP")]
+    base = contract_base[4:] if contract_base.startswith("1000") and len(contract_base) > 4 else contract_base
+    row = _cache.get("futures_by_base", {}).get(base)
+    if not row:
+        return None
+    return int(row.get("maxLeverage") or 50)
+
+
+async def sync_instruments_to_db(pool, payload: dict | None = None) -> int:
+    """Подтянуть max_leverage и недостающие perp-инструменты из кэша MEXC."""
+    data = payload or _cache.get("payload")
+    if not pool or not data:
+        return 0
+    pairs = (data.get("futures") or {}).get("major", []) + (data.get("futures") or {}).get("meme", [])
+    updated = 0
+    async with pool.acquire() as c:
+        for p in pairs:
+            base = str(p.get("base") or "")
+            if not base or len(base) > 12:
+                continue
+            contract_base = str(p.get("contractBase") or base)
+            try:
+                mult = int(p.get("mult") or 1)
+                lev = max(1, min(int(p.get("maxLeverage") or 50), 500))
+            except (TypeError, ValueError):
+                continue
+            sym = f"{contract_base}-USDT-PERP"
+            await c.execute(
+                "insert into wu.assets (code, scale) values ($1, 8) on conflict (code) do nothing",
+                base,
+            )
+            await c.execute(
+                """
+                insert into wu.instruments (symbol, kind, base, quote, contract_size, qty_step, min_notional, max_leverage)
+                values ($1, 'perp', $2, 'USDT', $3, 0.000000000000000001, 5, $4)
+                on conflict (symbol) do update set max_leverage = excluded.max_leverage
+                """,
+                sym,
+                base,
+                Decimal(str(mult)),
+                lev,
+            )
+            updated += 1
+    return updated
+
+
+async def ensure_perp_instrument(pool, instrument: str) -> None:
+    """Перед открытием позиции — upsert инструмента и leverage с MEXC."""
+    if not pool or not instrument.endswith("-USDT-PERP"):
+        return
+    lev = max_leverage_for_instrument(instrument)
+    if lev is None:
+        return
+    contract_base = instrument[: -len("-USDT-PERP")]
+    mult = 1000 if contract_base.startswith("1000") and len(contract_base) > 4 else 1
+    base = contract_base[4:] if mult == 1000 else contract_base
+    async with pool.acquire() as c:
+        await c.execute(
+            "insert into wu.assets (code, scale) values ($1, 8) on conflict (code) do nothing",
+            base,
+        )
+        await c.execute(
+            """
+            insert into wu.instruments (symbol, kind, base, quote, contract_size, qty_step, min_notional, max_leverage)
+            values ($1, 'perp', $2, 'USDT', $3, 0.000000000000000001, 5, $4)
+            on conflict (symbol) do update set max_leverage = excluded.max_leverage
+            """,
+            instrument,
+            base,
+            Decimal(str(mult)),
+            lev,
+        )
+
+
+_db_pool = None
+_paper_provider = None
+
+
+def bind_db(pool, paper_provider=None):
+    global _db_pool, _paper_provider
+    _db_pool = pool
+    if paper_provider is not None:
+        _paper_provider = paper_provider
+
+
 async def get_markets(force: bool = False) -> dict[str, Any]:
     stale = time.time() - _cache["updated_at"] > _REFRESH_SEC
     if force or _cache["payload"] is None or stale:
@@ -238,10 +328,15 @@ async def get_markets(force: bool = False) -> dict[str, Any]:
     return _cache["payload"]
 
 
-async def mexc_loop():
+async def mexc_loop(pool=None, paper_provider=None):
+    bind_db(pool or _db_pool, paper_provider or _paper_provider)
     while True:
         try:
-            await refresh()
+            payload = await refresh()
+            if _db_pool:
+                await sync_instruments_to_db(_db_pool, payload)
+                if _paper_provider:
+                    await _paper_provider.load_instruments()
         except Exception:
             log.exception("MEXC background refresh")
         await asyncio.sleep(_REFRESH_SEC)

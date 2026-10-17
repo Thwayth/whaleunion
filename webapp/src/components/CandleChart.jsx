@@ -59,8 +59,10 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
   const [width, setWidth] = useState(360);
   const [hover, setHover] = useState(null);
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState(0);
   const [rulerMode, setRulerMode] = useState(false);
   const [measure, setMeasure] = useState(null);
+  const dragPan = useRef(null);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -72,10 +74,10 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
 
   const view = useMemo(() => {
     const count = Math.max(20, Math.round(candles.length / zoom));
-    const end = candles.length;
+    const end = Math.max(count, candles.length - pan);
     const start = Math.max(0, end - count);
     return candles.slice(start, end);
-  }, [candles, zoom]);
+  }, [candles, zoom, pan]);
 
   const geo = useMemo(() => {
     const plotW = width - AXIS_W;
@@ -167,8 +169,21 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
         width={width}
         height={H + 18}
         className="mt-5 block"
-        onPointerMove={onPointer}
-        onPointerDown={onPointer}
+        onPointerMove={(e) => {
+          if (dragPan.current && !rulerMode) {
+            const dx = e.clientX - dragPan.current.x;
+            const shift = Math.round(-dx / 8);
+            setPan(Math.max(0, Math.min(candles.length - 20, dragPan.current.pan + shift)));
+          }
+          onPointer(e);
+        }}
+        onPointerDown={(e) => {
+          if (!rulerMode && e.button === 0) dragPan.current = { x: e.clientX, pan };
+          onPointer(e);
+        }}
+        onPointerUp={() => {
+          dragPan.current = null;
+        }}
         onClick={pick}
         onWheel={(e) => {
           e.preventDefault();
@@ -316,7 +331,14 @@ export default function CandleChart({ candles, tfId, levels = [], onPickPrice, h
           <button type="button" onClick={() => setZoom((z) => Math.min(4, z + 0.3))} className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400">
             +
           </button>
-          <button type="button" onClick={() => setZoom(1)} className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400">
+          <button
+            type="button"
+            onClick={() => {
+              setZoom(1);
+              setPan(0);
+            }}
+            className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
+          >
             сброс
           </button>
         </div>

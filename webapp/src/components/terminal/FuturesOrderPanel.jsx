@@ -66,8 +66,12 @@ export default function FuturesOrderPanel({ pair, notify, chartPrice }) {
     setTp(String(chartPrice));
   }, [chartPrice]);
 
-  const maxLev = pair.maxLeverage || 50;
-  const lev = Math.min(leverage, maxLev);
+  const maxLev = Math.max(1, Math.min(500, Number(pair.maxLeverage) || 50));
+  const lev = Math.min(Math.max(1, leverage), maxLev);
+
+  useEffect(() => {
+    setLeverage((l) => Math.min(Math.max(1, l), maxLev));
+  }, [maxLev, pair?.key]);
   const long = side === "long";
   const entry = orderType === "market" ? pair.price : num(limitPrice) || pair.price;
 
@@ -104,7 +108,7 @@ export default function FuturesOrderPanel({ pair, notify, chartPrice }) {
   else if (m + (calc?.fee ?? 0) > available + 1e-9) {
     errors.size = `Недостаточно маржи (нужно ${money(m + (calc?.fee ?? 0))} с учётом комиссии)`;
   }
-  if (lev > maxLev) errors.leverage = `Макс. плечо по паре — ${maxLev}×`;
+  if (leverage > maxLev) errors.leverage = `Плечо выше max (${maxLev}×) для ${pair.contractBase}`;
   if (tpsl && entry > 0) {
     const t = num(tp);
     const s = num(sl);
@@ -242,7 +246,14 @@ export default function FuturesOrderPanel({ pair, notify, chartPrice }) {
           <span>Плечо {lev}×</span>
           <span>Max {maxLev}×</span>
         </div>
-        <input type="range" min={1} max={maxLev} value={lev} onChange={(e) => setLeverage(Number(e.target.value))} className="w-full accent-accent" />
+        <input
+          type="range"
+          min={1}
+          max={maxLev}
+          value={lev}
+          onChange={(e) => setLeverage(Math.min(maxLev, Math.max(1, Number(e.target.value))))}
+          className="w-full accent-accent"
+        />
         <div className="mt-1 grid grid-cols-5 gap-0.5">
           {levPresets.map((v) => (
             <button

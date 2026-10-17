@@ -69,7 +69,7 @@ function InfoPanel({ pair, isFutures }) {
 
 export default function MarketCenter({ pair, isFutures, levels, onPickPrice, depth, depthLive }) {
   const [centerTab, setCenterTab] = useState("chart");
-  const [tf, setTf] = useState("1h");
+  const [tf, setTf] = useState("15m");
   const candles = useMemo(() => demoCandles(pair, tf), [pair, tf]);
 
   return (
