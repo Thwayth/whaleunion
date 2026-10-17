@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { demoOrderBook, fmtPrice } from "../../data/markets";
+import { depthMark } from "../../lib/chartMath";
 
 /** Компактный стакан: live MEXC или fallback. */
 export default function CompactOrderBook({ pair, levels = 7, depth, live }) {
@@ -13,6 +14,7 @@ export default function CompactOrderBook({ pair, levels = 7, depth, live }) {
     return demoOrderBook(pair, levels);
   }, [depth, pair, levels]);
 
+  const mid = depthMark(depth) ?? pair.price;
   const maxSize = Math.max(...book.asks.map((a) => a.size), ...book.bids.map((b) => b.size), 1);
 
   const line = (l, side) => (
@@ -33,7 +35,7 @@ export default function CompactOrderBook({ pair, levels = 7, depth, live }) {
         {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}
       </div>
       {book.asks.slice(-levels).map((l) => line(l, "ask"))}
-      <div className="my-0.5 text-center text-[10px] font-bold tabular-nums text-white">{fmtPrice(pair.price)}</div>
+      <div className="my-0.5 text-center text-[10px] font-bold tabular-nums text-white">{fmtPrice(mid)}</div>
       {book.bids.slice(0, levels).map((l) => line(l, "bid"))}
     </div>
   );

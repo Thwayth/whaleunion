@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
-import { mergeCandleSeries } from "../lib/chartMath";
+import { mergeCandleSeries, mergeKlinePoll, tickLastCandle } from "../lib/chartMath";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
-const POLL_MS = 4000;
-const STALE_MS = 12_000;
+const POLL_MS = 8000;
+const TAIL_LIMIT = 5;
 const PAGE = 120;
+const STALE_MS = 20_000;
 
-/** Кэш серий между ре-маунтами и фоновыми обновлениями UI. */
 const SERIES_CACHE = new Map();
 
 function seriesId(pairKey, tfId, kind) {
@@ -28,16 +28,16 @@ function klineQuery(pair, tfId, kind, extra = {}) {
     base: pair.base,
     contractBase: pair.contractBase || pair.base,
     interval: tfId,
-    limit: String(PAGE),
+    limit: String(extra.limit ?? PAGE),
     mult: String(pair.mult || 1),
   });
   for (const [k, v] of Object.entries(extra)) {
-    if (v != null) q.set(k, String(v));
+    if (v != null && k !== "limit") q.set(k, String(v));
   }
   return q;
 }
 
-async function fetchKlines(pair, tfId, kind, extra) {
+async function fetchKlines(pair, tfId, kind, extra = {}) {
   const res = await fetch(`${API_URL}/api/market/mexc/kline?${klineQuery(pair, tfId, kind, extra)}`);
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
@@ -53,12 +53,26 @@ function writeCache(sid, candles, status, lastAt) {
   }
 }
 
+function commitCandles(setCandles, sid, next, status, lastAt, refs) {
+  setCandles((prev) => {
+    if (next === prev) return prev;
+    refs.candlesRef.current = next;
+    refs.hasDataRef.current = next.length > 0;
+    if (sid && next.length) writeCache(sid, next, status, lastAt);
+    return next;
+  });
+}
+
 /**
- * Свечи MEXC. Сброс только при смене pairKey или tfId.
- * @param {string} pairKey — стабильный ключ (marketPairKey), не объект pair
- * @param {object} pairSnapshot — актуальные поля для API (base, contractBase, mult, fromMexc); обновляется через ref
+ * @param {string} pairKey
+ * @param {number|null} liveMark — mid стакана, тик последней свечи 1–2 с
  */
-export function useMexcKlines(pairKey, tfId, kind, pairSnapshot) {
+function readMark(liveMark) {
+  if (liveMark != null && typeof liveMark === "object" && "current" in liveMark) return liveMark.current;
+  return liveMark;
+}
+
+export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null) {
   const sid = pairKey ? seriesId(pairKey, tfId, kind) : "";
   const pairRef = useRef(pairSnapshot);
   pairRef.current = pairSnapshot;
@@ -70,102 +84,117 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot) {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
 
-  const hasDataRef = useRef(Boolean(cached?.candles?.length));
-  const seriesEpochRef = useRef(0);
-  const loadingOlderRef = useRef(false);
-  const candlesRef = useRef(cached?.candles ?? []);
+  const refs = useRef({
+    hasDataRef: Boolean(cached?.candles?.length),
+    seriesEpochRef: 0,
+    loadingOlderRef: false,
+    candlesRef: cached?.candles ?? [],
+    historyLoadedRef: Boolean(cached?.candles?.length),
+  }).current;
 
   useEffect(() => {
-    candlesRef.current = candles;
-    if (sid && candles.length) writeCache(sid, candles, status, lastAt);
-  }, [candles, sid, status, lastAt]);
+    refs.candlesRef = candles;
+  }, [candles, refs]);
 
-  const applyLive = useCallback(
-    (list, serverTime, epoch) => {
-      if (!list.length || epoch !== seriesEpochRef.current) return;
-      const t = serverTime || Date.now();
-      setCandles((prev) => {
-        const merged = prev.length ? mergeCandleSeries(prev, list) : list;
-        candlesRef.current = merged;
-        hasDataRef.current = merged.length > 0;
-        if (sid && merged.length) writeCache(sid, merged, "connected", t);
-        return merged;
-      });
+  useEffect(() => {
+    if (!sid) return;
+    const tick = () => {
+      const m = readMark(liveMark);
+      if (!(m > 0) || !refs.hasDataRef.current) return;
+      const next = tickLastCandle(refs.candlesRef, m, tfId);
+      if (next === refs.candlesRef) return;
+      const t = Date.now();
+      commitCandles(setCandles, sid, next, "connected", t, refs);
       setLastAt(t);
       setStatus("connected");
-    },
-    [sid],
-  );
+    };
+    tick();
+    const id = setInterval(tick, 1500);
+    return () => clearInterval(id);
+  }, [pairKey, tfId, sid, liveMark, refs]);
 
   useEffect(() => {
     if (!pairKey || !sid) return;
 
-    seriesEpochRef.current += 1;
-    const epoch = seriesEpochRef.current;
-    loadingOlderRef.current = false;
+    refs.seriesEpochRef += 1;
+    const epoch = refs.seriesEpochRef;
+    refs.loadingOlderRef = false;
 
     const fromCache = readCache(sid);
     if (fromCache?.candles?.length) {
       setCandles(fromCache.candles);
-      candlesRef.current = fromCache.candles;
-      hasDataRef.current = true;
+      refs.candlesRef = fromCache.candles;
+      refs.hasDataRef.current = true;
+      refs.historyLoadedRef = true;
       setStatus(fromCache.status || "connected");
       setLastAt(fromCache.lastAt ?? null);
     } else {
-      hasDataRef.current = false;
+      refs.hasDataRef.current = false;
+      refs.historyLoadedRef = false;
       setCandles([]);
-      candlesRef.current = [];
+      refs.candlesRef = [];
       setStatus("loading");
     }
     setHasMoreHistory(Boolean(pairRef.current?.fromMexc));
 
-    const poll = async () => {
+    const pull = async (fullHistory) => {
       const p = pairRef.current;
-      if (!p?.base || epoch !== seriesEpochRef.current) return;
+      if (!p?.base || epoch !== refs.seriesEpochRef) return;
+      const limit = fullHistory || !refs.historyLoadedRef ? PAGE : TAIL_LIMIT;
       try {
-        const data = await fetchKlines(p, tfId, kind);
-        if (epoch !== seriesEpochRef.current) return;
+        const data = await fetchKlines(p, tfId, kind, { limit });
+        if (epoch !== refs.seriesEpochRef) return;
         const list = data.candles || [];
+        const t = data.serverTime || Date.now();
         if (list.length) {
-          applyLive(list, data.serverTime, epoch);
-        } else if (!hasDataRef.current) {
+          setCandles((prev) => {
+            let next;
+            if (!prev.length || fullHistory || !refs.historyLoadedRef) {
+              next = list;
+              refs.historyLoadedRef = true;
+            } else {
+              next = mergeKlinePoll(prev, list);
+            }
+            if (next === prev) return prev;
+            refs.candlesRef = next;
+            refs.hasDataRef.current = true;
+            if (sid) writeCache(sid, next, "connected", t);
+            return next;
+          });
+          setLastAt(t);
+          setStatus("connected");
+        } else if (!refs.hasDataRef.current) {
           const demo = demoCandles(p, tfId);
-          setCandles(demo);
-          candlesRef.current = demo;
-          hasDataRef.current = demo.length > 0;
+          commitCandles(setCandles, sid, demo, "disconnected", Date.now(), refs);
           setHasMoreHistory(false);
-          setStatus("disconnected");
-          if (demo.length) writeCache(sid, demo, "disconnected", Date.now());
         }
       } catch {
-        if (epoch !== seriesEpochRef.current) return;
-        if (!hasDataRef.current && pairRef.current) {
+        if (epoch !== refs.seriesEpochRef) return;
+        if (!refs.hasDataRef.current && pairRef.current) {
           const demo = demoCandles(pairRef.current, tfId);
-          setCandles(demo);
-          candlesRef.current = demo;
-          hasDataRef.current = demo.length > 0;
+          commitCandles(setCandles, sid, demo, "disconnected", Date.now(), refs);
           setHasMoreHistory(false);
-          if (demo.length) writeCache(sid, demo, "disconnected", Date.now());
+        } else {
+          setStatus((s) => (s === "connected" ? "stale" : s));
         }
-        setStatus(hasDataRef.current ? "stale" : "disconnected");
       }
     };
 
-    poll();
-    const id = setInterval(poll, POLL_MS);
+    pull(true);
+    const id = setInterval(() => pull(false), POLL_MS);
     return () => clearInterval(id);
-  }, [pairKey, tfId, kind, sid, applyLive]);
+  }, [pairKey, tfId, kind, sid, refs]);
 
   const loadOlder = useCallback(async () => {
     const p = pairRef.current;
-    if (!p?.base || !p.fromMexc || loadingOlderRef.current || !hasMoreHistory) return 0;
-    const prev = candlesRef.current;
+    if (!p?.base || !p.fromMexc || refs.loadingOlderRef || !hasMoreHistory) return 0;
+    const prev = refs.candlesRef;
     if (!prev.length) return 0;
-    loadingOlderRef.current = true;
+    refs.loadingOlderRef = true;
     setHistoryLoading(true);
     try {
       const endTime = prev[0].t;
-      const data = await fetchKlines(p, tfId, kind, { endTime });
+      const data = await fetchKlines(p, tfId, kind, { endTime, limit: PAGE });
       const older = data.candles || [];
       if (!older.length) {
         setHasMoreHistory(false);
@@ -177,18 +206,15 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot) {
         setHasMoreHistory(false);
         return 0;
       }
-      setCandles(merged);
-      candlesRef.current = merged;
-      hasDataRef.current = true;
-      if (sid) writeCache(sid, merged, status, lastAt);
+      commitCandles(setCandles, sid, merged, status, lastAt, refs);
       return added;
     } catch {
       return 0;
     } finally {
-      loadingOlderRef.current = false;
+      refs.loadingOlderRef = false;
       setHistoryLoading(false);
     }
-  }, [pairKey, tfId, kind, hasMoreHistory, sid, status, lastAt]);
+  }, [pairKey, tfId, kind, hasMoreHistory, sid, status, lastAt, refs]);
 
   useEffect(() => {
     const id = setInterval(() => {

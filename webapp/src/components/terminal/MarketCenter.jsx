@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { TIMEFRAMES, demoOrderBook, fmtPrice } from "../../data/markets";
 import { tone } from "../../lib/format";
 import { useMexcKlines } from "../../hooks/useMexcKlines";
@@ -80,14 +80,18 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   isFutures,
   levels,
   onLastPrice,
+  liveMark,
 }) {
   const [tf, setTf] = useState("15m");
   const kind = isFutures ? "futures" : "spot";
+  const liveMarkRef = useRef(liveMark);
+  liveMarkRef.current = liveMark;
   const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory, showEmpty } = useMexcKlines(
     pairKey,
     tf,
     kind,
     pairSnapshot,
+    liveMarkRef,
   );
 
   useEffect(() => {
@@ -141,7 +145,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   a.isFutures === b.isFutures &&
   a.onLastPrice === b.onLastPrice);
 
-function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, depthLive, onLastPrice }) {
+function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, depthLive, onLastPrice, liveMark }) {
   const [centerTab, setCenterTab] = useState("chart");
 
   return (
@@ -165,6 +169,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, d
           isFutures={isFutures}
           levels={levels}
           onLastPrice={onLastPrice}
+          liveMark={liveMark}
         />
       </div>
       {centerTab === "depth" && <DepthPanel pair={pair} depth={depth} live={depthLive} />}

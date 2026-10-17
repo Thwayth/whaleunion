@@ -1,3 +1,55 @@
+import { TIMEFRAMES } from "../data/markets";
+
+export function tfMs(tfId) {
+  return TIMEFRAMES.find((t) => t.id === tfId)?.ms ?? 15 * 60 * 1000;
+}
+
+/** Mid из стакана MEXC — тот же mark для графика и compact book. */
+export function depthMark(depth) {
+  if (!depth) return null;
+  const bids = depth.bids || [];
+  const asks = depth.asks || [];
+  const bid = bids.length ? Math.max(...bids.map((b) => Number(b.price))) : 0;
+  const ask = asks.length ? Math.min(...asks.map((a) => Number(a.price))) : 0;
+  if (bid > 0 && ask > 0) return (bid + ask) / 2;
+  if (bid > 0) return bid;
+  if (ask > 0) return ask;
+  return null;
+}
+
+/** Обновить только последнюю свечу по live-цене (без перезагрузки истории). */
+export function tickLastCandle(candles, price, tfId) {
+  if (!candles?.length || !(price > 0)) return candles;
+  const last = candles[candles.length - 1];
+  const h = Math.max(last.h, price);
+  const l = Math.min(last.l, price);
+  if (h === last.h && l === last.l && last.c === price) return candles;
+  const next = candles.slice(0, -1);
+  next.push({ ...last, h, l, c: price });
+  return next;
+}
+
+/**
+ * Подклеить хвост kline-poll: новые бары + обновление последней.
+ * Возвращает prev, если ничего не изменилось (меньше ре-рендеров).
+ */
+export function mergeKlinePoll(prev, incoming) {
+  if (!incoming?.length) return prev;
+  if (!prev?.length) return incoming;
+  const merged = mergeCandleSeries(prev, incoming);
+  if (merged.length === prev.length) {
+    const a = merged[merged.length - 1];
+    const b = prev[prev.length - 1];
+    if (a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c && a.v === b.v) return prev;
+    return [...prev.slice(0, -1), a];
+  }
+  if (merged.length > prev.length) {
+    const tail = merged.slice(prev.length - 1);
+    return [...prev.slice(0, -1), ...tail];
+  }
+  return merged;
+}
+
 /** SMA по полной серии закрытий; null пока недостаточно истории. */
 export function sma(values, period) {
   const out = [];

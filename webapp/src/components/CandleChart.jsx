@@ -1,6 +1,6 @@
 // График в стиле Bybit: свечи, MA, объём, зум и линейка измерения.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
 import { atChartLeftEdge, chartWindow, sma } from "../lib/chartMath";
 
@@ -39,7 +39,7 @@ function niceTicks(min, max, count = 6) {
   return ticks;
 }
 
-export default function CandleChart({
+function CandleChart({
   candles,
   tfId,
   levels = [],
@@ -61,6 +61,7 @@ export default function CandleChart({
   const dragPan = useRef(null);
   const dragged = useRef(false);
   const historyReqRef = useRef(false);
+  const yDomainRef = useRef({ key: "", min: 0, max: 1 });
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -75,6 +76,7 @@ export default function CandleChart({
     setPan(0);
     setMeasure(null);
     setHover(null);
+    yDomainRef.current = { key: "", min: 0, max: 1 };
   }, [seriesKey, tfId]);
 
   const closesAll = useMemo(() => (candles || []).map((c) => c.c), [candles]);
@@ -103,9 +105,17 @@ export default function CandleChart({
     const plotW = width - AXIS_W;
     const lo = Math.min(...view.map((c) => c.l));
     const hi = Math.max(...view.map((c) => c.h));
-    const pad = (hi - lo) * 0.08;
-    const min = lo - pad;
-    const max = hi + pad;
+    const pad = (hi - lo) * 0.08 || hi * 0.0002;
+    const domainKey = `${seriesKey}:${start}:${view.length}`;
+    let min = lo - pad;
+    let max = hi + pad;
+    if (yDomainRef.current.key === domainKey) {
+      min = Math.min(yDomainRef.current.min, lo - pad);
+      max = Math.max(yDomainRef.current.max, hi + pad);
+    }
+    yDomainRef.current = { key: domainKey, min, max };
+    min = yDomainRef.current.min;
+    max = yDomainRef.current.max;
     const y = (p) => PAD_TOP + (1 - (p - min) / (max - min)) * (PRICE_H - PAD_TOP);
     const slot = plotW / view.length;
     const body = Math.max(2, Math.min(10, slot * 0.7));
@@ -116,7 +126,7 @@ export default function CandleChart({
     const ma7 = view.map((_, i) => ma7All[start + i]);
     const ma14 = view.map((_, i) => ma14All[start + i]);
     return { plotW, min, max, y, slot, body, x, vy, priceAt, ticks: niceTicks(min, max), ma7, ma14 };
-  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP]);
+  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP, seriesKey]);
 
   if (!geo || !view.length) {
     return <div className="py-12 text-center text-xs text-slate-500">Нет данных графика</div>;
@@ -124,8 +134,8 @@ export default function CandleChart({
 
   const last = view[view.length - 1];
   const lastUp = last.c >= last.o;
-  const activeIdx = hover != null ? hover : null;
-  const shown = activeIdx != null ? view[activeIdx] : null;
+  const activeIdx = hover != null ? hover : view.length - 1;
+  const shown = view[activeIdx] ?? last;
 
   const indexAt = (px) => Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot)));
 
@@ -142,14 +152,15 @@ export default function CandleChart({
     }
   };
 
-  const measurePct =
-    measure?.p1 > 0 && measure?.p2 != null
-      ? (((measure.p2 - measure.p1) / measure.p1) * 100).toFixed(2)
-      : null;
-  const measurePts =
-    measure?.p1 != null && measure?.p2 != null ? measure.p2 - measure.p1 : null;
+  const measureReady =
+    measure?.p1 > 0 &&
+    measure?.p2 != null &&
+    (Math.abs(measure.p2 - measure.p1) > measure.p1 * 1e-8 ||
+      (measure.i1 != null && measure.i2 != null && measure.i1 !== measure.i2));
+  const measurePct = measureReady ? (((measure.p2 - measure.p1) / measure.p1) * 100).toFixed(2) : null;
+  const measurePts = measureReady ? measure.p2 - measure.p1 : null;
   const measureBars =
-    measure?.i1 != null && measure?.i2 != null ? Math.abs(measure.i2 - measure.i1) : null;
+    measureReady && measure?.i1 != null && measure?.i2 != null ? Math.abs(measure.i2 - measure.i1) : null;
 
   const timeMarks = [0.08, 0.3, 0.52, 0.74, 0.92].map((f) => Math.round(f * (view.length - 1)));
 
@@ -165,7 +176,12 @@ export default function CandleChart({
   return (
     <div ref={wrapRef} className="relative select-none" style={{ touchAction: rulerMode ? "none" : "pan-x pan-y" }}>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums text-slate-500">
-        {shown ? (
+        {rulerMode && measureReady ? (
+          <span className="text-accent-soft">
+            Δ {measurePct.replace(".", ",")}% · {fmtPrice(Math.abs(measurePts))} USDT
+            {measureBars != null ? ` · ${measureBars} св.` : ""}
+          </span>
+        ) : shown ? (
           <>
             <span className={shown.c >= shown.o ? "text-up" : "text-down"}>{shown.c >= shown.o ? "▲" : "▼"}</span>
             <span>{timeLabel(shown.t, tfId)}</span>
@@ -174,11 +190,6 @@ export default function CandleChart({
             <span>L {fmtPrice(shown.l)}</span>
             <span className="text-white">C {fmtPrice(shown.c)}</span>
           </>
-        ) : measurePct != null ? (
-          <span className="text-accent-soft">
-            Δ {measurePct.replace(".", ",")}% · {fmtPrice(Math.abs(measurePts))} USDT
-            {measureBars != null ? ` · ${measureBars} св.` : ""}
-          </span>
         ) : (
           <span className="text-slate-600">{rulerMode ? "Линейка: перетащите по цене" : "Перекрестие · линейка отдельно"}</span>
         )}
@@ -289,7 +300,7 @@ export default function CandleChart({
           );
         })}
 
-        {measure?.p1 != null && measure?.p2 != null && (
+        {measureReady && (
           <g pointerEvents="none">
             <line x1={0} x2={geo.plotW} y1={geo.y(measure.p1)} y2={geo.y(measure.p1)} stroke="#A78BFA" strokeDasharray="4 2" />
             <line x1={0} x2={geo.plotW} y1={geo.y(measure.p2)} y2={geo.y(measure.p2)} stroke="#A78BFA" strokeWidth={1.5} />
@@ -323,7 +334,7 @@ export default function CandleChart({
           {fmtPrice(last.c)}
         </text>
 
-        {shown && activeIdx != null && (
+        {hover != null && shown && (
           <g pointerEvents="none">
             <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={H} stroke={CROSS} strokeOpacity={0.6} strokeDasharray="2 2" />
             <line x1={0} x2={geo.plotW} y1={geo.y(shown.c)} y2={geo.y(shown.c)} stroke={CROSS} strokeOpacity={0.4} strokeDasharray="2 2" />
@@ -374,3 +385,18 @@ export default function CandleChart({
     </div>
   );
 }
+
+function candleTailEqual(a, b) {
+  if (a === b) return true;
+  if (!a?.length || !b?.length || a.length !== b.length) return false;
+  const x = a[a.length - 1];
+  const y = b[b.length - 1];
+  return x.t === y.t && x.o === y.o && x.h === y.h && x.l === y.l && x.c === y.c;
+}
+
+export default memo(CandleChart, (a, b) =>
+  a.seriesKey === b.seriesKey &&
+  a.tfId === b.tfId &&
+  a.levels === b.levels &&
+  candleTailEqual(a.candles, b.candles),
+);

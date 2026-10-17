@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { depthMark } from "../lib/chartMath";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
@@ -35,9 +36,11 @@ export function useMexcBook(pair, kind = "futures") {
 
   useEffect(() => {
     load();
-    const id = setInterval(load, 3000);
+    const id = setInterval(load, 2000);
     return () => clearInterval(id);
   }, [load]);
 
-  return { depth, trades, live, refresh: load };
+  const mark = useMemo(() => depthMark(depth), [depth]);
+
+  return { depth, trades, live, mark, refresh: load };
 }
