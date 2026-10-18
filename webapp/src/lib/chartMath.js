@@ -1,5 +1,14 @@
 import { TIMEFRAMES } from "../data/markets";
-export { chartWindow, clampPan, maxPan, zoomAtBarIndex } from "./chartViewport";
+export {
+  chartWindow,
+  clampPan,
+  maxPan,
+  zoomAtBarIndex,
+  panShiftFromDrag,
+  barIndexAtPlotX,
+  ZOOM_MIN,
+  ZOOM_MAX,
+} from "./chartViewport";
 import { chartWindow, clampPan, maxPan } from "./chartViewport";
 
 export function tfMs(tfId) {

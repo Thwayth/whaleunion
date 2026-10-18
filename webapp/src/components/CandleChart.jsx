@@ -2,11 +2,22 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
-import { atChartLeftEdge, chartWindow, clampPan, maxPan, sma, zoomAtBarIndex } from "../lib/chartMath";
+import {
+  atChartLeftEdge,
+  barIndexAtPlotX,
+  chartWindow,
+  clampPan,
+  maxPan,
+  panShiftFromDrag,
+  sma,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  zoomAtBarIndex,
+} from "../lib/chartMath";
 import { haptic } from "../lib/telegram";
 import { TERMINAL } from "./terminal/terminalTheme";
 
-const DEFAULT_ZOOM = 1.5;
+const DEFAULT_ZOOM = 1;
 
 const UP = TERMINAL.up;
 const DOWN = TERMINAL.down;
@@ -123,8 +134,10 @@ function CandleChart({
   const yDomainRef = useRef({ key: "", min: 0, max: 1 });
   const panRef = useRef(pan);
   const zoomRef = useRef(zoom);
+  const widthRef = useRef(width);
   panRef.current = pan;
   zoomRef.current = zoom;
+  widthRef.current = width;
 
   const series = useMemo(() => (Array.isArray(candles) ? candles : []), [candles]);
 
@@ -139,15 +152,14 @@ function CandleChart({
   useEffect(() => {
     const el = chartAreaRef.current;
     if (!el) return;
+    const plotW = () => Math.max(1, widthRef.current - AXIS_W);
+
     const panByDx = (dx) => {
-      if (Math.abs(dx) > 2) dragged.current = true;
-      const shift = Math.round(-dx / 8);
+      if (Math.abs(dx) > 1) dragged.current = true;
+      const { count } = chartWindow(series, zoomRef.current, panRef.current);
+      const shift = panShiftFromDrag(dx, count, plotW());
       if (!shift) return;
-      setPan((basePan) => {
-        const { count } = chartWindow(series, zoomRef.current, basePan);
-        const maxPan = Math.max(0, series.length - count);
-        return Math.max(0, Math.min(maxPan, basePan + shift));
-      });
+      setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
     };
     const onTouchStart = (e) => {
       if (e.touches.length === 1 && !rulerMode) {
@@ -155,11 +167,15 @@ function CandleChart({
         e.preventDefault();
       }
       if (e.touches.length === 2) {
-        const d = Math.hypot(
+        const rect = el.getBoundingClientRect();
+        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+        const d0 = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY,
         );
-        pinchRef.current = { d, z: zoomRef.current };
+        const { start, count } = chartWindow(series, zoomRef.current, panRef.current);
+        const anchor = barIndexAtPlotX(start, count, plotW(), Math.max(0, Math.min(plotW(), cx)));
+        pinchRef.current = { d0, z0: zoomRef.current, pan0: panRef.current, anchor };
         e.preventDefault();
       }
     };
@@ -177,11 +193,11 @@ function CandleChart({
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY,
         );
-        const ratio = d / pinchRef.current.d;
-        const nz = Math.min(4, Math.max(1, pinchRef.current.z * ratio));
-        const { start: ps, end: pe } = chartWindow(series, zoomRef.current, panRef.current);
-        const mid = Math.floor((ps + pe - 1) / 2);
-        const next = zoomAtBarIndex(series, zoomRef.current, panRef.current, mid, nz);
+        const ratio = d / pinchRef.current.d0;
+        const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinchRef.current.z0 * ratio));
+        const next = zoomAtBarIndex(series, pinchRef.current.z0, pinchRef.current.pan0, pinchRef.current.anchor, nz);
+        zoomRef.current = next.zoom;
+        panRef.current = next.pan;
         setZoom(next.zoom);
         setPan(next.pan);
       }
@@ -200,7 +216,7 @@ function CandleChart({
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchEnd);
     };
-  }, [series, rulerMode]);
+  }, [series, rulerMode, width]);
 
   const pairResetKey = resetKey ?? seriesKey?.split(":")[0] ?? seriesKey;
 
@@ -354,11 +370,12 @@ function CandleChart({
     yDomainRef.current = { key: "", min: 0, max: 1 };
   };
 
-  const zoomTime = (delta) => {
-    const anchor = start + Math.floor(view.length / 2);
+  const zoomTime = (delta, anchorGlobal = start + Math.floor(view.length / 2)) => {
     setZoom((z) => {
-      const nz = Math.min(4, Math.max(1, z + delta));
-      const next = zoomAtBarIndex(series, z, panRef.current, anchor, nz);
+      const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z + delta));
+      const next = zoomAtBarIndex(series, z, panRef.current, anchorGlobal, nz);
+      panRef.current = next.pan;
+      zoomRef.current = next.zoom;
       setPan(next.pan);
       return next.zoom;
     });
@@ -424,7 +441,8 @@ function CandleChart({
             const dx = e.clientX - dragPan.current.x;
             dragPan.current.x = e.clientX;
             if (Math.abs(dx) > 2) dragged.current = true;
-            const shift = Math.round(-dx / 8);
+            const { count } = chartWindow(series, zoomRef.current, panRef.current);
+            const shift = panShiftFromDrag(dx, count, geo.plotW);
             if (shift) {
               setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
             }
@@ -482,8 +500,11 @@ function CandleChart({
           const idxInView = px <= plotW ? Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot))) : view.length - 1;
           const anchor = start + idxInView;
           setZoom((z) => {
-            const nz = Math.min(4, Math.max(1, z + (e.deltaY < 0 ? 0.25 : -0.25)));
+            const step = e.deltaY < 0 ? 0.2 : -0.2;
+            const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z + step));
             const next = zoomAtBarIndex(series, z, panRef.current, anchor, nz);
+            panRef.current = next.pan;
+            zoomRef.current = next.zoom;
             setPan(next.pan);
             return next.zoom;
           });
