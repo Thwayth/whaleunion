@@ -12,7 +12,8 @@ import logging
 import os
 import re
 import time
-from decimal import Decimal
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -42,7 +43,39 @@ _BOT_SESSION_ID = re.compile(r"^[A-Za-z0-9:_\-]{8,64}$")
 def _json_default(v):
     if isinstance(v, Decimal):
         return format(v, "f")
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
     return str(v)
+
+
+def _as_decimal(v) -> Decimal:
+    if v is None:
+        return Decimal("0")
+    if isinstance(v, Decimal):
+        return v
+    try:
+        return Decimal(str(v))
+    except (InvalidOperation, ValueError, TypeError):
+        return Decimal("0")
+
+
+async def _ledger_mutate(account_id: int, coro):
+    """remove_funds / add_funds → (result dict|None, state snapshot dict)."""
+    raw = await coro
+    if isinstance(raw, tuple) and len(raw) == 2:
+        result, snapshot = raw
+    elif isinstance(raw, dict):
+        result, snapshot = raw, await _provider().state(account_id)
+    else:
+        result, snapshot = None, await _provider().state(account_id)
+    if isinstance(result, str):
+        try:
+            result = json.loads(result, parse_float=Decimal, parse_int=Decimal)
+        except json.JSONDecodeError:
+            result = None
+    if not isinstance(snapshot, dict):
+        snapshot = await _provider().state(account_id)
+    return result, snapshot
 
 
 def respond(payload: dict, status: int = 200) -> Response:
@@ -549,15 +582,32 @@ async def _bot_refund_and_close(account_id: int, telegram_id: int, session_id: s
     """Вернуть маржу и закрыть одну active-сессию (идемпотентно по ключу refund)."""
     refund_key = _bot_ledger_key(refund_prefix, session_id)
     try:
-        await _provider().add_funds(account_id, refund_key, "USDT", margin)
-    except CoreError as e:
-        log.warning("bot refund skipped session_id=%s code=%s", session_id, e.code)
+        await _ledger_mutate(
+            account_id,
+            _provider().add_funds(account_id, refund_key, "USDT", margin),
+        )
+    except Exception as e:
+        log.warning("bot refund failed session_id=%s: %s", session_id, e)
+    try:
+        async with state.pool.acquire() as c:
+            await c.execute(
+                "update wu.bot_sessions set status = 'closed', closed_at = coalesce(closed_at, now()), pnl = 0 "
+                "where session_id = $1 and telegram_id = $2 and status = 'active'",
+                session_id,
+                telegram_id,
+            )
+    except Exception as e:
+        log.warning("bot close row failed session_id=%s: %s", session_id, e)
+
+
+async def _bot_insert_session(session_id: str, telegram_id: int, margin: Decimal) -> None:
     async with state.pool.acquire() as c:
         await c.execute(
-            "update wu.bot_sessions set status = 'closed', closed_at = coalesce(closed_at, now()), pnl = 0 "
-            "where session_id = $1 and telegram_id = $2 and status = 'active'",
+            "insert into wu.bot_sessions (session_id, telegram_id, margin, pnl, trades, status) "
+            "values ($1, $2, $3, 0, 0, 'active')",
             session_id,
             telegram_id,
+            margin,
         )
 
 
@@ -568,56 +618,65 @@ async def _ensure_bot_sessions():
     async with _bot_sessions_lock:
         if _bot_sessions_ready:
             return
-        async with state.pool.acquire() as c:
-            await c.execute("""
-                create table if not exists wu.bot_sessions (
-                    session_id text primary key,
-                    telegram_id bigint not null,
-                    symbol text,
-                    side text,
-                    leverage int,
-                    margin numeric not null,
-                    pnl numeric not null default 0,
-                    trades int not null default 0,
-                    status text not null default 'active',
-                    closed_at timestamptz
-                )
-            """)
-            await c.execute(
-                "alter table wu.bot_sessions add column if not exists status text not null default 'active'"
-            )
-            await c.execute(
-                "alter table wu.bot_sessions alter column closed_at drop not null"
-            )
-            await c.execute(
-                "create index if not exists bot_sessions_user_idx on wu.bot_sessions (telegram_id, closed_at desc)"
-            )
-            dupes = await c.fetch(
-                "select bs.telegram_id, bs.session_id, bs.margin, a.id as account_id "
-                "from wu.bot_sessions bs "
-                "join wu.users u on u.telegram_id = bs.telegram_id "
-                "join wu.accounts a on a.user_id = u.id and a.book = 'paper' "
-                "where bs.status = 'active' "
-                "order by bs.telegram_id, bs.session_id"
-            )
-        stale: list[tuple[int, int, str, Decimal]] = []
-        seen_users: set[int] = set()
-        for row in dupes:
-            tid = int(row["telegram_id"])
-            if tid in seen_users:
-                stale.append((int(row["account_id"]), tid, row["session_id"], Decimal(str(row["margin"]))))
-            else:
-                seen_users.add(tid)
-        for acct, tid, sid, margin in stale:
-            await _bot_refund_and_close(acct, tid, sid, margin, "bdedupe")
-        async with state.pool.acquire() as c:
-            try:
+        try:
+            async with state.pool.acquire() as c:
+                await c.execute("""
+                    create table if not exists wu.bot_sessions (
+                        session_id text primary key,
+                        telegram_id bigint not null,
+                        symbol text,
+                        side text,
+                        leverage int,
+                        margin numeric not null,
+                        pnl numeric not null default 0,
+                        trades int not null default 0,
+                        status text not null default 'active',
+                        closed_at timestamptz
+                    )
+                """)
                 await c.execute(
-                    "create unique index if not exists bot_sessions_one_active_idx "
-                    "on wu.bot_sessions (telegram_id) where status = 'active'"
+                    "alter table wu.bot_sessions add column if not exists status text not null default 'active'"
                 )
-            except Exception:
-                log.exception("bot_sessions_one_active_idx create failed — duplicates may remain until dedupe")
+                await c.execute(
+                    "alter table wu.bot_sessions add column if not exists closed_at timestamptz"
+                )
+                await c.execute(
+                    "alter table wu.bot_sessions alter column closed_at drop not null"
+                )
+                await c.execute(
+                    "create index if not exists bot_sessions_user_idx on wu.bot_sessions (telegram_id, closed_at desc)"
+                )
+                dupes = await c.fetch(
+                    "select bs.telegram_id, bs.session_id, bs.margin, a.id as account_id "
+                    "from wu.bot_sessions bs "
+                    "join wu.users u on u.telegram_id = bs.telegram_id "
+                    "join wu.accounts a on a.user_id = u.id and a.book = 'paper' "
+                    "where bs.status = 'active' "
+                    "order by bs.telegram_id, bs.session_id"
+                )
+            stale: list[tuple[int, int, str, Decimal]] = []
+            seen_users: set[int] = set()
+            for row in dupes:
+                tid = int(row["telegram_id"])
+                if tid in seen_users:
+                    stale.append(
+                        (int(row["account_id"]), tid, row["session_id"], _as_decimal(row["margin"])),
+                    )
+                else:
+                    seen_users.add(tid)
+            for acct, tid, sid, margin in stale:
+                await _bot_refund_and_close(acct, tid, sid, margin, "bdedupe")
+            async with state.pool.acquire() as c:
+                try:
+                    await c.execute(
+                        "create unique index if not exists bot_sessions_one_active_idx "
+                        "on wu.bot_sessions (telegram_id) where status = 'active'"
+                    )
+                except Exception:
+                    log.exception("bot_sessions_one_active_idx create failed — duplicates may remain until dedupe")
+        except Exception:
+            log.exception("bot_sessions schema ensure failed (will retry)")
+            return
         _bot_sessions_ready = True
         log.info("bot_sessions schema ready")
 
@@ -859,6 +918,23 @@ async def bot_session_abort(
     return await _with_state(account_id, (payload, snapshot))
 
 
+async def _bot_session_row(telegram_id: int, session_id: str):
+    async with state.pool.acquire() as c:
+        return await c.fetchrow(
+            "select status, margin from wu.bot_sessions where session_id = $1 and telegram_id = $2",
+            session_id,
+            telegram_id,
+        )
+
+
+async def _bot_active_for_user(telegram_id: int):
+    async with state.pool.acquire() as c:
+        return await c.fetchrow(
+            "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
+            telegram_id,
+        )
+
+
 @app.post("/api/bot/session/start")
 async def bot_session_start(
     body: BotStartBody,
@@ -868,32 +944,34 @@ async def bot_session_start(
     user = await _telegram_user(authorization)
     if not state.pool:
         return respond({"error": {"code": "UNAVAILABLE", "message": "Сервис временно недоступен"}}, 503)
-    await _ensure_bot_sessions()
+
     ledger_key = _bot_ledger_key("bstart", body.sessionId)
     log.info("bot session start telegram_id=%s session_id=%s margin=%s", user.id, body.sessionId, body.margin)
 
     try:
-        async with state.pool.acquire() as c:
-            active = await c.fetchrow(
-                "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
-                user.id,
-            )
-            row = await c.fetchrow(
-                "select status, margin from wu.bot_sessions where session_id = $1 and telegram_id = $2",
-                body.sessionId,
-                user.id,
-            )
+        await _ensure_bot_sessions()
+
+        row = await _bot_session_row(user.id, body.sessionId)
         if row and row["status"] == "closed":
             return respond({"error": {"code": "closed", "message": "Сессия уже завершена — выберите другой сетап"}}, 409)
         if row and row["status"] == "active":
             snapshot = await _provider().state(account_id)
             return await _with_state(
                 account_id,
-                ({"sessionId": body.sessionId, "idempotent": True, "margin": format(row["margin"], "f")}, snapshot),
+                (
+                    {
+                        "sessionId": body.sessionId,
+                        "idempotent": True,
+                        "margin": format(_as_decimal(row["margin"]), "f"),
+                    },
+                    snapshot,
+                ),
             )
+
+        active = await _bot_active_for_user(user.id)
         if active and active["session_id"] != body.sessionId:
             old_sid = active["session_id"]
-            old_margin = Decimal(str(active["margin"]))
+            old_margin = _as_decimal(active["margin"])
             log.info(
                 "bot start auto-close stale active telegram_id=%s old=%s new=%s",
                 user.id,
@@ -904,7 +982,7 @@ async def bot_session_start(
 
         snapshot = await _provider().state(account_id)
         available = paper_usdt_available(snapshot)
-        if available + Decimal("0.001") < body.margin:
+        if Decimal(str(available)) + Decimal("0.001") < body.margin:
             return respond(
                 {
                     "error": {
@@ -917,17 +995,39 @@ async def bot_session_start(
                 409,
             )
 
-        ledger_result, ledger_snapshot = await _provider().remove_funds(account_id, ledger_key, "USDT", body.margin)
+        ledger_result: dict | None = None
+        ledger_snapshot = snapshot
+        try:
+            ledger_result, ledger_snapshot = await _ledger_mutate(
+                account_id,
+                _provider().remove_funds(account_id, ledger_key, "USDT", body.margin),
+            )
+        except CoreError as e:
+            if e.code != "WU409":
+                raise
+            log.warning(
+                "bot start defund idempotency conflict session_id=%s telegram_id=%s — recovering",
+                body.sessionId,
+                user.id,
+            )
+            row = await _bot_session_row(user.id, body.sessionId)
+            if row and row["status"] == "active":
+                ledger_snapshot = await _provider().state(account_id)
+                return await _with_state(
+                    account_id,
+                    (
+                        {
+                            "sessionId": body.sessionId,
+                            "idempotent": True,
+                            "margin": format(_as_decimal(row["margin"]), "f"),
+                        },
+                        ledger_snapshot,
+                    ),
+                )
+            ledger_snapshot = await _provider().state(account_id)
 
         try:
-            async with state.pool.acquire() as c:
-                await c.execute(
-                    "insert into wu.bot_sessions (session_id, telegram_id, margin, pnl, trades, status) "
-                    "values ($1, $2, $3, 0, 0, 'active')",
-                    body.sessionId,
-                    user.id,
-                    body.margin,
-                )
+            await _bot_insert_session(body.sessionId, user.id, body.margin)
         except Exception as exc:
             log.exception("bot start insert failed session_id=%s", body.sessionId)
             if "bot_sessions_one_active_idx" in str(exc) or "unique" in str(exc).lower():
@@ -936,7 +1036,10 @@ async def bot_session_start(
                     payload.update(ledger_result)
                 return await _with_state(account_id, (payload, ledger_snapshot))
             try:
-                await _provider().add_funds(account_id, _bot_ledger_key("brefund", body.sessionId), "USDT", body.margin)
+                await _ledger_mutate(
+                    account_id,
+                    _provider().add_funds(account_id, _bot_ledger_key("brefund", body.sessionId), "USDT", body.margin),
+                )
             except Exception:
                 log.exception("bot start refund after insert fail")
             return respond(

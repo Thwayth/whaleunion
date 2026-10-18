@@ -208,11 +208,14 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     startLock.current = true;
     setStarting(true);
     setActionError("");
+    const marginLocked = Number(setup.margin) || 0;
+    const sessionIdLocked = setup.id;
     const position = openFromSetup(setup);
-    position.sessionId = setup.id;
+    position.sessionId = sessionIdLocked;
+    position.margin = marginLocked;
     position.endsAt = position.openedAt + setup.minutes * 60 * 1000;
     try {
-      await onStart?.(setup.margin, setup.id);
+      await onStart?.(marginLocked, sessionIdLocked);
       position.serverStarted = true;
       setServerActive({ sessionId: setup.id, margin: String(setup.margin) });
       setActionError("");
