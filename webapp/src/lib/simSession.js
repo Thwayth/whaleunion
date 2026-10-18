@@ -1,9 +1,8 @@
-const MAJORS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "TONUSDT", "XRPUSDT"];
-const MEMES = ["PEPEUSDT", "WIFUSDT", "BONKUSDT", "DOGEUSDT", "FLOKIUSDT", "SHIBUSDT"];
 const LEVERAGES = [5, 10, 20, 25];
-const SOURCE = "https://api.binance.com/api/v3/ticker/24hr";
 const SESSION_KEY = "wu-bot-session";
 const HISTORY_KEY = "wu-bot-history";
+const SETUP_SOURCE = "Котировки WhaleUnion · 24ч";
+const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
 function pick(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -22,38 +21,56 @@ export function formatDuration(totalSec) {
   return `${m}м ${String(s).padStart(2, "0")}с`;
 }
 
+function normalizeMarketRow(p, kind) {
+  const price = Number(p.price);
+  const change = Number(p.change);
+  const quoteVolume = Number(p.quoteVolume ?? p.volume ?? 0);
+  if (!price || !quoteVolume) return null;
+  const base = p.contractBase || p.base || "";
+  const symbol = p.symbol || `${base}USDT`;
+  return { symbol, price, change, quoteVolume, kind };
+}
+
 export async function loadSetups(balance) {
-  const symbols = [...MAJORS, ...MEMES];
-  const response = await fetch(`${SOURCE}?symbols=${encodeURIComponent(JSON.stringify(symbols))}`);
-  if (!response.ok) throw new Error("Источник цен не ответил");
-  const rows = await response.json();
-  const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
+  let res;
+  try {
+    res = await fetch(`${API_URL}/api/market/mexc`);
+  } catch {
+    throw new Error("Нет связи с сервером котировок");
+  }
+  if (!res.ok) throw new Error("Не удалось загрузить котировки");
+  const data = await res.json();
+  const memeKeys = new Set((data.futures?.meme || []).map((p) => p.key));
+  const pool = [...(data.futures?.major || []), ...(data.futures?.meme || [])]
+    .map((p) => normalizeMarketRow(p, memeKeys.has(p.key) ? "мем" : "фундамент"))
+    .filter(Boolean);
+
+  if (!pool.length) throw new Error("Нет данных для сетапов — попробуйте обновить позже");
+
   const count = 3 + Math.floor(Math.random() * 3);
-  const pool = symbols.filter((symbol) => bySymbol.has(symbol));
   const setups = [];
   const free = Math.max(0, Number(balance) || 0);
-  while (setups.length < count && pool.length) {
-    const symbol = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-    const row = bySymbol.get(symbol);
-    const price = Number(row.lastPrice);
-    const change = Number(row.priceChangePercent);
-    const quoteVolume = Number(row.quoteVolume);
-    if (!price || !quoteVolume) continue;
-    const side = change >= 0 ? "SHORT" : "LONG";
+  const scratch = [...pool];
+  while (setups.length < count && scratch.length) {
+    const row = scratch.splice(Math.floor(Math.random() * scratch.length), 1)[0];
+    const side = row.change >= 0 ? "SHORT" : "LONG";
     const leverage = pick(LEVERAGES);
     const minutes = 20 + Math.floor(Math.random() * 40);
     const frac = 0.02 + Math.random() * 0.06;
-    const margin = round2(Math.min(Math.max(free * frac, 5), free * 0.1 || 25));
+    let margin = round2(Math.min(Math.max(free * frac, 5), free * 0.1 || 25));
+    if (free > 0 && margin > free) margin = round2(Math.max(5, Math.min(free, margin)));
+    if (free > 0 && margin < 5) continue;
+    if (free <= 0) margin = 5;
     const tpPct = round2(0.2 + Math.random() * 0.3);
     const slPct = round2(tpPct * 0.6);
     setups.push({
-      id: `${symbol}-${Date.now()}-${setups.length}`,
-      symbol,
-      kind: MEMES.includes(symbol) ? "мем" : "фундамент",
-      price,
-      change,
-      volume: quoteVolume,
-      source: "Binance spot 24h",
+      id: `${row.symbol}-${Date.now()}-${setups.length}`,
+      symbol: row.symbol,
+      kind: row.kind,
+      price: row.price,
+      change: row.change,
+      volume: row.quoteVolume,
+      source: SETUP_SOURCE,
       side,
       leverage,
       minutes,
@@ -62,7 +79,7 @@ export async function loadSetups(balance) {
       slPct,
     });
   }
-  if (!setups.length) throw new Error("В источнике нет цен");
+  if (!setups.length) throw new Error("Недостаточно баланса для сетапов (мин. 5 USDT)");
   return setups;
 }
 

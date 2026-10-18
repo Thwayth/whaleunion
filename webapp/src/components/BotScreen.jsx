@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { formatDuration, loadSetups, loadSession, openFromSetup, replaySession, saveSession, clearSession, saveHistoryEntry } from "../lib/simSession";
 import { fetchActiveBotSession, fetchBotHistory } from "../lib/botApi";
-import { usePaper } from "../paper/PaperContext";
 import { openTradePng } from "../lib/tradePng";
-import { signed } from "../lib/format";
+import { signed, money } from "../lib/format";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
 
@@ -21,10 +20,50 @@ function bestOf(list) {
   return [...list].sort((a, b) => b.volume / (1 + Math.abs(b.change)) - a.volume / (1 + Math.abs(a.change)))[0];
 }
 
+function SideBadge({ side }) {
+  const long = side === "LONG";
+  return (
+    <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${long ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}>
+      {long ? "Long" : "Short"}
+    </span>
+  );
+}
+
+function SetupCard({ setup, isBest, disabled, onRun }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => onRun(setup)}
+      className="group w-full rounded-2xl border border-line/70 bg-card/80 p-4 text-left transition active:scale-[0.99] disabled:opacity-50"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-base font-semibold text-white">{setup.symbol.replace("USDT", "/USDT")}</span>
+            <SideBadge side={setup.side} />
+            {isBest ? <span className="text-[10px] font-semibold text-accent-soft">лучший</span> : null}
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">{setup.kind} · {setup.leverage}× · {formatDuration(setup.minutes * 60)}</p>
+        </div>
+        <div className="text-right">
+          <div className="text-sm font-semibold tabular-nums text-slate-100">{money(setup.margin)} USDT</div>
+          <div className="text-[10px] text-slate-500">маржа</div>
+        </div>
+      </div>
+      <p className="mt-3 text-[12px] leading-relaxed text-slate-400">
+        Вход около {priceText(setup.price)} · 24ч {setup.change >= 0 ? "+" : ""}
+        {setup.change.toFixed(2)}%
+      </p>
+      <p className="mt-2 text-[11px] text-slate-600">TP/SL внутри сетапа · профит за сессию до 15% маржи</p>
+    </button>
+  );
+}
+
 export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onDeposit }) {
   const [setups, setSetups] = useState([]);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("setups");
+  const [loadState, setLoadState] = useState("loading");
   const [session, setSession] = useState(() => loadSession());
   const [history, setHistory] = useState([]);
   const [now, setNow] = useState(Date.now());
@@ -33,8 +72,9 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const [finishedId, setFinishedId] = useState(null);
   const [more, setMore] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const startLock = useRef(false);
-  const paper = usePaper();
 
   const view = replaySession(session, now);
   const picked = session?.position || null;
@@ -46,7 +86,17 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
   const refresh = () => {
     setError("");
-    loadSetups(balance).then(setSetups).catch((err) => setError(err.message));
+    setLoadState("loading");
+    loadSetups(balance)
+      .then((list) => {
+        setSetups(list);
+        setLoadState("ready");
+      })
+      .catch((err) => {
+        setSetups([]);
+        setLoadState("error");
+        setError(err.message || "Не удалось загрузить сетапы");
+      });
   };
 
   useEffect(() => {
@@ -91,7 +141,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
         setHistory(await fetchBotHistory());
         setServerActive(null);
       } catch {
-        /* ошибка уже показана на главной */
+        /* ошибка на главной */
       }
     })();
     clearSession();
@@ -101,13 +151,11 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     if (starting || running || startLock.current) return;
     const need = Number(setup.margin) || 0;
     if (bal < need) {
-      setError(`Недостаточно средств: нужно ${need.toFixed(2)} USDT, доступно ${bal.toFixed(2)} USDT`);
+      setError(`Недостаточно USDT: нужно ${need.toFixed(2)}, доступно ${bal.toFixed(2)}`);
       return;
     }
     if (serverActive && serverActive.sessionId !== setup.id && !running) {
-      setError(
-        `Уже активна сессия бота (маржа ${serverActive.margin} USDT). Дождитесь завершения или откройте вкладку «История».`,
-      );
+      setError(`Уже активна сессия (маржа ${serverActive.margin} USDT). Дождитесь завершения.`);
       return;
     }
     startLock.current = true;
@@ -121,10 +169,8 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       setServerActive({ sessionId: setup.id, margin: String(setup.margin) });
     } catch (e) {
       if (e.code === "active_session" || e.status === 409) {
-        setError(e.message || "Уже есть активная сессия бота");
+        setError(e.message || "Уже есть активная сессия");
         fetchActiveBotSession().then(setServerActive).catch(() => {});
-      } else if (e.status === 409 || e.message?.includes("Недостаточно")) {
-        setError(e.message);
       } else {
         setError(e.message || "Не удалось запустить сетап");
       }
@@ -136,7 +182,6 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     saveSession(next);
     setSession(next);
     setNow(Date.now());
-    setTab("history");
     startLock.current = false;
     setStarting(false);
   };
@@ -149,117 +194,161 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     setNow(Date.now());
   };
 
-  const past = history;
+  const wins = history.filter((h) => Number(h.pnl) > 0).length;
+  const totalHistPnl = history.reduce((s, h) => s + Number(h.pnl || 0), 0);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-ink text-slate-100">
-      <header className="flex items-center gap-3 px-4 pb-3 pt-4">
-        <button type="button" onClick={onClose} className="text-lg text-slate-300" aria-label="Назад">‹</button>
-        <h1 className="flex-1 text-lg font-semibold">Торговый бот</h1>
-        <span className="rounded-full border border-line px-2.5 py-1 text-[11px] text-slate-300">{running ? `ещё ${formatDuration(view.left)}` : "остановлен"}</span>
-      </header>
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-6">
-        <div className="grid grid-cols-3 rounded-2xl border border-line p-1 text-xs">
-          {[["setups", "Сетапы"], ["history", "История"], ["stats", "Статистика"]].map(([id, label]) => (
-            <button key={id} type="button" onClick={() => setTab(id)} className={`rounded-xl py-2 ${tab === id ? "bg-card text-white" : "text-slate-500"}`}>{label}</button>
-          ))}
+      <header className="border-b border-line/40 px-4 pb-3 pt-4">
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={onClose} className="text-2xl leading-none text-slate-400" aria-label="Назад">
+            ‹
+          </button>
+          <h1 className="flex-1 text-lg font-semibold tracking-tight">Торговый бот</h1>
         </div>
+        <div className="mt-3 flex items-center justify-between rounded-2xl border border-line/60 bg-card/50 px-4 py-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-slate-500">Статус</p>
+            <p className="text-sm font-semibold text-white">{running ? `Работает · ${formatDuration(view.left)}` : "Остановлен"}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] uppercase tracking-wide text-slate-500">Доступно</p>
+            <p className="text-sm font-semibold tabular-nums text-accent-soft">{money(bal)} USDT</p>
+          </div>
+        </div>
+      </header>
 
-        <p className="text-center text-[11px] text-slate-500">
-          Доступно: <span className="font-semibold text-slate-300">{bal.toFixed(2)} USDT</span>
-        </p>
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 pb-8">
+        {picked && running && (
+          <section className="rounded-2xl border border-accent/30 bg-accent/5 p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold">{picked.symbol}</span>
+              <SideBadge side={picked.side} />
+            </div>
+            <p className="mt-2 text-xs text-slate-400">
+              Маржа {picked.margin} USDT · {picked.leverage}× · осталось {formatDuration(view.left)}
+            </p>
+            <button type="button" onClick={stop} className="mt-3 w-full rounded-xl border border-line py-2.5 text-sm font-medium text-slate-200">
+              Остановить сетап
+            </button>
+          </section>
+        )}
+
         {serverActive && !running && (
           <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-100">
-            На счёте зарезервирована маржа сессии бота ({serverActive.margin} USDT). Если сетап не отображается в истории — обновите экран или дождитесь окончания таймера.
+            На счёте зарезервирована маржа сессии ({serverActive.margin} USDT). Обновите экран или дождитесь таймера.
           </p>
         )}
-          {tab === "setups" && (
+
+        <button
+          type="button"
+          disabled={!best || running || starting || loadState !== "ready"}
+          onClick={() => start(best)}
+          className="w-full rounded-2xl bg-accent py-4 text-base font-semibold text-white shadow-lg shadow-accent/20 disabled:opacity-50"
+        >
+          {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
+        </button>
+
+        {error ? <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{error}</p> : null}
+
+        {loadState === "loading" && !setups.length ? (
+          <p className="py-8 text-center text-sm text-slate-500">Подбираем сетапы…</p>
+        ) : null}
+        {loadState === "error" && !setups.length ? (
+          <div className="rounded-2xl border border-line bg-card/40 px-4 py-6 text-center">
+            <p className="text-sm text-slate-400">{error || "Не удалось загрузить сетапы"}</p>
+            <button type="button" onClick={refresh} className="mt-3 text-sm font-semibold text-accent-soft">
+              Обновить
+            </button>
+          </div>
+        ) : null}
+
+        {setups.length > 0 && (
           <>
-            <button type="button" disabled={!best || running || starting} onClick={() => start(best)} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white disabled:opacity-60">{starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}</button>
-            {error && <p className="text-sm text-down">{error}</p>}
-            {!setups.length && !error && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Сетапы загружаются</p>}
-            {setups.map((setup) => (
-              <button key={setup.id} type="button" disabled={running || starting} onClick={() => start(setup)} className="wu-card w-full px-4 py-3 text-left disabled:opacity-60">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold">{setup.symbol}{best?.id === setup.id ? " · лучший" : ""}</span>
-                  <span className="text-[11px] text-accent-soft">{setup.kind} · {setup.leverage}x</span>
-                </div>
-                <p className="mt-1 text-[12px] text-slate-400">Сетап на {formatDuration(setup.minutes * 60)} · {setup.side} · маржа {setup.margin} USDT</p>
-                <p className="mt-1 text-[11px] text-slate-500">цена {priceText(setup.price)} · 24ч {setup.change.toFixed(2)}% · {setup.source}</p>
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-sm font-semibold text-slate-200">Сетапы</h2>
+              <button type="button" onClick={refresh} className="text-[11px] text-slate-500">
+                Обновить
               </button>
-            ))}
-            <button type="button" onClick={refresh} className="w-full text-center text-xs text-slate-500">Обновить сетапы</button>
+            </div>
+            <div className="space-y-3">
+              {setups.map((setup) => (
+                <SetupCard key={setup.id} setup={setup} isBest={best?.id === setup.id} disabled={running || starting} onRun={start} />
+              ))}
+            </div>
           </>
         )}
 
-        {tab === "history" && (
-          <>
-            {picked && (
-              <section className="wu-card px-4 py-4 text-sm">
-                <div className="flex items-center justify-between"><h2 className="font-semibold">{picked.symbol}</h2><span>{picked.side} · {picked.leverage}x</span></div>
-                <p className="mt-2 text-slate-400">Маржа {picked.margin} USDT из баланса {balance} USDT · {picked.source}</p>
-                <p className="mt-1 text-[12px] text-slate-500">ТВХ {priceText(picked.entry)} · ТП {priceText(picked.tp)} · СЛ {priceText(picked.sl)}</p>
-                <p className="mt-1 text-[12px] text-slate-500">{running ? "Сессия идёт, даже если закрыть приложение" : "Сессия завершена"}</p>
-                {running && <button type="button" onClick={stop} className="mt-3 w-full rounded-2xl border border-line py-2.5 text-sm">Остановить</button>}
-              </section>
-            )}
-            {trades.length === 0 && past.length === 0 && <p className="wu-card px-4 py-6 text-center text-sm text-slate-500">Закрытий пока нет</p>}
+        {bal < 5 && onDeposit ? (
+          <button type="button" onClick={onDeposit} className="w-full rounded-xl border border-line py-3 text-sm font-semibold text-slate-200">
+            Пополнить счёт USDT
+          </button>
+        ) : null}
+
+        <button
+          type="button"
+          onClick={() => setHistoryOpen((v) => !v)}
+          className="flex w-full items-center justify-between rounded-xl border border-line/60 bg-card/30 px-4 py-3 text-sm font-semibold"
+        >
+          История сессий
+          <span className="text-slate-500">{historyOpen ? "▲" : "▼"} · {history.length + trades.length}</span>
+        </button>
+        {historyOpen && (
+          <div className="space-y-2">
             {trades.map((trade) => (
-              <article key={trade.id} className="wu-card px-4 py-3 text-[12px]">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold">{trade.symbol} · {trade.side} {trade.leverage}x</span>
-                  <span className={trade.pnl >= 0 ? "font-semibold text-up" : "font-semibold text-down"}>{signed(trade.pnl)} USDT</span>
+              <article key={trade.id} className="rounded-xl border border-line/50 bg-card/40 px-3 py-3 text-[12px]">
+                <div className="flex justify-between">
+                  <span className="font-semibold">
+                    {trade.symbol} · {trade.side}
+                  </span>
+                  <span className={trade.pnl >= 0 ? "text-up" : "text-down"}>{signed(trade.pnl)} USDT</span>
                 </div>
-                <p className="mt-1 text-slate-400">{trade.reason} · маржа {trade.margin} USDT · {trade.source}</p>
-                <p className="mt-1 text-slate-500">ТВХ {trade.entry} · ТП {trade.tp} · СЛ {trade.sl} · выход {trade.exit}</p>
-                <button
-                  type="button"
-                  onClick={() => openTradePng({
-                    id: trade.id,
-                    symbol: trade.symbol,
-                    side: trade.side,
-                    leverage: trade.leverage,
-                    entry: trade.entry,
-                    exit: trade.exit,
-                    pnl: trade.pnl,
-                    margin: trade.margin,
-                    pct: trade.margin ? (trade.pnl / trade.margin) * 100 : 0,
-                    time: new Date(trade.closedAt || Date.now()).toISOString().slice(0, 16).replace("T", " "),
-                  })}
-                  className="mt-2 text-[11px] font-semibold text-accent-soft"
-                >
-                  PNG
-                </button>
+                <p className="mt-1 text-slate-500">{trade.reason}</p>
               </article>
             ))}
-            {past.length > 0 && (
-              <>
-                <p className="px-1 pt-2 text-[11px] uppercase tracking-wide text-slate-500">Прошлые сессии</p>
-                {past.map((s) => (
-                  <article key={s.id} className="wu-card px-4 py-3 text-[12px]">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold">{s.symbol} · {s.side} {s.leverage}x</span>
-                      <span className={s.pnl >= 0 ? "font-semibold text-up" : "font-semibold text-down"}>{signed(s.pnl)} USDT</span>
-                    </div>
-                    <p className="mt-1 text-slate-400">маржа {s.margin} USDT · сделок {s.trades}</p>
-                    <p className="mt-1 text-slate-500">{new Date(s.closedAt).toLocaleString("ru-RU")}</p>
-                  </article>
-                ))}
-              </>
-            )}
-          </>
+            {history.map((s) => (
+              <article key={s.id} className="rounded-xl border border-line/50 bg-card/40 px-3 py-3 text-[12px]">
+                <div className="flex justify-between">
+                  <span className="font-semibold">
+                    {s.symbol} · {s.side} {s.leverage}×
+                  </span>
+                  <span className={Number(s.pnl) >= 0 ? "text-up" : "text-down"}>{signed(s.pnl)} USDT</span>
+                </div>
+                <p className="mt-1 text-slate-500">{new Date(s.closedAt).toLocaleString("ru-RU")}</p>
+              </article>
+            ))}
+            {!history.length && !trades.length && <p className="text-center text-sm text-slate-500">Пока пусто</p>}
+          </div>
         )}
 
-        {tab === "stats" && (
-          <section className="wu-card px-4 py-4 text-sm">
-            <h2 className="font-semibold">Статистика</h2>
-            <p className="mt-3 text-slate-400">Сделок сейчас {trades.length}</p>
-            <p className="mt-1 text-slate-400">Прошлых сессий {past.length}</p>
-            <p className="mt-1">Итог сессии {signed(pnl)} USDT</p>
+        <button
+          type="button"
+          onClick={() => setStatsOpen((v) => !v)}
+          className="flex w-full items-center justify-between rounded-xl border border-line/60 bg-card/30 px-4 py-3 text-sm font-semibold"
+        >
+          Статистика
+          <span className="text-slate-500">{statsOpen ? "▲" : "▼"}</span>
+        </button>
+        {statsOpen && (
+          <section className="rounded-xl border border-line/50 bg-card/40 px-4 py-4 text-sm">
+            <p className="text-slate-400">Сессий в истории: {history.length}</p>
+            <p className="mt-1 text-slate-400">Успешных: {wins}</p>
+            <p className="mt-1 text-slate-400">Сделок в текущей сессии: {trades.length}</p>
+            <p className="mt-2 font-semibold text-white">Итог текущей сессии: {signed(pnl)} USDT</p>
+            <p className="mt-1 text-slate-400">Сумма по истории: {signed(totalHistPnl)} USDT</p>
           </section>
         )}
       </div>
-      {intro && <BotIntro onClose={() => { localStorage.setItem(SEEN_KEY, "1"); setIntro(false); }} onMore={() => setMore(true)} />}
+
+      {intro && (
+        <BotIntro
+          onClose={() => {
+            localStorage.setItem(SEEN_KEY, "1");
+            setIntro(false);
+          }}
+          onMore={() => setMore(true)}
+        />
+      )}
       <BotLegend open={more} onClose={() => setMore(false)} />
     </div>
   );

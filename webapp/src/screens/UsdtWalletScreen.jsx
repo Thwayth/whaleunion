@@ -563,7 +563,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
 
   const b = w.data?.balance;
   const accountUsdt = Number(paper.holdings?.USDT ?? 0);
-  const withdrawAvailable = Number(b?.available ?? 0);
+  const withdrawAvailable = Number(b?.available ?? accountUsdt ?? 0);
   const items = w.items.filter((it) => filter === "all" || it.kind === filter);
 
   async function cancelWithdrawal(it) {
@@ -629,7 +629,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
                 {usdt(accountUsdt)} <span className="text-base font-medium text-slate-400">USDT</span>
               </div>
               <div className="mt-2 text-xs text-slate-500">
-                Доступно к выводу: {usdt(withdrawAvailable)} USDT (только реальные пополнения)
+                Доступно к выводу: {usdt(withdrawAvailable)} USDT · единый счёт (без маржи в позициях и ордерах)
               </div>
               {Number(b.pending_out) > 0 && (
                 <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-300">
