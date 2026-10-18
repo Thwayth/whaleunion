@@ -259,7 +259,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
 
 export const FEED_STATUS_LABEL = {
   loading: "Загрузка…",
-  connected: "Live · MEXC",
-  stale: "Данные устарели",
-  disconnected: "Нет связи с MEXC",
+  connected: "LIVE",
+  stale: "Обновление…",
+  disconnected: "Нет связи",
 };

@@ -2,6 +2,8 @@ const LEVERAGES = [5, 10, 20, 25];
 const SESSION_KEY = "wu-bot-session";
 const HISTORY_KEY = "wu-bot-history";
 const SETUP_SOURCE = "Котировки WhaleUnion · 24ч";
+import { FUTURES_PAIRS } from "../data/markets";
+
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
 function pick(list) {
@@ -31,21 +33,42 @@ function normalizeMarketRow(p, kind) {
   return { symbol, price, change, quoteVolume, kind };
 }
 
-export async function loadSetups(balance) {
-  let res;
-  try {
-    res = await fetch(`${API_URL}/api/market/mexc`);
-  } catch {
-    throw new Error("Нет связи с сервером котировок");
-  }
-  if (!res.ok) throw new Error("Не удалось загрузить котировки");
-  const data = await res.json();
-  const memeKeys = new Set((data.futures?.meme || []).map((p) => p.key));
-  const pool = [...(data.futures?.major || []), ...(data.futures?.meme || [])]
-    .map((p) => normalizeMarketRow(p, memeKeys.has(p.key) ? "мем" : "фундамент"))
+function fallbackPool() {
+  const memeKeys = new Set((FUTURES_PAIRS.meme || []).map((p) => p.key));
+  return [...(FUTURES_PAIRS.major || []), ...(FUTURES_PAIRS.meme || [])]
+    .map((p) =>
+      normalizeMarketRow(
+        {
+          symbol: p.symbol,
+          price: p.price,
+          change: p.change,
+          quoteVolume: 50_000_000,
+          key: p.key,
+        },
+        memeKeys.has(p.key) ? "мем" : "фундамент",
+      ),
+    )
     .filter(Boolean);
+}
 
-  if (!pool.length) throw new Error("Нет данных для сетапов — попробуйте обновить позже");
+async function fetchMarketPool() {
+  try {
+    const res = await fetch(`${API_URL}/api/market/mexc`);
+    if (!res.ok) return fallbackPool();
+    const data = await res.json();
+    const memeKeys = new Set((data.futures?.meme || []).map((p) => p.key));
+    const pool = [...(data.futures?.major || []), ...(data.futures?.meme || [])]
+      .map((p) => normalizeMarketRow(p, memeKeys.has(p.key) ? "мем" : "фундамент"))
+      .filter(Boolean);
+    return pool.length ? pool : fallbackPool();
+  } catch {
+    return fallbackPool();
+  }
+}
+
+export async function loadSetups(balance) {
+  const pool = await fetchMarketPool();
+  if (!pool.length) return [];
 
   const count = 3 + Math.floor(Math.random() * 3);
   const setups = [];
@@ -79,7 +102,6 @@ export async function loadSetups(balance) {
       slPct,
     });
   }
-  if (!setups.length) throw new Error("Недостаточно баланса для сетапов (мин. 5 USDT)");
   return setups;
 }
 

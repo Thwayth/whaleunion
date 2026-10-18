@@ -62,8 +62,9 @@ function SetupCard({ setup, isBest, disabled, onRun }) {
 
 export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onDeposit }) {
   const [setups, setSetups] = useState([]);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [loadState, setLoadState] = useState("loading");
+  const loadGen = useRef(0);
   const [session, setSession] = useState(() => loadSession());
   const [history, setHistory] = useState([]);
   const [now, setNow] = useState(Date.now());
@@ -85,17 +86,18 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const bal = Number(balance) || 0;
 
   const refresh = () => {
-    setError("");
+    const gen = ++loadGen.current;
     setLoadState("loading");
     loadSetups(balance)
       .then((list) => {
+        if (gen !== loadGen.current) return;
         setSetups(list);
-        setLoadState("ready");
+        setLoadState(list.length ? "ready" : "empty");
       })
-      .catch((err) => {
+      .catch(() => {
+        if (gen !== loadGen.current) return;
         setSetups([]);
-        setLoadState("error");
-        setError(err.message || "Не удалось загрузить сетапы");
+        setLoadState("empty");
       });
   };
 
@@ -111,10 +113,6 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       document.removeEventListener("visibilitychange", onShow);
     };
   }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [balance]);
 
   useEffect(() => {
     if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
@@ -151,16 +149,16 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     if (starting || running || startLock.current) return;
     const need = Number(setup.margin) || 0;
     if (bal < need) {
-      setError(`Недостаточно USDT: нужно ${need.toFixed(2)}, доступно ${bal.toFixed(2)}`);
+      setActionError(`Недостаточно USDT: нужно ${need.toFixed(2)}, доступно ${bal.toFixed(2)}`);
       return;
     }
     if (serverActive && serverActive.sessionId !== setup.id && !running) {
-      setError(`Уже активна сессия (маржа ${serverActive.margin} USDT). Дождитесь завершения.`);
+      setActionError(`Уже активна сессия (маржа ${serverActive.margin} USDT). Дождитесь завершения.`);
       return;
     }
     startLock.current = true;
     setStarting(true);
-    setError("");
+    setActionError("");
     const position = openFromSetup(setup);
     position.sessionId = setup.id;
     position.endsAt = position.openedAt + setup.minutes * 60 * 1000;
@@ -169,10 +167,10 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       setServerActive({ sessionId: setup.id, margin: String(setup.margin) });
     } catch (e) {
       if (e.code === "active_session" || e.status === 409) {
-        setError(e.message || "Уже есть активная сессия");
+        setActionError(e.message || "Уже есть активная сессия");
         fetchActiveBotSession().then(setServerActive).catch(() => {});
       } else {
-        setError(e.message || "Не удалось запустить сетап");
+        setActionError(e.message || "Не удалось запустить сетап");
       }
       startLock.current = false;
       setStarting(false);
@@ -249,14 +247,14 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
         </button>
 
-        {error ? <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{error}</p> : null}
+        {actionError ? <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{actionError}</p> : null}
 
         {loadState === "loading" && !setups.length ? (
           <p className="py-8 text-center text-sm text-slate-500">Подбираем сетапы…</p>
         ) : null}
-        {loadState === "error" && !setups.length ? (
+        {loadState === "empty" && !setups.length ? (
           <div className="rounded-2xl border border-line bg-card/40 px-4 py-6 text-center">
-            <p className="text-sm text-slate-400">{error || "Не удалось загрузить сетапы"}</p>
+            <p className="text-sm text-slate-400">Сетапов пока нет — попробуйте обновить или пополните счёт (от 5 USDT).</p>
             <button type="button" onClick={refresh} className="mt-3 text-sm font-semibold text-accent-soft">
               Обновить
             </button>

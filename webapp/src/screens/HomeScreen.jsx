@@ -12,7 +12,8 @@ import { TabGuide } from "../components/Onboarding";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
 import { isAdmin } from "../lib/admin";
-import { startBotSession, finishBotSession } from "../lib/botApi";
+import { startBotSession, finishBotSession, fetchBotHistory } from "../lib/botApi";
+import { changeLast24h, closedTradesFromHistory, realizedFromHistory } from "../lib/tradeHistory";
 import { getInitData, getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { shortAddress, useConnections } from "../state/connection";
 
@@ -26,21 +27,26 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [botOpen, setBotOpen] = useState(false);
   const today = new Date().toDateString();
+  const [botSessions, setBotSessions] = useState([]);
+
+  useEffect(() => {
+    if (paper.status !== "ready") return;
+    fetchBotHistory().then(setBotSessions).catch(() => setBotSessions([]));
+  }, [paper.status, paper.history?.[0]?.id, paper.now]);
 
   const usdtBalance = Number(paper.holdings?.USDT) || 0;
+  const realizedPnl = realizedFromHistory(paper.history, botSessions);
+  const change24Value = changeLast24h(paper.history, paper.now);
 
   const data = {
     exchange: null,
     balance: usdtBalance,
-    change24h: { value: paper.realized, pct: usdtBalance ? (paper.realized / usdtBalance) * 100 : 0 },
+    change24h: { value: change24Value, pct: usdtBalance ? (change24Value / usdtBalance) * 100 : 0 },
     unrealizedPnl: paper.unrealized,
-    realizedPnl: paper.realized,
+    realizedPnl,
     openPositions: paper.positions.length,
-    tradesToday: (paper.history || []).filter((h) => (h.type?.startsWith("spot") || h.type?.startsWith("fut")) && new Date(h.timestamp).toDateString() === today).length,
-    trades: (paper.history || [])
-      .filter((h) => h.type === "fut_close")
-      .slice(0, 10)
-      .map((h) => ({ id: h.id, symbol: h.symbol, side: h.side === "long" ? "LONG" : "SHORT", leverage: h.leverage, entry: h.entry, exit: h.exit, pnl: h.pnl, closedAt: h.timestamp })),
+    tradesToday: (paper.history || []).filter((h) => h.type === "fut_close" && new Date(h.timestamp).toDateString() === today).length,
+    trades: closedTradesFromHistory(paper.history, 10),
   };
   const loading = paper.busy;
   const updatedAt = new Date(paper.now);
@@ -86,6 +92,7 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
       trades: meta.trades,
     });
     await paper.refresh();
+    fetchBotHistory().then(setBotSessions).catch(() => setBotSessions([]));
     const capped = Number(data?.result?.pnl ?? 0);
     const sign = capped >= 0 ? "+" : "";
     notify(`Сессия завершена: ${sign}${capped.toFixed(2)} USDT`);

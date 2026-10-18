@@ -17,9 +17,9 @@ function FuturesBalanceStrip() {
     <div className="border-b border-line/30 px-3 py-1.5 text-center text-[10px] tabular-nums text-slate-500">
       Баланс счёта: <span className="font-semibold text-slate-200">{money(bal)} USDT</span>
       <span className="mx-2 text-line">·</span>
-      Paper trading · один ledger USDT
+      Баланс торгового счёта · USDT
       {bal < 0.01 ? (
-        <span className="mt-0.5 block text-[9px] text-amber-400/90">Нулевой available — пополните paper-счёт или проверьте /api/paper/state</span>
+        <span className="mt-0.5 block text-[9px] text-amber-400/90">Недостаточно USDT — пополните счёт в кошельке</span>
       ) : null}
     </div>
   );

@@ -57,7 +57,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice
             <span className="text-base font-bold text-white">{pair.contractBase}/USDT</span>
             <IconChevron size={14} className="rotate-90 text-slate-500" />
           </div>
-          <span className="text-[10px] text-slate-500">{isFutures ? "Perpetual · MEXC" : "Spot · MEXC"}</span>
+          <span className="text-[10px] text-slate-500">{isFutures ? "Perpetual" : "Spot"}</span>
         </button>
         <div className="text-right">
           <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last)}</div>

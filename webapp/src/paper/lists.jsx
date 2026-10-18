@@ -123,13 +123,13 @@ const REASON = { manual: "вручную", tp: "по TP", sl: "по SL", liq: "�
 function describe(h) {
   switch (h.type) {
     case "add":
-      return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Added funds", tone: "text-up" };
+      return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Пополнение", tone: "text-up" };
     case "remove":
       return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Списание", tone: "text-slate-200" };
     case "swap":
       return {
         title: `${fmtAmount(h.fromAsset, h.fromAmount)} ${h.fromAsset} → ${fmtAmount(h.toAsset, h.toAmount)} ${h.toAsset}`,
-        label: "Swap",
+        label: "Обмен",
         tone: "text-slate-100",
       };
     case "spot_buy":
@@ -149,7 +149,7 @@ function describe(h) {
         tone: toneOf(h.pnl),
       };
     case "reset":
-      return { title: "Портфель сброшен", label: "Reset", tone: "text-slate-300" };
+      return { title: "Портфель сброшен", label: "Сброс", tone: "text-slate-300" };
     default:
       return { title: h.type, label: "", tone: "text-slate-300" };
   }
@@ -158,7 +158,7 @@ function describe(h) {
 const FILTERS = [
   { id: "all", label: "Все", test: () => true },
   { id: "portfolio", label: "Портфель", test: (h) => ["add", "remove", "swap", "reset"].includes(h.type) },
-  { id: "trades", label: "Сделки", test: (h) => h.type.startsWith("spot") || h.type.startsWith("fut") },
+  { id: "trades", label: "Сделки", test: (h) => h.type === "fut_close" || h.type === "spot_sell" || h.type === "spot_buy" },
 ];
 
 export function PaperHistory({ limit }) {

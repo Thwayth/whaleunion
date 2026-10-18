@@ -1,7 +1,9 @@
 // Портфель — блок экрана «Активы».
 
 import { useEffect, useState } from "react";
+import { fetchBotHistory } from "../lib/botApi";
 import { fetchWhaleListState, setWhaleListEnabled } from "../lib/whaleListApi";
+import { realizedFromHistory } from "../lib/tradeHistory";
 import { haptic } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
 import { PaperHistory, PaperPositions } from "./lists";
@@ -46,8 +48,9 @@ function WhaleIcon() {
 }
 
 export default function PaperPortfolio({ notify, goTab, openScreen }) {
-  const { total, margin, unrealized, realized, rows, positions, status, statusMessage, refresh } = usePaper();
+  const { total, margin, unrealized, rows, positions, status, statusMessage, refresh, history } = usePaper();
   const realTotal = total;
+  const [botSessions, setBotSessions] = useState([]);
   const [sheet, setSheet] = useState(null);
   const [sheetAsset, setSheetAsset] = useState(undefined);
   const [listingsEnabled, setListingsEnabled] = useState(false);
@@ -57,6 +60,13 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
       .then((s) => setListingsEnabled(s.whaleListEnabled))
       .catch(() => setListingsEnabled(false));
   }, []);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    fetchBotHistory().then(setBotSessions).catch(() => setBotSessions([]));
+  }, [status, history?.[0]?.id]);
+
+  const realizedTotal = realizedFromHistory(history, botSessions);
 
   const open = (name, asset) => {
     setSheetAsset(asset);
@@ -81,6 +91,14 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
     <>
       <PaperBanner />
       <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />
+
+      {status === "loading" && (
+        <section className="space-y-3 animate-pulse">
+          <div className="h-40 rounded-3xl bg-card/80" />
+          <div className="h-24 rounded-2xl bg-card/60" />
+          <div className="h-32 rounded-2xl bg-card/60" />
+        </section>
+      )}
 
       {status === "ready" && (
       <>
@@ -109,7 +127,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
             </div>
             <div className="rounded-xl bg-ink/50 px-2.5 py-2">
               <div className="text-slate-500">Реализ. PNL</div>
-              <div className={`mt-0.5 font-semibold tabular-nums ${toneOf(realized)}`}>{signedUsd(realized)}</div>
+              <div className={`mt-0.5 font-semibold tabular-nums ${toneOf(realizedTotal)}`}>{signedUsd(realizedTotal)}</div>
             </div>
           </div>
           {margin > 0 && <div className="mt-2 text-[11px] text-slate-500">В позициях (маржа): {fmtUsd(margin)} USDT</div>}

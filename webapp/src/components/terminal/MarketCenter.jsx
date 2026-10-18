@@ -38,7 +38,7 @@ function DepthPanel({ pair, depth, live }) {
   return (
     <div className="px-3 py-2">
       {live ? (
-        <p className="mb-1 text-[10px] font-semibold text-up">Стакан MEXC · live</p>
+        <p className="mb-1 text-[10px] font-semibold text-up">Стакан · LIVE</p>
       ) : (
         <p className="mb-1 text-[10px] text-amber-400/90">Стакан · демо</p>
       )}
@@ -81,7 +81,7 @@ function OverviewPanel({ pair, isFutures }) {
       </div>
       {isFutures && (
         <p className="text-[11px] leading-relaxed text-slate-500">
-          Funding {(Number(pair.fundingRate || 0) * 100).toFixed(4)}% / 8ч · исполнение paper USDT.
+          Funding {(Number(pair.fundingRate || 0) * 100).toFixed(4)}% / 8ч · расчёт в USDT.
         </p>
       )}
       <p className="text-[11px] text-slate-600">Расширенная аналитика — в следующих версиях.</p>
@@ -107,7 +107,7 @@ function InfoPanel({ pair, isFutures }) {
         </p>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Свечи и last — MEXC REST. Исполнение ордеров — paper ledger USDT.
+        Свечи и last обновляются в реальном времени. Ордера исполняются на вашем счёте USDT.
       </p>
     </div>
   );

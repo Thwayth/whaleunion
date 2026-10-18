@@ -263,7 +263,7 @@ function FuturesOrderPanel({ pair, notify }) {
       )}
       {orderType === "conditional" && (
         <p className="mt-1 text-[9px] leading-snug text-slate-500">
-          Bybit: Long — когда цена ≥ trigger; Short — когда цена ≤ trigger. Исполнение по рынку (mark).
+          Long — когда цена достигает trigger снизу вверх; Short — сверху вниз. Исполнение по рыночной цене.
         </p>
       )}
 

@@ -6,6 +6,7 @@
 // UI выполняет операции через Core API (PaperContext.run).
 
 import { unitPrice } from "../data/markets";
+import { realizedFromHistory } from "../lib/tradeHistory";
 
 export const MODE = "paper";
 
@@ -305,7 +306,7 @@ export function portfolioValue(state, now = Date.now()) {
     margin += p.margin;
     unrealized += positionPnl(p, now).pnl;
   }
-  const realized = (state.history ?? []).filter((h) => h.type === "fut_close").reduce((s, h) => s + (h.pnl ?? 0), 0);
+  const realized = realizedFromHistory(state.history);
   // total = только стоимость холдингов. Маржа уже списана с них, PNL показывается отдельно.
   return { total: assetsTotal, assetsTotal, margin, unrealized, realized, rows };
 }

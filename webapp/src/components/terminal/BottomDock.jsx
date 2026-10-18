@@ -3,6 +3,7 @@ import { fmtPrice } from "../../data/markets";
 import { signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
 import { cleanInput, num } from "../../lib/tradeUtils";
+import { ORDER_HIST_LABEL } from "../../lib/tradeHistory";
 import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
 import { fmtUsd } from "../../paper/ui";
@@ -355,15 +356,15 @@ export default function BottomDock({ notify, filterSymbol }) {
           (orderHist.length ? (
             orderHist.slice(0, 40).map((h) => (
               <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px] text-slate-400">
-                <span className="text-slate-200">{h.type}</span> · {h.symbol || h.asset}
+                <span className="text-slate-200">{ORDER_HIST_LABEL[h.type] || "Ордер"}</span> · {h.symbol || h.asset}
                 {h.triggerPrice != null
-                  ? ` · trg ${fmtPrice(h.triggerPrice)}`
+                  ? ` · trigger ${fmtPrice(h.triggerPrice)}`
                   : h.limitPrice != null
                     ? ` · ${fmtPrice(h.limitPrice)}`
                     : h.entry != null
                       ? ` · ${fmtPrice(h.entry)}`
                       : ""}
-                {h.status ? ` · ${h.status}` : ""} · {new Date(h.timestamp).toLocaleString("ru-RU")}
+                · {new Date(h.timestamp).toLocaleString("ru-RU")}
               </div>
             ))
           ) : (
