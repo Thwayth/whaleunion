@@ -119,6 +119,15 @@ export const FUTURES_MAJOR = [
 
 export const FUTURES_MEME = Object.keys(NAMES).filter((k) => !FUTURES_MAJOR.includes(k) || ["DOGE", "SHIB", "PEPE"].includes(k));
 
+/** Пары, доступные торговому боту (whitelist, без мусора MEXC). */
+export const BOT_CURATED_MEMES = [
+  "SHIB", "PEPE", "WIF", "BONK", "FLOKI", "BOME", "POPCAT", "MEW", "TURBO",
+  "TRUMP", "PENGU", "FARTCOIN", "MOODENG", "GOAT", "PNUT", "NOT", "DOGS", "NEIRO",
+  "BABYDOGE", "MYRO", "BRETT", "MEME", "ORDI", "CATI", "HMSTR", "ACT", "ELON",
+  "SAMO", "WEN", "TOSHI", "DEGEN", "PONKE", "GIGA", "FWOG",
+];
+export const BOT_POOL_BASES = new Set([...FUTURES_MAJOR, ...BOT_CURATED_MEMES]);
+
 const THOUSAND_CONTRACT = new Set(["SHIB", "PEPE", "BONK", "FLOKI", "BABYDOGE"]);
 
 function qtyStep(price) {

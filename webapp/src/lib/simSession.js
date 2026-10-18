@@ -1,8 +1,7 @@
 const LEVERAGES = [5, 10, 20, 25];
 const SESSION_KEY = "wu-bot-session";
 const SETUP_SOURCE = "Котировки WhaleUnion · 24ч";
-const SEC_LABEL = "\u0441"; // кириллическая «с»
-import { FUTURES_PAIRS } from "../data/markets";
+import { BOT_POOL_BASES, FUTURES_PAIRS } from "../data/markets";
 import { fetchBotSetups } from "./botApi";
 
 function pick(list) {
@@ -18,26 +17,40 @@ export function formatDuration(totalSec) {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
-  if (h > 0) return `${h}ч ${String(m).padStart(2, "0")}м`;
-  return `${m}м ${String(s).padStart(2, "0")}${SEC_LABEL}`;
+  const pad = (n) => String(n).padStart(2, "0");
+  if (h > 0) return `${h} ч ${pad(m)} мин`;
+  return `${m} мин ${pad(s)} сек`;
 }
 
-function isAllowedBase(base) {
+function baseFromSymbol(symbol) {
+  const s = String(symbol || "").replace(/USDT$/i, "");
+  return s.startsWith("1000") && s.length > 4 ? s.slice(4) : s;
+}
+
+export function isBotPoolBase(base) {
   const b = String(base || "").toUpperCase();
-  if (!b || b.length > 14) return false;
-  if (/STOCK|SHARE|ETF|NASDAQ|AMEX|INDEX|BOND/.test(b)) return false;
-  return /^[A-Z][A-Z0-9]{1,14}$/.test(b);
+  return BOT_POOL_BASES.has(b);
+}
+
+export function botMargin(freeUsdt, salt = Math.random()) {
+  const free = Math.max(0, Number(freeUsdt) || 0);
+  if (free <= 0) return 5;
+  const frac = 0.02 + (salt % 1) * 0.06;
+  const cap = free * 0.1;
+  const floor = free < 500 ? 5 : Math.min(250, free * 0.005);
+  const margin = Math.min(Math.max(free * frac, floor), cap, free);
+  return round2(Math.max(5, margin));
 }
 
 function normalizeMarketRow(p, kind) {
-  const base = p.contractBase?.replace(/^1000/, "") || p.base || "";
-  if (!isAllowedBase(base)) return null;
+  const base = p.base || baseFromSymbol(p.symbol);
+  if (!isBotPoolBase(base)) return null;
   const price = Number(p.price);
   const change = Number(p.change);
   const quoteVolume = Number(p.quoteVolume ?? p.volume ?? 0);
-  if (!price || !quoteVolume) return null;
+  if (!price) return null;
   const symbol = p.symbol || `${p.contractBase || base}USDT`;
-  return { symbol, price, change, quoteVolume, kind };
+  return { symbol, base, price, change, quoteVolume, kind };
 }
 
 function fallbackPool() {
@@ -60,24 +73,26 @@ function fallbackPool() {
     .filter(Boolean);
 }
 
+function applyMargins(setups, balance) {
+  return setups.map((s, i) => {
+    const salt = (s.id?.length || i) * 0.013 + i * 0.07;
+    return { ...s, margin: botMargin(balance, salt) };
+  });
+}
+
 function buildLocalSetups(balance) {
   const pool = fallbackPool();
   if (!pool.length) return [];
 
-  const count = 3 + Math.floor(Math.random() * 3);
+  const count = Math.min(pool.length, 3 + Math.floor(Math.random() * 3));
   const setups = [];
-  const free = Math.max(0, Number(balance) || 0);
   const scratch = [...pool];
   while (setups.length < count && scratch.length) {
     const row = scratch.splice(Math.floor(Math.random() * scratch.length), 1)[0];
     const side = row.change >= 0 ? "SHORT" : "LONG";
     const leverage = pick(LEVERAGES);
     const minutes = 20 + Math.floor(Math.random() * 40);
-    const frac = 0.02 + Math.random() * 0.06;
-    let margin = round2(Math.min(Math.max(free * frac, 5), free * 0.1 || 25));
-    if (free > 0 && margin > free) margin = round2(Math.max(5, Math.min(free, margin)));
-    if (free > 0 && margin < 5) continue;
-    if (free <= 0) margin = 5;
+    const salt = setups.length * 0.11 + row.base.length * 0.01;
     const tpPct = round2(0.2 + Math.random() * 0.3);
     const slPct = round2(tpPct * 0.6);
     setups.push({
@@ -91,7 +106,7 @@ function buildLocalSetups(balance) {
       side,
       leverage,
       minutes,
-      margin,
+      margin: botMargin(balance, salt),
       tpPct,
       slPct,
     });
@@ -99,15 +114,21 @@ function buildLocalSetups(balance) {
   return setups;
 }
 
-/** Сетапы с сервера (фильтрованный пул); при сбое — локальный whitelist. */
+function filterWhitelisted(setups) {
+  return (setups || []).filter((s) => isBotPoolBase(baseFromSymbol(s.symbol)));
+}
+
+/** Сетапы с сервера; при сбое API — локальный whitelist. Не бросает исключений. */
 export async function loadSetups(balance) {
+  const free = Math.max(0, Number(balance) || 0);
   try {
     const remote = await fetchBotSetups();
-    if (remote?.length) return remote;
+    const list = filterWhitelisted(remote);
+    if (list.length) return applyMargins(list, free);
   } catch {
-    /* офлайн / API недоступен */
+    /* API недоступен — локальный пул */
   }
-  return buildLocalSetups(balance);
+  return buildLocalSetups(free);
 }
 
 function priceText(value) {

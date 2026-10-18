@@ -11,6 +11,7 @@ import {
 import { fetchActiveBotSession, fetchBotHistory } from "../lib/botApi";
 import { humanError } from "../lib/humanError";
 import { money, signed } from "../lib/format";
+import { fmtPrice } from "../data/markets";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
 import { TERMINAL } from "./terminal/terminalTheme";
@@ -20,9 +21,7 @@ const SEEN_KEY = "wu-bot-intro-seen";
 function priceText(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
-  if (n >= 100) return n.toFixed(2);
-  if (n >= 1) return n.toFixed(3);
-  return n.toPrecision(4);
+  return fmtPrice(n);
 }
 
 function bestOf(list) {
@@ -115,6 +114,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     const gen = ++loadGen.current;
     setLoadState("loading");
     setLoadError("");
+    setActionError("");
     loadSetups(bal)
       .then((list) => {
         if (gen !== loadGen.current) return;
@@ -271,11 +271,13 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
         </button>
 
-        {actionError ? <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{actionError}</p> : null}
+        {actionError && !running ? (
+          <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{actionError}</p>
+        ) : null}
 
         {loadState === "loading" && !setups.length ? <SetupSkeleton /> : null}
 
-        {loadState === "error" ? (
+        {loadState === "error" && !setups.length ? (
           <div className="rounded-2xl border border-line/60 px-4 py-6 text-center" style={{ background: TERMINAL.panel }}>
             <p className="text-sm text-slate-300">{loadError || "Не удалось загрузить сетапы"}</p>
             <button type="button" onClick={refresh} className="mt-4 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white">

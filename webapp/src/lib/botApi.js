@@ -67,8 +67,12 @@ async function getJson(path) {
 }
 
 export async function fetchBotSetups() {
-  const data = await getJson("/api/bot/setups");
-  return data?.setups || [];
+  try {
+    const data = await getJson("/api/bot/setups");
+    return data?.setups || [];
+  } catch {
+    return [];
+  }
 }
 
 export async function startBotSession(sessionId, margin) {

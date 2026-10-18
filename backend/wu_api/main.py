@@ -26,7 +26,7 @@ from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
 from . import mexc
-from .bot_pool import generate_setups, market_pool_from_payload
+from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
 from .prices import SPIKES, set_spike
 from .triggers import trigger_loop
 
@@ -923,13 +923,9 @@ async def bot_setups(
     account_id: int = Depends(current_account),
     authorization: str | None = Header(default=None),
 ):
-    user = await _telegram_user(authorization)
+    await _telegram_user(authorization)
     snapshot = await _provider().state(account_id)
-    holdings = snapshot.get("holdings") if isinstance(snapshot, dict) else {}
-    try:
-        usdt = float(Decimal(str(holdings.get("USDT") or "0")))
-    except Exception:
-        usdt = 0.0
+    usdt = paper_usdt_available(snapshot)
     try:
         payload = await mexc.get_markets()
     except Exception as e:
