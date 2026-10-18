@@ -7,6 +7,7 @@ import { FUTURES_FEE } from "../../paper/services";
 import { cleanInput, num, stepDecimals, tooManyDecimals } from "../../lib/tradeUtils";
 import { IconAlert } from "../Icons";
 import { Button, Field, Segmented } from "../ui";
+import { closingSideForPosition, findOpenPosition, positionQty } from "../../lib/perpPosition";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 function Switch({ checked, onChange, label }) {
@@ -43,12 +44,14 @@ function Row({ label, value, valueClass = "text-slate-200" }) {
   );
 }
 
-function FuturesOrderPanel({ pair, notify }) {
+function FuturesOrderPanel({ pair, notify, bookPick }) {
   const paperCtx = usePaper();
   if (!pair?.base) return null;
   const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
+  const positions = paperCtx.positions ?? [];
   const run = paperCtx.run;
   const busy = paperCtx.busy;
+  const openPos = findOpenPosition(positions, pair);
 
   const [side, setSide] = useState("long");
   const [orderType, setOrderType] = useState("market");
@@ -72,6 +75,22 @@ function FuturesOrderPanel({ pair, notify }) {
   useEffect(() => {
     setLeverage((l) => Math.min(Math.max(1, l), maxLev));
   }, [maxLev, pair?.key]);
+
+  useEffect(() => {
+    if (!bookPick?.price) return;
+    setOrderType("limit");
+    setLimitPrice(String(bookPick.price).replace(".", ","));
+    if (bookPick.side === "long" || bookPick.side === "short") setSide(bookPick.side);
+    setServerError(null);
+    setTouched(false);
+  }, [bookPick?.at, bookPick?.price, bookPick?.side]);
+
+  useEffect(() => {
+    if (!reduceOnly || !openPos) return;
+    const cs = closingSideForPosition(openPos);
+    if (cs) setSide(cs);
+  }, [reduceOnly, openPos?.id, openPos?.side]);
+
   const long = side === "long";
   const entry =
     orderType === "market"
@@ -106,9 +125,31 @@ function FuturesOrderPanel({ pair, notify }) {
   if (!(num(size) > 0)) errors.size = "Размер";
   else if (!(m > 0)) errors.size = "—";
   else if (tooManyDecimals(size, sizeUnit === "usdt" ? 2 : stepDecimals(pair.step))) errors.size = "Точность";
-  else if (m < 5) errors.size = "Мин. 5 USDT";
-  else if (m + (calc?.fee ?? 0) > available + 1e-9) {
+  else if (!reduceOnly && m < 5) errors.size = "Мин. 5 USDT";
+  else if (!reduceOnly && m + (calc?.fee ?? 0) > available + 1e-9) {
     errors.size = `Недостаточно маржи (нужно ${money(m + (calc?.fee ?? 0))} с учётом комиссии)`;
+  }
+  if (reduceOnly) {
+    if (!openPos) errors.reduce = "Нет открытой позиции по паре";
+    else {
+      const need = closingSideForPosition(openPos);
+      if (side !== need) errors.reduce = need === "long" ? "Reduce: выберите Long" : "Reduce: выберите Short";
+      const maxQ = positionQty(openPos);
+      const closeQ =
+        calc && entry > 0
+          ? sizeUnit === "usdt"
+            ? (m * lev) / entry
+            : num(size)
+          : 0;
+      if (closeQ > maxQ * (1 + 1e-6)) errors.size = `Макс. ${maxQ.toFixed(4)} ${pair.contractBase}`;
+    }
+    if (orderType !== "market") errors.reduce = errors.reduce || "Reduce-only: только Market";
+    if (tpsl) errors.reduce = errors.reduce || "TP/SL недоступны при reduce-only";
+  }
+  if (postOnly && orderType === "limit" && num(limitPrice) > 0) {
+    const ref = pair.price;
+    if (long && num(limitPrice) >= ref) errors.limitPrice = "Post-only: цена ниже рынка";
+    if (!long && num(limitPrice) <= ref) errors.limitPrice = "Post-only: цена выше рынка";
   }
   if (leverage > maxLev) errors.leverage = `Плечо выше max (${maxLev}×) для ${pair.contractBase}`;
   if (tpsl && entry > 0) {
@@ -128,6 +169,13 @@ function FuturesOrderPanel({ pair, notify }) {
   const show = (k) => (touched ? errors[k] : undefined);
 
   const pickPct = (p) => {
+    if (reduceOnly && openPos) {
+      const maxM = openPos.margin * p;
+      const mVal = Math.floor(maxM * 100) / 100;
+      setSizeUnit("usdt");
+      setSize(String(Math.max(mVal, 0)).replace(".", ","));
+      return;
+    }
     const usable = (available * p) / (1 + lev * FUTURES_FEE);
     const mVal = Math.floor(usable * 100) / 100;
     setSizeUnit("usdt");
@@ -138,6 +186,33 @@ function FuturesOrderPanel({ pair, notify }) {
     setTouched(true);
     setServerError(null);
     if (!valid) return haptic("medium");
+    if (reduceOnly && openPos) {
+      const maxQ = positionQty(openPos);
+      let closeQ = sizeUnit === "usdt" ? (m * lev) / entry : num(size);
+      closeQ = Math.min(Math.max(closeQ, 0), maxQ);
+      const r = await run("closeFutures", { positionId: openPos.id, qty: closeQ });
+      if (r.ignored) {
+        notify?.("Подождите, предыдущая операция…");
+        return;
+      }
+      if (!r.ok) {
+        haptic("medium");
+        const err = r.error || "Не удалось уменьшить позицию";
+        setServerError(err);
+        notify?.(err);
+        return;
+      }
+      hapticSuccess();
+      notify?.(
+        r.record?.partial
+          ? `Reduce · закрыто ${closeQ.toFixed(4)} ${pair.contractBase}`
+          : `Позиция закрыта (reduce) · PnL ${signed(r.record?.pnl ?? 0)}`,
+      );
+      setSize("");
+      setTouched(false);
+      return;
+    }
+
     const payload = {
       base: pair.base,
       contractBase: pair.contractBase,
@@ -330,6 +405,7 @@ function FuturesOrderPanel({ pair, notify }) {
       </div>
 
       {show("leverage") && <p className="mt-1 text-[10px] text-down">{show("leverage")}</p>}
+      {show("reduce") && <p className="mt-1 text-[10px] text-down">{show("reduce")}</p>}
 
       <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-slate-400">
         <label className="flex items-center gap-1.5">
@@ -337,7 +413,21 @@ function FuturesOrderPanel({ pair, notify }) {
           Post-Only
         </label>
         <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={reduceOnly} onChange={(e) => setReduceOnly(e.target.checked)} className="accent-accent" />
+          <input
+            type="checkbox"
+            checked={reduceOnly}
+            onChange={(e) => {
+              const v = e.target.checked;
+              setReduceOnly(v);
+              if (v) {
+                setOrderType("market");
+                setTpsl(false);
+                setTp("");
+                setSl("");
+              }
+            }}
+            className="accent-accent"
+          />
           Reduce-Only
         </label>
       </div>
@@ -366,7 +456,15 @@ function FuturesOrderPanel({ pair, notify }) {
       )}
 
       <Button variant={long ? "up" : "down"} className="mt-2.5 w-full text-sm" onClick={submit} disabled={busy || !canSubmit}>
-        {busy ? "…" : long ? "Open Long" : "Open Short"}
+        {busy
+          ? "…"
+          : reduceOnly
+            ? openPos
+              ? `Reduce ${openPos.side === "long" ? "Long" : "Short"}`
+              : "Reduce"
+            : long
+              ? "Open Long"
+              : "Open Short"}
       </Button>
       {calc && tpsl && num(tp) > 0 && !errors.tp && (
         <p className="mt-1 text-center text-[9px] text-slate-500">TP ≈ {signed(calc.pnlAt(num(tp)))} USDT</p>
@@ -375,4 +473,7 @@ function FuturesOrderPanel({ pair, notify }) {
   );
 }
 
-export default memo(FuturesOrderPanel, (a, b) => a.pair?.key === b.pair?.key && a.pair?.price === b.pair?.price);
+export default memo(
+  FuturesOrderPanel,
+  (a, b) => a.pair?.key === b.pair?.key && a.pair?.price === b.pair?.price && a.bookPick?.at === b.bookPick?.at,
+);

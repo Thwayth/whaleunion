@@ -41,6 +41,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
   const { pairKey, snapshot } = useChartPair(pair, "futures");
   const openPositions = positions || [];
   const [lastPrice, setLastPrice] = useState(null);
+  const [bookPick, setBookPick] = useState(null);
 
   const pairLive = useMemo(() => {
     if (!pair) return pair;
@@ -111,11 +112,20 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
         style={{ ...terminalBorderStyle, borderBottomWidth: 1, background: TERMINAL.bg }}
       >
         <div className="col-span-5 flex min-w-0 flex-col gap-1.5">
-          <CompactOrderBook pair={pairLive} depth={depth} live={bookLive} levels={12} />
+          <CompactOrderBook
+            pair={pairLive}
+            depth={depth}
+            live={bookLive}
+            levels={12}
+            onPickPrice={(pick) => {
+              setBookPick({ ...pick, at: Date.now() });
+              notify?.(`Limit ${pick.side === "long" ? "Long" : "Short"} @ ${pick.price}`);
+            }}
+          />
           <TradesTape pair={pairLive} trades={trades} live={bookLive} />
         </div>
         <div className="col-span-7 min-w-0">
-          <FuturesOrderPanel pair={pairLive} notify={notify} />
+          <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} />
         </div>
       </section>
 

@@ -122,7 +122,7 @@ const TABS = [
   { id: "assets", label: "Активы" },
 ];
 
-function PositionRow({ p, now, onRequestClose, onSaveTpsl, busy, markOverride }) {
+function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, markOverride }) {
   const { mark, pnl, roe } = positionPnl(p, now, markOverride);
   const long = p.side === "long";
   const [edit, setEdit] = useState(false);
@@ -193,9 +193,17 @@ function PositionRow({ p, now, onRequestClose, onSaveTpsl, busy, markOverride })
           </button>
         </div>
       ) : (
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
+        <div className="mt-2 grid grid-cols-3 gap-1">
           <button type="button" disabled={busy} onClick={() => onRequestClose(p)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-200">
             Закрыть
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onReverse(p)}
+            className="rounded border border-accent/40 py-1.5 text-[10px] font-semibold text-accent-soft"
+          >
+            Reverse
           </button>
           <button type="button" onClick={() => setEdit(true)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-400">
             TP/SL
@@ -300,6 +308,55 @@ export default function BottomDock({ notify, filterSymbol }) {
     } else if (!r.ignored) notify?.(r.error);
   };
 
+  const closeAll = async () => {
+    if (!posList.length || busy) return;
+    haptic("light");
+    const total = posList.length;
+    let closed = 0;
+    for (const p of [...posList]) {
+      const r = await run("closeFutures", { positionId: p.id, pct: 100 });
+      if (r.ignored) {
+        notify?.("Подождите…");
+        return;
+      }
+      if (!r.ok) {
+        notify?.(r.error || "Не удалось закрыть позицию");
+        break;
+      }
+      closed += 1;
+    }
+    if (closed > 0) {
+      hapticSuccess();
+      notify?.(closed === total ? `Закрыто позиций: ${closed}` : `Закрыто: ${closed} из ${total}`);
+    }
+  };
+
+  const reversePosition = async (p) => {
+    if (busy) return;
+    haptic("light");
+    const snap = { margin: p.margin, leverage: p.leverage, contractBase: p.contractBase, base: p.base, side: p.side };
+    const r = await run("closeFutures", { positionId: p.id, pct: 100 });
+    if (r.ignored) {
+      notify?.("Подождите…");
+      return;
+    }
+    if (!r.ok) {
+      notify?.(r.error || "Не удалось закрыть для reverse");
+      return;
+    }
+    const r2 = await run("openFutures", {
+      base: snap.base,
+      contractBase: snap.contractBase,
+      side: snap.side === "long" ? "short" : "long",
+      leverage: snap.leverage,
+      margin: snap.margin,
+    });
+    if (r2.ok) {
+      hapticSuccess();
+      notify?.(`${p.symbol} reverse · ${snap.side === "long" ? "Short" : "Long"} ${snap.leverage}×`);
+    } else if (!r2.ignored) notify?.(r2.error || "Reverse: не удалось открыть противоположную");
+  };
+
   const assets = Object.entries(holdings).filter(([, v]) => Math.abs(v) > 1e-8).sort((a, b) => b[1] - a[1]);
 
   return (
@@ -327,6 +384,18 @@ export default function BottomDock({ notify, filterSymbol }) {
       </div>
 
       <div className="max-h-[280px] min-h-[120px] overflow-y-auto">
+        {tab === "positions" && posList.length > 0 && (
+          <div className="flex gap-2 border-b border-line/30 px-3 py-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={closeAll}
+              className="flex-1 rounded border border-down/40 py-1.5 text-[10px] font-semibold text-down"
+            >
+              Закрыть все ({posList.length})
+            </button>
+          </div>
+        )}
         {tab === "positions" &&
           (posList.length ? (
             posList.map((p) => (
@@ -338,6 +407,7 @@ export default function BottomDock({ notify, filterSymbol }) {
                   haptic("light");
                   setCloseTarget(pos);
                 }}
+                onReverse={reversePosition}
                 onSaveTpsl={saveTpsl}
                 busy={busy}
               />

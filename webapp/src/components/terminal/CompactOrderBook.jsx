@@ -2,11 +2,12 @@ import { memo, useMemo, useState } from "react";
 import { demoOrderBook, fmtPrice } from "../../data/markets";
 import { depthMark } from "../../lib/chartMath";
 import { aggregateSide, bookImbalance } from "../../lib/orderBookAgg";
+import { haptic } from "../../lib/telegram";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const STEPS = [0.1, 1, 10, 50];
 
-function CompactOrderBook({ pair, levels = 12, depth, live }) {
+function CompactOrderBook({ pair, levels = 12, depth, live, onPickPrice }) {
   const [step, setStep] = useState(1);
 
   const { asks, bids, mid, imb } = useMemo(() => {
@@ -28,23 +29,49 @@ function CompactOrderBook({ pair, levels = 12, depth, live }) {
 
   const maxSize = Math.max(...asks.map((a) => a.size), ...bids.map((b) => b.size), 1);
 
-  const line = (l, side) => (
-    <div key={`${side}-${l.price}`} className="relative flex justify-between py-[1px] text-[9px] tabular-nums">
-      <span
-        className="absolute inset-y-0 right-0"
-        style={{
-          width: `${(l.size / maxSize) * 100}%`,
-          background: side === "ask" ? TERMINAL.downDim : TERMINAL.upDim,
-        }}
-      />
-      <span className="relative" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
-        {fmtPrice(l.price)}
-      </span>
-      <span className="relative" style={{ color: TERMINAL.muted }}>
-        {l.size.toFixed(2)}
-      </span>
-    </div>
-  );
+  const pick = (l, side) => {
+    if (!onPickPrice) return;
+    haptic("light");
+    onPickPrice({ price: l.price, side: side === "bid" ? "long" : "short" });
+  };
+
+  const line = (l, side) => {
+    const inner = (
+      <>
+        <span
+          className="absolute inset-y-0 right-0"
+          style={{
+            width: `${(l.size / maxSize) * 100}%`,
+            background: side === "ask" ? TERMINAL.downDim : TERMINAL.upDim,
+          }}
+        />
+        <span className="relative" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
+          {fmtPrice(l.price)}
+        </span>
+        <span className="relative" style={{ color: TERMINAL.muted }}>
+          {l.size.toFixed(2)}
+        </span>
+      </>
+    );
+    if (!onPickPrice) {
+      return (
+        <div key={`${side}-${l.price}`} className="relative flex justify-between py-[1px] text-[9px] tabular-nums">
+          {inner}
+        </div>
+      );
+    }
+    return (
+      <button
+        key={`${side}-${l.price}`}
+        type="button"
+        onClick={() => pick(l, side)}
+        className="relative flex w-full justify-between rounded py-[1px] text-left text-[9px] tabular-nums active:bg-white/5"
+        style={{ touchAction: "manipulation" }}
+      >
+        {inner}
+      </button>
+    );
+  };
 
   return (
     <div className="rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
@@ -52,7 +79,10 @@ function CompactOrderBook({ pair, levels = 12, depth, live }) {
         <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
           Стакан
         </span>
-        {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}
+        <span className="flex items-center gap-1.5">
+          {onPickPrice && <span className="text-[8px] text-slate-600">тап → limit</span>}
+          {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}
+        </span>
       </div>
       <div className="mb-1 flex h-1 overflow-hidden rounded-full" style={{ background: TERMINAL.chip }}>
         <span className="bg-up/80 transition-all duration-300" style={{ width: `${imb.buyPct}%` }} />
@@ -87,4 +117,7 @@ function CompactOrderBook({ pair, levels = 12, depth, live }) {
   );
 }
 
-export default memo(CompactOrderBook, (a, b) => a.depth === b.depth && a.pair?.key === b.pair?.key && a.live === b.live);
+export default memo(
+  CompactOrderBook,
+  (a, b) => a.depth === b.depth && a.pair?.key === b.pair?.key && a.live === b.live && a.onPickPrice === b.onPickPrice,
+);
