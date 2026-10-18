@@ -134,6 +134,10 @@ export const MarketChartPanel = memo(function MarketChartPanel({
     if (lastClose != null && onLastPrice) onLastPrice(lastClose);
   }, [lastClose, onLastPrice]);
 
+  useEffect(() => {
+    if (liveMark > 0 && onLastPrice) onLastPrice(liveMark);
+  }, [liveMark, onLastPrice]);
+
   const seriesKey = `${pairKey}:${tf}`;
 
   return (
@@ -170,6 +174,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
               levels={levels}
               height={chartH}
               seriesKey={seriesKey}
+              resetKey={pairKey}
               loadOlder={loadOlder}
               historyLoading={historyLoading}
               hasMoreHistory={hasMoreHistory}
@@ -184,7 +189,8 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   a.pairSnapshot === b.pairSnapshot &&
   a.levels === b.levels &&
   a.isFutures === b.isFutures &&
-  a.onLastPrice === b.onLastPrice);
+  a.onLastPrice === b.onLastPrice &&
+  a.liveMark === b.liveMark);
 
 function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, depthLive, onLastPrice, liveMark }) {
   const [centerTab, setCenterTab] = useState("chart");

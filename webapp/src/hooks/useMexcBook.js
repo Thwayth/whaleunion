@@ -36,7 +36,7 @@ export function useMexcBook(pair, kind = "futures") {
 
   useEffect(() => {
     load();
-    const id = setInterval(load, 2000);
+    const id = setInterval(load, 1500);
     return () => clearInterval(id);
   }, [load]);
 

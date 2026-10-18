@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { initTelegram } from "../../lib/telegram";
 import { TERMINAL } from "./terminalTheme";
 import { useMexcBook } from "../../hooks/useMexcBook";
 import { useChartPair } from "../../lib/chartPair";
@@ -42,6 +43,14 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
   const onLastPrice = useCallback((p) => {
     if (p > 0) setLastPrice(p);
   }, []);
+
+  useEffect(() => {
+    initTelegram();
+  }, []);
+
+  useEffect(() => {
+    if (bookMark > 0) setLastPrice(bookMark);
+  }, [bookMark]);
 
   const levels = useMemo(() => {
     const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);

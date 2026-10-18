@@ -3,7 +3,10 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
 import { atChartLeftEdge, chartWindow, sma } from "../lib/chartMath";
+import { haptic } from "../lib/telegram";
 import { TERMINAL } from "./terminal/terminalTheme";
+
+const DEFAULT_ZOOM = 1.5;
 
 const UP = TERMINAL.up;
 const DOWN = TERMINAL.down;
@@ -46,16 +49,18 @@ function CandleChart({
   levels = [],
   height,
   seriesKey,
+  resetKey,
   loadOlder,
   historyLoading = false,
   hasMoreHistory = true,
 }) {
   const { H, PRICE_H, VOL_TOP } = layout(height);
   const wrapRef = useRef(null);
+  const chartAreaRef = useRef(null);
   const pinchRef = useRef(null);
   const [width, setWidth] = useState(360);
   const [hover, setHover] = useState(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [pan, setPan] = useState(0);
   const [rulerMode, setRulerMode] = useState(false);
   const [measure, setMeasure] = useState(null);
@@ -80,18 +85,21 @@ function CandleChart({
   }, []);
 
   useEffect(() => {
-    const el = wrapRef.current;
+    const el = chartAreaRef.current;
     if (!el) return;
-    const applyPanDx = (dx, basePan) => {
-      if (Math.abs(dx) > 3) dragged.current = true;
+    const panByDx = (dx) => {
+      if (Math.abs(dx) > 2) dragged.current = true;
       const shift = Math.round(-dx / 8);
-      const { count } = chartWindow(series, zoomRef.current, basePan);
-      const maxPan = Math.max(0, series.length - count);
-      setPan(Math.max(0, Math.min(maxPan, basePan + shift)));
+      if (!shift) return;
+      setPan((basePan) => {
+        const { count } = chartWindow(series, zoomRef.current, basePan);
+        const maxPan = Math.max(0, series.length - count);
+        return Math.max(0, Math.min(maxPan, basePan + shift));
+      });
     };
     const onTouchStart = (e) => {
       if (e.touches.length === 1 && !rulerMode) {
-        touchPan.current = { x: e.touches[0].clientX, pan: panRef.current };
+        touchPan.current = { x: e.touches[0].clientX };
         e.preventDefault();
       }
       if (e.touches.length === 2) {
@@ -106,7 +114,10 @@ function CandleChart({
     const onTouchMove = (e) => {
       if (e.touches.length === 1 && touchPan.current && !rulerMode) {
         e.preventDefault();
-        applyPanDx(e.touches[0].clientX - touchPan.current.x, touchPan.current.pan);
+        const x = e.touches[0].clientX;
+        const dx = x - touchPan.current.x;
+        touchPan.current.x = x;
+        panByDx(dx);
       }
       if (e.touches.length === 2 && pinchRef.current) {
         e.preventDefault();
@@ -134,13 +145,20 @@ function CandleChart({
     };
   }, [series, rulerMode]);
 
+  const pairResetKey = resetKey ?? seriesKey?.split(":")[0] ?? seriesKey;
+
   useEffect(() => {
-    setZoom(1);
+    setZoom(DEFAULT_ZOOM);
     setPan(0);
     setMeasure(null);
+    setRulerMode(false);
     setHover(null);
     yDomainRef.current = { key: "", min: 0, max: 1 };
-  }, [seriesKey, tfId]);
+  }, [pairResetKey]);
+
+  useEffect(() => {
+    yDomainRef.current = { key: "", min: 0, max: 1 };
+  }, [tfId]);
 
   const closesAll = useMemo(() => series.map((c) => c.c), [series]);
   const ma7All = useMemo(() => sma(closesAll, 7), [closesAll]);
@@ -236,11 +254,13 @@ function CandleChart({
     return d.trim();
   };
 
+  const stopTool = (e) => e.stopPropagation();
+
   return (
     <div
       ref={wrapRef}
       className="relative select-none rounded-md"
-      style={{ touchAction: "none", overscrollBehavior: "contain", background: TERMINAL.bg }}
+      style={{ overscrollBehavior: "contain", background: TERMINAL.bg }}
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums text-slate-500">
         {rulerMode && measureReady ? (
@@ -262,18 +282,29 @@ function CandleChart({
         )}
       </div>
 
+      <div
+        ref={chartAreaRef}
+        className="mt-5"
+        style={{ touchAction: "none", overscrollBehavior: "contain" }}
+      >
       <svg
         width={width}
         height={H + 18}
-        className="mt-5 block"
+        className="block"
+        style={{ touchAction: "none" }}
         onPointerMove={(e) => {
           if (dragPan.current && !rulerMode) {
             const dx = e.clientX - dragPan.current.x;
-            if (Math.abs(dx) > 4) dragged.current = true;
+            dragPan.current.x = e.clientX;
+            if (Math.abs(dx) > 2) dragged.current = true;
             const shift = Math.round(-dx / 8);
-            const { count } = chartWindow(series, zoom, dragPan.current.pan);
-            const maxPan = Math.max(0, series.length - count);
-            setPan(Math.max(0, Math.min(maxPan, dragPan.current.pan + shift)));
+            if (shift) {
+              setPan((basePan) => {
+                const { count } = chartWindow(series, zoomRef.current, basePan);
+                const maxPan = Math.max(0, series.length - count);
+                return Math.max(0, Math.min(maxPan, basePan + shift));
+              });
+            }
           }
           onPointer(e);
         }}
@@ -293,7 +324,7 @@ function CandleChart({
             const i1 = indexAt(px);
             setMeasure({ p1, p2: p1, i1, i2: i1 });
           } else if (!rulerMode && e.button === 0) {
-            dragPan.current = { x: e.clientX, pan };
+            dragPan.current = { x: e.clientX };
           }
           onPointer(e);
         }}
@@ -408,7 +439,8 @@ function CandleChart({
           </text>
         ))}
       </svg>
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
+      </div>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-1" style={{ touchAction: "manipulation" }}>
         <div className="flex items-center gap-2 text-[9px] text-slate-500">
           <span style={{ color: MA7 }}>MA7</span>
           <span style={{ color: MA14 }}>MA14</span>
@@ -417,7 +449,10 @@ function CandleChart({
         <div className="flex gap-1">
           <button
             type="button"
+            onPointerDown={stopTool}
+            onTouchStart={stopTool}
             onClick={() => {
+              haptic("light");
               setRulerMode((v) => !v);
               setMeasure(null);
             }}
@@ -425,16 +460,37 @@ function CandleChart({
           >
             Линейка
           </button>
-          <button type="button" onClick={() => setZoom((z) => Math.max(1, z - 0.3))} className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400">
+          <button
+            type="button"
+            onPointerDown={stopTool}
+            onTouchStart={stopTool}
+            onClick={() => {
+              haptic("light");
+              setZoom((z) => Math.max(1, z - 0.3));
+            }}
+            className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
+          >
             −
           </button>
-          <button type="button" onClick={() => setZoom((z) => Math.min(4, z + 0.3))} className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400">
+          <button
+            type="button"
+            onPointerDown={stopTool}
+            onTouchStart={stopTool}
+            onClick={() => {
+              haptic("light");
+              setZoom((z) => Math.min(4, z + 0.3));
+            }}
+            className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
+          >
             +
           </button>
           <button
             type="button"
+            onPointerDown={stopTool}
+            onTouchStart={stopTool}
             onClick={() => {
-              setZoom(1);
+              haptic("light");
+              setZoom(DEFAULT_ZOOM);
               setPan(0);
             }}
             className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"

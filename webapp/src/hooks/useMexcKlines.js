@@ -6,7 +6,8 @@ import { marketPairKey } from "../lib/chartPair";
 export { marketPairKey };
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
-const POLL_MS = 8000;
+const POLL_MS = 3000;
+const TICK_MS = 800;
 const TAIL_LIMIT = 5;
 const PAGE = 120;
 const STALE_MS = 20_000;
@@ -110,7 +111,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       }
     };
     tick();
-    const id = setInterval(tick, 1500);
+    const id = setInterval(tick, TICK_MS);
     return () => clearInterval(id);
   }, [pairKey, tfId, sid, liveMark]);
 
