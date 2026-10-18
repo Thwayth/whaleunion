@@ -121,8 +121,8 @@ const TABS = [
   { id: "assets", label: "Активы" },
 ];
 
-function PositionRow({ p, now, onRequestClose, onSaveTpsl, busy }) {
-  const { mark, pnl, roe } = positionPnl(p, now);
+function PositionRow({ p, now, onRequestClose, onSaveTpsl, busy, markOverride }) {
+  const { mark, pnl, roe } = positionPnl(p, now, markOverride);
   const long = p.side === "long";
   const [edit, setEdit] = useState(false);
   const [tp, setTp] = useState(p.tp ? String(p.tp) : "");

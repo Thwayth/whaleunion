@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
-import { atChartLeftEdge, chartWindow, sma } from "../lib/chartMath";
+import { atChartLeftEdge, chartWindow, clampPan, maxPan, sma } from "../lib/chartMath";
 import { haptic } from "../lib/telegram";
 import { TERMINAL } from "./terminal/terminalTheme";
 
@@ -62,6 +62,10 @@ function CandleChart({
   const [hover, setHover] = useState(null);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [pan, setPan] = useState(0);
+  const [priceZoom, setPriceZoom] = useState(1);
+  const priceZoomRef = useRef(1);
+  const priceAxisDrag = useRef(null);
+  priceZoomRef.current = priceZoom;
   const [rulerMode, setRulerMode] = useState(false);
   const [measure, setMeasure] = useState(null);
   const dragPan = useRef(null);
@@ -150,6 +154,7 @@ function CandleChart({
   useEffect(() => {
     setZoom(DEFAULT_ZOOM);
     setPan(0);
+    setPriceZoom(1);
     setMeasure(null);
     setRulerMode(false);
     setHover(null);
@@ -187,12 +192,18 @@ function CandleChart({
     const lo = Math.min(...view.map((c) => c.l));
     const hi = Math.max(...view.map((c) => c.h));
     const pad = (hi - lo) * 0.08 || hi * 0.0002;
-    const domainKey = `${seriesKey}:${start}:${view.length}`;
+    const domainKey = `${seriesKey}:${start}:${view.length}:${priceZoom.toFixed(3)}`;
     let min = lo - pad;
     let max = hi + pad;
-    if (yDomainRef.current.key === domainKey) {
+    const pz = Math.max(0.35, Math.min(8, priceZoom));
+    if (pz <= 1.001 && yDomainRef.current.key.startsWith(`${seriesKey}:${start}:${view.length}:`)) {
       min = Math.min(yDomainRef.current.min, lo - pad);
       max = Math.max(yDomainRef.current.max, hi + pad);
+    } else if (pz > 1.001) {
+      const center = (lo + hi) / 2;
+      const half = ((hi - lo) / 2 + pad) / pz;
+      min = center - half;
+      max = center + half;
     }
     yDomainRef.current = { key: domainKey, min, max };
     min = yDomainRef.current.min;
@@ -207,7 +218,7 @@ function CandleChart({
     const ma7 = view.map((_, i) => ma7All[start + i]);
     const ma14 = view.map((_, i) => ma14All[start + i]);
     return { plotW, min, max, y, slot, body, x, vy, priceAt, ticks: niceTicks(min, max), ma7, ma14 };
-  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP, seriesKey]);
+  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP, seriesKey, priceZoom]);
 
   if (!geo || !view.length) {
     return <div className="py-12 text-center text-xs text-slate-500">Нет данных графика</div>;
@@ -293,17 +304,23 @@ function CandleChart({
         className="block"
         style={{ touchAction: "none" }}
         onPointerMove={(e) => {
-          if (dragPan.current && !rulerMode) {
+          if (priceAxisDrag.current && !rulerMode) {
+            const dy = e.clientY - priceAxisDrag.current.y;
+            priceAxisDrag.current.y = e.clientY;
+            if (Math.abs(dy) > 0) {
+              dragged.current = true;
+              const next = priceAxisDrag.current.z * (1 - dy * 0.006);
+              setPriceZoom(Math.min(8, Math.max(0.35, next)));
+            }
+            return;
+          }
+          if (dragPan.current && !rulerMode && e.pointerType !== "touch") {
             const dx = e.clientX - dragPan.current.x;
             dragPan.current.x = e.clientX;
             if (Math.abs(dx) > 2) dragged.current = true;
             const shift = Math.round(-dx / 8);
             if (shift) {
-              setPan((basePan) => {
-                const { count } = chartWindow(series, zoomRef.current, basePan);
-                const maxPan = Math.max(0, series.length - count);
-                return Math.max(0, Math.min(maxPan, basePan + shift));
-              });
+              setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
             }
           }
           onPointer(e);
@@ -316,20 +333,25 @@ function CandleChart({
             /* ignore */
           }
           dragged.current = false;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          if (px > geo.plotW && !rulerMode && e.button === 0) {
+            priceAxisDrag.current = { y: e.clientY, z: priceZoomRef.current };
+            return;
+          }
           if (rulerMode && e.button === 0) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const py = e.clientY - rect.top;
-            const px = e.clientX - rect.left;
             const p1 = geo.priceAt(py);
             const i1 = indexAt(px);
             setMeasure({ p1, p2: p1, i1, i2: i1 });
-          } else if (!rulerMode && e.button === 0) {
+          } else if (!rulerMode && e.button === 0 && e.pointerType !== "touch") {
             dragPan.current = { x: e.clientX };
           }
           onPointer(e);
         }}
         onPointerUp={(e) => {
           dragPan.current = null;
+          priceAxisDrag.current = null;
           try {
             e.currentTarget.releasePointerCapture(e.pointerId);
           } catch {
@@ -348,7 +370,11 @@ function CandleChart({
         }}
         onWheel={(e) => {
           e.preventDefault();
-          setZoom((z) => Math.min(4, Math.max(1, z + (e.deltaY < 0 ? 0.25 : -0.25))));
+          setZoom((z) => {
+            const nz = Math.min(4, Math.max(1, z + (e.deltaY < 0 ? 0.25 : -0.25)));
+            setPan((p) => clampPan(p, series, nz));
+            return nz;
+          });
         }}
         onPointerLeave={() => setHover(null)}
         role="img"
@@ -466,7 +492,11 @@ function CandleChart({
             onTouchStart={stopTool}
             onClick={() => {
               haptic("light");
-              setZoom((z) => Math.max(1, z - 0.3));
+              setZoom((z) => {
+                const nz = Math.max(1, z - 0.3);
+                setPan((p) => clampPan(p, series, nz));
+                return nz;
+              });
             }}
             className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
           >
@@ -478,7 +508,11 @@ function CandleChart({
             onTouchStart={stopTool}
             onClick={() => {
               haptic("light");
-              setZoom((z) => Math.min(4, z + 0.3));
+              setZoom((z) => {
+                const nz = Math.min(4, z + 0.3);
+                setPan((p) => clampPan(p, series, nz));
+                return nz;
+              });
             }}
             className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
           >
@@ -492,6 +526,7 @@ function CandleChart({
               haptic("light");
               setZoom(DEFAULT_ZOOM);
               setPan(0);
+              setPriceZoom(1);
             }}
             className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
           >
@@ -514,6 +549,11 @@ function candleTailEqual(a, b) {
 export default memo(CandleChart, (a, b) =>
   a.seriesKey === b.seriesKey &&
   a.tfId === b.tfId &&
-  a.levels === b.levels &&
+  a.resetKey === b.resetKey &&
+  a.height === b.height &&
+  a.historyLoading === b.historyLoading &&
+  a.hasMoreHistory === b.hasMoreHistory &&
+  a.candles?.length === b.candles?.length &&
+  a.candles?.[0]?.t === b.candles?.[0]?.t &&
   candleTailEqual(a.candles, b.candles),
 );

@@ -98,6 +98,15 @@ def spot_price(base: str) -> float | None:
     return None if not row else float(row["price"])
 
 
+def futures_mark_price(base: str) -> float | None:
+    """Mark/fair для perp-триггеров — приоритет markPrice контракта MEXC."""
+    row = _cache["futures_by_base"].get(base)
+    if not row:
+        return spot_price(base)
+    mark = row.get("markPrice") or row.get("price")
+    return None if mark is None else float(mark)
+
+
 async def _fetch_json(session, url: str) -> Any:
     async with session.get(url, timeout=25) as resp:
         if resp.status != 200:

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { FUTURES_PAIRS, SPOT_PAIRS } from "../data/markets";
+import { syncLiveMarksFromMexcPayload } from "../lib/liveMarks";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
@@ -14,6 +15,7 @@ export function useMexcMarkets() {
       const res = await fetch(`${API_URL}/api/market/mexc`);
       if (!res.ok) return;
       const data = await res.json();
+      syncLiveMarksFromMexcPayload(data);
       if (data.futures?.major?.length) setFutures(data.futures);
       if (data.spot?.major?.length) setSpot(data.spot);
       setSource(data.source || "MEXC");

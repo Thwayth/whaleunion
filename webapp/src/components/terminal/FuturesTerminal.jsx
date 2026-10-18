@@ -11,6 +11,7 @@ import TradesTape from "./TradesTape";
 import FuturesOrderPanel from "./FuturesOrderPanel";
 import BottomDock from "./BottomDock";
 import { usePaper } from "../../paper/PaperContext";
+import { setLiveMark } from "../../lib/liveMarks";
 
 function FuturesBalanceStrip() {
   const bal = Number(usePaper().holdings?.USDT) || 0;
@@ -51,6 +52,11 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
   useEffect(() => {
     if (bookMark > 0) setLastPrice(bookMark);
   }, [bookMark]);
+
+  useEffect(() => {
+    const px = bookMark ?? lastPrice ?? pair?.price;
+    if (pair?.base && px > 0) setLiveMark(pair.base, px);
+  }, [pair?.base, bookMark, lastPrice, pair?.price]);
 
   const levels = useMemo(() => {
     const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);

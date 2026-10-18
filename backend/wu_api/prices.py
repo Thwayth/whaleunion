@@ -44,6 +44,9 @@ def unit_price_float(asset, now_ms=None):
     try:
         from . import mexc
 
+        live = mexc.futures_mark_price(asset)
+        if live is not None and live > 0:
+            return live
         live = mexc.spot_price(asset)
         if live is not None and live > 0:
             return live

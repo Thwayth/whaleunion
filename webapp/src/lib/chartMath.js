@@ -74,6 +74,17 @@ export function chartWindow(candles, zoom, pan) {
   return { start, end, count, view: candles.slice(start, end) };
 }
 
+export function maxPan(candles, zoom) {
+  const n = candles?.length ?? 0;
+  if (n === 0) return 0;
+  const count = Math.max(20, Math.round(n / zoom));
+  return Math.max(0, n - count);
+}
+
+export function clampPan(pan, candles, zoom) {
+  return Math.max(0, Math.min(maxPan(candles, zoom), pan));
+}
+
 /** Объединить серии по времени `t`; при совпадении берём более свежий объект из incoming. */
 export function mergeCandleSeries(existing, incoming) {
   const map = new Map();

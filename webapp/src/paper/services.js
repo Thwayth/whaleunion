@@ -6,6 +6,7 @@
 // UI выполняет операции через Core API (PaperContext.run).
 
 import { unitPrice } from "../data/markets";
+import { liveUnitPrice } from "../lib/liveMarks";
 import { realizedFromHistory } from "../lib/tradeHistory";
 
 export const MODE = "paper";
@@ -151,13 +152,30 @@ function spotOrder(state, { side, base, qty, limitPrice, now }) {
 export const liqPrice = (side, entry, lev) =>
   side === "long" ? entry * (1 - 1 / lev + MAINT_MARGIN) : entry * (1 + 1 / lev - MAINT_MARGIN);
 
-export const markPrice = (pos, now = Date.now()) => (unitPrice(pos.base, now) ?? 0) * pos.mult;
+export const markPrice = (pos, now = Date.now(), overrideMark = null) => {
+  if (overrideMark != null && Number(overrideMark) > 0) return Number(overrideMark);
+  const mult = Number(pos.mult) || 1;
+  const live = liveUnitPrice(pos.base);
+  if (live != null && live > 0) return live * mult;
+  const fallback = unitPrice(pos.base, now);
+  if (fallback != null && fallback > 0) return fallback * mult;
+  const entry = Number(pos.entry);
+  return entry > 0 ? entry : 0;
+};
 
-export function positionPnl(pos, now = Date.now()) {
-  const mark = markPrice(pos, now);
+export function positionPnl(pos, now = Date.now(), overrideMark = null) {
+  const mark = markPrice(pos, now, overrideMark);
+  const entry = Number(pos.entry);
+  const qty = Number(pos.qty);
+  const margin = Number(pos.margin);
   const dir = pos.side === "long" ? 1 : -1;
-  const pnl = (mark - pos.entry) * pos.qty * dir;
-  return { mark, pnl, roe: (pnl / pos.margin) * 100 };
+  if (!(entry > 0) || !(qty > 0) || !(mark > 0)) {
+    return { mark: mark || entry || 0, pnl: 0, roe: 0 };
+  }
+  const pnl = (mark - entry) * qty * dir;
+  const roe = margin > 0 ? (pnl / margin) * 100 : 0;
+  const roeClamped = Number.isFinite(roe) ? Math.max(-999.99, Math.min(999.99, roe)) : 0;
+  return { mark, pnl, roe: roeClamped };
 }
 
 function openFutures(state, { base, contractBase, mult = 1, side, leverage, margin, tp, sl, now }) {
