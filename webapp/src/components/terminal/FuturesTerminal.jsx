@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { initTelegram } from "../../lib/telegram";
-import { TERMINAL } from "./terminalTheme";
+import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 import { useMexcBook } from "../../hooks/useMexcBook";
 import { useChartPair } from "../../lib/chartPair";
 import { money } from "../../lib/format";
@@ -16,10 +16,18 @@ import { setLiveMark } from "../../lib/liveMarks";
 function FuturesBalanceStrip() {
   const bal = Number(usePaper().holdings?.USDT) || 0;
   return (
-    <div className="border-b border-line/30 px-3 py-1.5 text-center text-[10px] tabular-nums text-slate-500">
-      Баланс счёта: <span className="font-semibold text-slate-200">{money(bal)} USDT</span>
-      <span className="mx-2 text-line">·</span>
-      Баланс торгового счёта · USDT
+    <div
+      className="border-b px-3 py-1.5 text-center text-[10px] tabular-nums"
+      style={{ ...terminalBorderStyle, borderBottomWidth: 1, color: TERMINAL.muted }}
+    >
+      Доступно для фьючерсов:{" "}
+      <span className="font-semibold" style={{ color: TERMINAL.text }}>
+        {money(bal)} USDT
+      </span>
+      <span className="mx-1.5" style={{ color: TERMINAL.borderSolid }}>
+        ·
+      </span>
+      <span style={{ color: TERMINAL.dim }}>единый USDT-счёт (paper)</span>
       {bal < 0.01 ? (
         <span className="mt-0.5 block text-[9px] text-amber-400/90">Недостаточно USDT — пополните счёт в кошельке</span>
       ) : null}
@@ -72,8 +80,8 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
 
   return (
     <div
-      className="-mx-4 flex flex-col overscroll-contain text-slate-100"
-      style={{ background: TERMINAL.bg, touchAction: "pan-y" }}
+      className="-mx-4 flex flex-col overscroll-contain"
+      style={{ background: TERMINAL.bg, color: TERMINAL.text, touchAction: "pan-y" }}
     >
       <InstrumentBar
         pair={pair}
@@ -84,7 +92,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
       />
       <FuturesBalanceStrip />
 
-      <section className="border-b border-line/40">
+      <section className="border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
         <MarketCenter
           pair={pairLive}
           pairKey={pairKey}
@@ -98,7 +106,10 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
         />
       </section>
 
-      <section className="grid min-h-[220px] grid-cols-12 gap-2 border-b border-line/40 px-2 py-2">
+      <section
+        className="grid min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2"
+        style={{ ...terminalBorderStyle, borderBottomWidth: 1, background: TERMINAL.bg }}
+      >
         <div className="col-span-5 flex min-w-0 flex-col gap-1.5">
           <CompactOrderBook pair={pairLive} depth={depth} live={bookLive} levels={12} />
           <TradesTape pair={pairLive} trades={trades} live={bookLive} />

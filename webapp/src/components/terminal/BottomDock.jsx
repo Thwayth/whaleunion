@@ -8,6 +8,7 @@ import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
 import { fmtUsd } from "../../paper/ui";
 import { Button } from "../ui";
+import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const CLOSE_PCTS = [25, 50, 75, 100];
 
@@ -302,8 +303,8 @@ export default function BottomDock({ notify, filterSymbol }) {
   const assets = Object.entries(holdings).filter(([, v]) => Math.abs(v) > 1e-8).sort((a, b) => b[1] - a[1]);
 
   return (
-    <section className="mt-3 border-t border-line/50 bg-card/30">
-      <div className="flex overflow-x-auto border-b border-line/40 scrollbar-none">
+    <section className="mt-3 border-t" style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderTopWidth: 1 }}>
+      <div className="flex overflow-x-auto border-b scrollbar-none" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
         {TABS.map((t) => (
           <button
             key={t.id}

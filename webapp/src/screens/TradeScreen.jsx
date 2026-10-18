@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import PairSheet from "../components/PairSheet";
 import FuturesTerminal from "../components/terminal/FuturesTerminal";
+import { TERMINAL } from "../components/terminal/terminalTheme";
 import InstrumentBar from "../components/terminal/InstrumentBar";
 import MarketCenter from "../components/terminal/MarketCenter";
 import BottomDock from "../components/terminal/BottomDock";
@@ -619,9 +620,18 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
       <main className="mt-3 space-y-0">
         {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
         {useLedger && status === "ready" && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
-            <span className="text-xs text-slate-400">
-              Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+          <div
+            className="flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 animate-fade-up"
+            style={{
+              background: isFutures ? TERMINAL.bg : undefined,
+              borderColor: isFutures ? TERMINAL.borderSolid : undefined,
+            }}
+          >
+            <span className="text-xs" style={isFutures ? { color: TERMINAL.muted } : undefined}>
+              Баланс:{" "}
+              <b style={isFutures ? { color: TERMINAL.text } : undefined} className={isFutures ? "" : "text-slate-100"}>
+                {money(holdings.USDT ?? 0)} USDT
+              </b>
             </span>
             <button
               type="button"
@@ -636,7 +646,10 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           </div>
         )}
 
-        <div className="animate-fade-up px-0 pb-2">
+        <div
+          className="animate-fade-up px-0 pb-2"
+          style={isFutures && useLedger ? { background: TERMINAL.bg, color: TERMINAL.text } : undefined}
+        >
           <Segmented
             size="lg"
             value={market}

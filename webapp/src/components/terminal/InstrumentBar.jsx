@@ -4,7 +4,7 @@ import { money, pct, tone } from "../../lib/format";
 import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
 import { haptic } from "../../lib/telegram";
 import { IconChevron } from "../Icons";
-import { TERMINAL } from "./terminalTheme";
+import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 function Stat({ label, value, valueClass = "text-slate-200" }) {
   return (
@@ -43,7 +43,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice
   const last = smoothLast > 0 ? smoothLast : targetLast;
 
   return (
-    <header className="border-b border-line/40" style={{ background: TERMINAL.bg }}>
+    <header className="border-b" style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}>
       <div className="flex items-start justify-between gap-2 px-3 py-2.5">
         <button
           type="button"
@@ -66,7 +66,10 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice
           </div>
         </div>
       </div>
-      <div className="flex gap-0 overflow-x-auto border-t border-line/25 pb-2 pt-1 scrollbar-none">
+      <div
+        className="flex gap-0 overflow-x-auto border-t pb-2 pt-1 scrollbar-none"
+        style={{ ...terminalBorderStyle, borderTopWidth: 1, opacity: 0.85 }}
+      >
         <Stat label="24h High" value={fmtPrice(pair.high24 ?? pair.price)} />
         <Stat label="24h Low" value={fmtPrice(pair.low24 ?? pair.price)} />
         <Stat label="Vol 24h" value={`${vol} USDT`} />

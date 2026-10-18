@@ -33,6 +33,21 @@ function timeLabel(t, tfId) {
   return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 }
 
+function fmtVol(v) {
+  if (!(v > 0)) return "—";
+  if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+  if (v >= 1e3) return `${(v / 1e3).toFixed(2)}K`;
+  return v.toFixed(2);
+}
+
+function chartChip(active) {
+  return {
+    background: active ? "rgba(59, 130, 246, 0.22)" : TERMINAL.chip,
+    color: active ? TERMINAL.text : TERMINAL.muted,
+  };
+}
+
 function niceTicks(min, max, count = 6) {
   const span = max - min || max * 0.01;
   const raw = span / count;
@@ -41,6 +56,38 @@ function niceTicks(min, max, count = 6) {
   const ticks = [];
   for (let v = Math.ceil(min / step) * step; v <= max; v += step) ticks.push(v);
   return ticks;
+}
+
+/** Диапазон цены по видимым свечам: без «хвостов» flash-crash, если они раздувают шкалу. */
+function viewPriceExtents(view) {
+  if (!view.length) return { lo: 0, hi: 1 };
+  const wickLo = Math.min(...view.map((c) => c.l));
+  const wickHi = Math.max(...view.map((c) => c.h));
+  const cMin = Math.min(...view.map((c) => c.c));
+  const cMax = Math.max(...view.map((c) => c.c));
+  const closeSpan = Math.max(cMax - cMin, cMax * 0.0003);
+  const wickSpan = wickHi - wickLo;
+  if (wickSpan > closeSpan * 2.8) {
+    const pad = closeSpan * 0.14;
+    return { lo: cMin - pad, hi: cMax + pad };
+  }
+  const pad = wickSpan * 0.08 || cMax * 0.0002;
+  return { lo: wickLo - pad, hi: wickHi + pad };
+}
+
+function pickTimeMarkIndices(view, tfId, slots = 5) {
+  if (view.length < 2) return [0];
+  const out = [];
+  const seen = new Set();
+  for (let k = 0; k < slots; k++) {
+    const i = Math.round((k / (slots - 1)) * (view.length - 1));
+    const lab = timeLabel(view[i].t, tfId);
+    if (seen.has(lab)) continue;
+    seen.add(lab);
+    out.push(i);
+  }
+  if (!out.length) out.push(0, view.length - 1);
+  return out;
 }
 
 function CandleChart({
@@ -53,6 +100,7 @@ function CandleChart({
   loadOlder,
   historyLoading = false,
   hasMoreHistory = true,
+  livePrice,
 }) {
   const { H, PRICE_H, VOL_TOP } = layout(height);
   const wrapRef = useRef(null);
@@ -194,21 +242,33 @@ function CandleChart({
       return null;
     }
     const plotW = width - AXIS_W;
-    const lo = Math.min(...view.map((c) => c.l));
-    const hi = Math.max(...view.map((c) => c.h));
-    const pad = (hi - lo) * 0.08 || hi * 0.0002;
-    const domainKey = `${seriesKey}:${start}:${view.length}:${priceZoom.toFixed(3)}`;
-    let min = lo - pad;
-    let max = hi + pad;
+    const { lo, hi } = viewPriceExtents(view);
+    let min = lo;
+    let max = hi;
+    const live = livePrice > 0 ? livePrice : null;
+    if (live != null) {
+      min = Math.min(min, live);
+      max = Math.max(max, live);
+    }
+    for (const l of levels) {
+      if (l?.price > 0) {
+        min = Math.min(min, l.price);
+        max = Math.max(max, l.price);
+      }
+    }
+    const pad = (max - min) * 0.06 || max * 0.0002;
+    min -= pad;
+    max += pad;
     const pz = Math.max(0.35, Math.min(8, priceZoom));
-    if (pz <= 1.001 && yDomainRef.current.key.startsWith(`${seriesKey}:${start}:${view.length}:`)) {
-      min = Math.min(yDomainRef.current.min, lo - pad);
-      max = Math.max(yDomainRef.current.max, hi + pad);
-    } else if (pz > 1.001) {
-      const center = (lo + hi) / 2;
-      const half = ((hi - lo) / 2 + pad) / pz;
+    const domainKey = `${seriesKey}:${start}:${view.length}:${priceZoom.toFixed(3)}`;
+    if (pz > 1.001) {
+      const center = (min + max) / 2;
+      const half = (max - min) / 2 / pz;
       min = center - half;
       max = center + half;
+    } else if (yDomainRef.current.key.startsWith(`${seriesKey}:${start}:${view.length}:`)) {
+      min = Math.min(yDomainRef.current.min, min);
+      max = Math.max(yDomainRef.current.max, max);
     }
     yDomainRef.current = { key: domainKey, min, max };
     min = yDomainRef.current.min;
@@ -223,14 +283,20 @@ function CandleChart({
     const ma7 = view.map((_, i) => ma7All[start + i]);
     const ma14 = view.map((_, i) => ma14All[start + i]);
     return { plotW, min, max, y, slot, body, x, vy, priceAt, ticks: niceTicks(min, max), ma7, ma14 };
-  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP, seriesKey, priceZoom]);
+  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP, seriesKey, priceZoom, livePrice, levels]);
 
   if (!geo || !view.length) {
-    return <div className="py-12 text-center text-xs text-slate-500">Нет данных графика</div>;
+    return (
+      <div className="py-12 text-center text-xs" style={{ color: TERMINAL.muted }}>
+        Нет данных графика
+      </div>
+    );
   }
 
   const last = view[view.length - 1];
-  const lastUp = last.c >= last.o;
+  const marketPx = livePrice > 0 ? livePrice : last.c;
+  const marketUp = marketPx >= (last.o ?? marketPx);
+  const atLiveEdge = pan <= 1;
   const activeIdx = hover != null ? hover : view.length - 1;
   const shown = view[activeIdx] ?? last;
 
@@ -259,7 +325,8 @@ function CandleChart({
   const measureBars =
     measureReady && measure?.i1 != null && measure?.i2 != null ? Math.abs(measure.i2 - measure.i1) : null;
 
-  const timeMarks = [0.08, 0.3, 0.52, 0.74, 0.92].map((f) => Math.round(f * (view.length - 1)));
+  const timeMarks = pickTimeMarkIndices(view, tfId, 5);
+  const staleHistory = pan > Math.max(3, Math.floor(maxPan(series, zoom) * 0.02));
 
   const maPath = (arr) => {
     let d = "";
@@ -272,13 +339,29 @@ function CandleChart({
 
   const stopTool = (e) => e.stopPropagation();
 
+  const zoomTime = (delta) => {
+    const anchor = start + Math.floor(view.length / 2);
+    setZoom((z) => {
+      const nz = Math.min(4, Math.max(1, z + delta));
+      const next = zoomAtBarIndex(series, z, panRef.current, anchor, nz);
+      setPan(next.pan);
+      return next.zoom;
+    });
+  };
+
+  const priceScaleManual = Math.abs(priceZoom - 1) > 0.02;
+  const crossIsLast = hover != null && activeIdx === view.length - 1;
+
   return (
     <div
       ref={wrapRef}
-      className="relative select-none rounded-md"
-      style={{ overscrollBehavior: "contain", background: TERMINAL.bg }}
+      className="relative select-none"
+      style={{ overscrollBehavior: "contain", background: TERMINAL.chartBg }}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums text-slate-500">
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums"
+        style={{ color: TERMINAL.muted }}
+      >
         {rulerMode && measureReady ? (
           <span className="text-accent-soft">
             Δ {measurePct.replace(".", ",")}% · {fmtPrice(Math.abs(measurePts))} USDT
@@ -291,10 +374,13 @@ function CandleChart({
             <span>O {fmtPrice(shown.o)}</span>
             <span>H {fmtPrice(shown.h)}</span>
             <span>L {fmtPrice(shown.l)}</span>
-            <span className="text-white">C {fmtPrice(shown.c)}</span>
+            <span style={{ color: TERMINAL.text }}>C {fmtPrice(shown.c)}</span>
+            <span>V {fmtVol(shown.v)}</span>
           </>
         ) : (
-          <span className="text-slate-600">{rulerMode ? "Линейка: перетащите по цене" : "Перекрестие · линейка отдельно"}</span>
+          <span style={{ color: TERMINAL.dim }}>
+            {rulerMode ? "Линейка: перетащите по цене" : "Перекрестие · линейка отдельно"}
+          </span>
         )}
       </div>
 
@@ -451,22 +537,68 @@ function CandleChart({
           <g key={l.label}>
             <line x1={0} x2={geo.plotW} y1={geo.y(l.price)} y2={geo.y(l.price)} stroke={l.color} strokeDasharray="4 2" strokeOpacity={0.7} />
             <rect x={4} y={geo.y(l.price) - 8} width={32} height={14} rx={2} fill={l.color} />
-            <text x={20} y={geo.y(l.price) + 2.5} textAnchor="middle" fontSize="9" fontWeight="600" fill="#0B1120">
+            <text x={20} y={geo.y(l.price) + 2.5} textAnchor="middle" fontSize="9" fontWeight="600" fill={TERMINAL.bg}>
               {l.label}
             </text>
           </g>
         ))}
 
-        <line x1={0} x2={geo.plotW} y1={geo.y(last.c)} y2={geo.y(last.c)} stroke={lastUp ? UP : DOWN} strokeDasharray="3 2" strokeOpacity={0.5} />
-        <rect x={geo.plotW + 2} y={geo.y(last.c) - 9} width={AXIS_W - 4} height={18} rx={3} fill={lastUp ? UP : DOWN} />
-        <text x={geo.plotW + AXIS_W / 2} y={geo.y(last.c) + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0B1120" className="tabular-nums">
-          {fmtPrice(last.c)}
-        </text>
+        {marketPx >= geo.min && marketPx <= geo.max && (
+          <g pointerEvents="none">
+            <line
+              x1={0}
+              x2={geo.plotW}
+              y1={geo.y(marketPx)}
+              y2={geo.y(marketPx)}
+              stroke={marketUp ? UP : DOWN}
+              strokeDasharray="3 2"
+              strokeOpacity={0.65}
+            />
+            <rect x={geo.plotW + 2} y={geo.y(marketPx) - 9} width={AXIS_W - 4} height={18} rx={3} fill={marketUp ? UP : DOWN} />
+            <text
+              x={geo.plotW + AXIS_W / 2}
+              y={geo.y(marketPx) + 3.5}
+              textAnchor="middle"
+              fontSize="10"
+              fontWeight="700"
+              fill={TERMINAL.bg}
+              className="tabular-nums"
+            >
+              {fmtPrice(marketPx)}
+            </text>
+          </g>
+        )}
+        {marketPx > geo.max && (
+          <text x={geo.plotW + AXIS_W / 2} y={PAD_TOP + 4} textAnchor="middle" fontSize="9" fill={UP} className="tabular-nums">
+            ▲ {fmtPrice(marketPx)}
+          </text>
+        )}
+        {marketPx < geo.min && (
+          <text x={geo.plotW + AXIS_W / 2} y={PRICE_H - 2} textAnchor="middle" fontSize="9" fill={DOWN} className="tabular-nums">
+            ▼ {fmtPrice(marketPx)}
+          </text>
+        )}
 
         {hover != null && shown && (
           <g pointerEvents="none">
-            <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={H} stroke={CROSS} strokeOpacity={0.6} strokeDasharray="2 2" />
-            <line x1={0} x2={geo.plotW} y1={geo.y(shown.c)} y2={geo.y(shown.c)} stroke={CROSS} strokeOpacity={0.4} strokeDasharray="2 2" />
+            <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={H} stroke={CROSS} strokeOpacity={0.65} strokeDasharray="2 2" />
+            <line x1={0} x2={geo.plotW} y1={geo.y(shown.c)} y2={geo.y(shown.c)} stroke={CROSS} strokeOpacity={0.45} strokeDasharray="2 2" />
+            {!crossIsLast && (
+              <>
+                <rect x={geo.plotW + 2} y={geo.y(shown.c) - 9} width={AXIS_W - 4} height={18} rx={3} fill={TERMINAL.chip} stroke={CROSS} strokeWidth={0.75} />
+                <text
+                  x={geo.plotW + AXIS_W / 2}
+                  y={geo.y(shown.c) + 3.5}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="600"
+                  fill={TERMINAL.text}
+                  className="tabular-nums"
+                >
+                  {fmtPrice(shown.c)}
+                </text>
+              </>
+            )}
           </g>
         )}
 
@@ -477,13 +609,31 @@ function CandleChart({
         ))}
       </svg>
       </div>
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-1" style={{ touchAction: "manipulation" }}>
-        <div className="flex items-center gap-2 text-[9px] text-slate-500">
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-1 px-1 pb-1" style={{ touchAction: "manipulation" }}>
+        <div className="flex items-center gap-2 text-[9px]" style={{ color: TERMINAL.muted }}>
           <span style={{ color: MA7 }}>MA7</span>
           <span style={{ color: MA14 }}>MA14</span>
           {historyLoading && <span className="text-accent-soft">История…</span>}
+          {priceScaleManual && <span className="text-accent-soft">Масштаб цены</span>}
+          {staleHistory && !atLiveEdge && <span className="text-amber-400/90">История · не live</span>}
         </div>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap justify-end gap-1">
+          {priceScaleManual && (
+            <button
+              type="button"
+              onPointerDown={stopTool}
+              onTouchStart={stopTool}
+              onClick={() => {
+                haptic("light");
+                setPriceZoom(1);
+                yDomainRef.current = { key: "", min: 0, max: 1 };
+              }}
+              className="rounded px-2.5 py-1 text-[11px] font-semibold"
+              style={chartChip(true)}
+            >
+              Авто
+            </button>
+          )}
           <button
             type="button"
             onPointerDown={stopTool}
@@ -493,7 +643,8 @@ function CandleChart({
               setRulerMode((v) => !v);
               setMeasure(null);
             }}
-            className={`rounded px-2.5 py-1 text-[11px] ${rulerMode ? "bg-accent/25 text-accent-soft" : "bg-white/5 text-slate-400"}`}
+            className="rounded px-2.5 py-1 text-[11px]"
+            style={chartChip(rulerMode)}
           >
             Линейка
           </button>
@@ -503,13 +654,10 @@ function CandleChart({
             onTouchStart={stopTool}
             onClick={() => {
               haptic("light");
-              setZoom((z) => {
-                const nz = Math.max(1, z - 0.3);
-                setPan((p) => clampPan(p, series, nz));
-                return nz;
-              });
+              zoomTime(-0.3);
             }}
-            className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
+            className="rounded px-2.5 py-1 text-[11px]"
+            style={chartChip(false)}
           >
             −
           </button>
@@ -519,13 +667,10 @@ function CandleChart({
             onTouchStart={stopTool}
             onClick={() => {
               haptic("light");
-              setZoom((z) => {
-                const nz = Math.min(4, z + 0.3);
-                setPan((p) => clampPan(p, series, nz));
-                return nz;
-              });
+              zoomTime(0.3);
             }}
-            className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
+            className="rounded px-2.5 py-1 text-[11px]"
+            style={chartChip(false)}
           >
             +
           </button>
@@ -538,10 +683,12 @@ function CandleChart({
               setZoom(DEFAULT_ZOOM);
               setPan(0);
               setPriceZoom(1);
+              yDomainRef.current = { key: "", min: 0, max: 1 };
             }}
-            className="rounded bg-white/5 px-2.5 py-1 text-[11px] text-slate-400"
+            className="rounded px-2.5 py-1 text-[11px] font-semibold"
+            style={chartChip(staleHistory)}
           >
-            К последней
+            К live
           </button>
         </div>
       </div>
@@ -564,6 +711,7 @@ export default memo(CandleChart, (a, b) =>
   a.height === b.height &&
   a.historyLoading === b.historyLoading &&
   a.hasMoreHistory === b.hasMoreHistory &&
+  a.livePrice === b.livePrice &&
   a.candles?.length === b.candles?.length &&
   a.candles?.[0]?.t === b.candles?.[0]?.t &&
   candleTailEqual(a.candles, b.candles),

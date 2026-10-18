@@ -44,7 +44,13 @@ export function Segmented({ options, value, onChange, size = "md" }) {
             type="button"
             onClick={() => onChange(o.id)}
             className={`rounded-lg font-semibold transition duration-200 ${pad} ${
-              active ? activeTone : "text-slate-500 hover:text-slate-300"
+              active
+                ? activeTone
+                : o.tone === "down"
+                  ? "border border-down/35 text-down/90 hover:bg-down/10"
+                  : o.tone === "up"
+                    ? "text-up/70 hover:text-up"
+                    : "text-slate-500 hover:text-slate-300"
             }`}
           >
             {o.label}

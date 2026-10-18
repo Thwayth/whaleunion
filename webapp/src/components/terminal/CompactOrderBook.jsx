@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { demoOrderBook, fmtPrice } from "../../data/markets";
 import { depthMark } from "../../lib/chartMath";
 import { aggregateSide, bookImbalance } from "../../lib/orderBookAgg";
-import { TERMINAL } from "./terminalTheme";
+import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const STEPS = [0.1, 1, 10, 50];
 
@@ -40,21 +40,25 @@ function CompactOrderBook({ pair, levels = 12, depth, live }) {
       <span className="relative" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
         {fmtPrice(l.price)}
       </span>
-      <span className="relative text-slate-500">{l.size.toFixed(2)}</span>
+      <span className="relative" style={{ color: TERMINAL.muted }}>
+        {l.size.toFixed(2)}
+      </span>
     </div>
   );
 
   return (
-    <div className="rounded-md border border-line/50 p-1.5" style={{ background: TERMINAL.panel }}>
+    <div className="rounded-md border p-1.5" style={{ background: TERMINAL.panel, ...terminalBorderStyle }}>
       <div className="mb-1 flex items-center justify-between gap-1">
-        <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Стакан</span>
+        <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
+          Стакан
+        </span>
         {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}
       </div>
-      <div className="mb-1 flex h-1 overflow-hidden rounded-full bg-ink">
+      <div className="mb-1 flex h-1 overflow-hidden rounded-full" style={{ background: TERMINAL.chip }}>
         <span className="bg-up/80 transition-all duration-300" style={{ width: `${imb.buyPct}%` }} />
         <span className="bg-down/80 transition-all duration-300" style={{ width: `${imb.sellPct}%` }} />
       </div>
-      <div className="mb-1 flex justify-between text-[8px] tabular-nums text-slate-500">
+      <div className="mb-1 flex justify-between text-[8px] tabular-nums" style={{ color: TERMINAL.muted }}>
         <span>B {imb.buyPct.toFixed(0)}%</span>
         <span>S {imb.sellPct.toFixed(0)}%</span>
       </div>
@@ -64,16 +68,20 @@ function CompactOrderBook({ pair, levels = 12, depth, live }) {
             key={s}
             type="button"
             onClick={() => setStep(s)}
-            className={`flex-1 rounded py-0.5 text-[8px] font-semibold ${
-              step === s ? "bg-line/80 text-white" : "text-slate-500"
-            }`}
+            className="flex-1 rounded py-0.5 text-[8px] font-semibold"
+            style={{
+              background: step === s ? TERMINAL.chip : "transparent",
+              color: step === s ? TERMINAL.text : TERMINAL.muted,
+            }}
           >
             {s}
           </button>
         ))}
       </div>
       {asks.slice().reverse().map((l) => line(l, "ask"))}
-      <div className="my-0.5 text-center text-[10px] font-bold tabular-nums text-slate-100">{fmtPrice(mid)}</div>
+      <div className="my-0.5 text-center text-[10px] font-bold tabular-nums" style={{ color: TERMINAL.text }}>
+        {fmtPrice(mid)}
+      </div>
       {bids.map((l) => line(l, "bid"))}
     </div>
   );

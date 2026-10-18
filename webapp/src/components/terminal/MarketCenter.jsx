@@ -5,7 +5,7 @@ import { useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
 import FeedStatusBadge from "./FeedStatusBadge";
 import { Segmented } from "../ui";
-import { TERMINAL, CHART_HEIGHT_VH } from "./terminalTheme";
+import { TERMINAL, CHART_HEIGHT_VH, terminalBorderStyle } from "./terminalTheme";
 
 function DepthPanel({ pair, depth, live }) {
   const book = useMemo(() => {
@@ -144,7 +144,11 @@ export const MarketChartPanel = memo(function MarketChartPanel({
     <>
       <div className="flex items-center justify-end px-3 pt-1.5">
         <FeedStatusBadge status={feedStatus} />
-        {loadingTf ? <span className="ml-2 text-[10px] text-slate-500">Обновление {tf}…</span> : null}
+        {loadingTf ? (
+          <span className="ml-2 text-[10px]" style={{ color: TERMINAL.muted }}>
+            Обновление {tf}…
+          </span>
+        ) : null}
       </div>
       <div className="flex gap-1 px-3 pt-1">
         {TIMEFRAMES.map((t) => (
@@ -152,9 +156,11 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             key={t.id}
             type="button"
             onClick={() => setTf(t.id)}
-            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-              tf === t.id ? "bg-line/80 text-slate-100" : "text-slate-500"
-            }`}
+            className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
+            style={{
+              background: tf === t.id ? TERMINAL.chip : "transparent",
+              color: tf === t.id ? TERMINAL.text : TERMINAL.muted,
+            }}
           >
             {t.label}
           </button>
@@ -178,6 +184,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             loadOlder={loadOlder}
             historyLoading={historyLoading}
             hasMoreHistory={hasMoreHistory}
+            livePrice={liveMark > 0 ? liveMark : lastClose > 0 ? lastClose : undefined}
           />
         </div>
       </div>
@@ -196,7 +203,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, d
 
   return (
     <section style={{ background: TERMINAL.bg }}>
-      <div className="flex items-center justify-between gap-2 border-b border-line/30 px-3 py-2">
+      <div className="flex items-center justify-between gap-2 border-b px-3 py-2" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
         <Segmented
           size="sm"
           value={centerTab}
