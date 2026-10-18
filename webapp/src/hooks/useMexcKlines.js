@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
 import { mergeCandleSeries, mergeKlinePoll, tickLastCandle } from "../lib/chartMath";
+import { marketPairKey } from "../lib/chartPair";
+
+export { marketPairKey };
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const POLL_MS = 8000;
@@ -12,14 +15,6 @@ const SERIES_CACHE = new Map();
 
 function seriesId(pairKey, tfId, kind) {
   return `${kind}:${pairKey}:${tfId}`;
-}
-
-export function marketPairKey(pair, kind = "futures") {
-  if (!pair?.base) return "";
-  const base = pair.contractBase || pair.base;
-  const mult = pair.mult || 1;
-  const sym = pair.key || base;
-  return `${kind}:${sym}:${base}:${mult}`;
 }
 
 function klineQuery(pair, tfId, kind, extra = {}) {

@@ -69,6 +69,8 @@ function CandleChart({
   panRef.current = pan;
   zoomRef.current = zoom;
 
+  const series = useMemo(() => (Array.isArray(candles) ? candles : []), [candles]);
+
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -139,8 +141,6 @@ function CandleChart({
     setHover(null);
     yDomainRef.current = { key: "", min: 0, max: 1 };
   }, [seriesKey, tfId]);
-
-  const series = Array.isArray(candles) ? candles : [];
 
   const closesAll = useMemo(() => series.map((c) => c.c), [series]);
   const ma7All = useMemo(() => sma(closesAll, 7), [closesAll]);
