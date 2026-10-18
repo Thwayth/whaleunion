@@ -19,13 +19,31 @@ function parseApiError(data, status) {
   return `Ошибка сервера (${status})`;
 }
 
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function fetchWithRetry(url, options, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url, options);
+      return res;
+    } catch (e) {
+      lastErr = e;
+      if (i < attempts - 1) await sleep(350 * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
 async function post(path, body, idempotencyKey) {
   const initData = getInitData();
   if (!initData) throw new Error("Откройте приложение в Telegram");
   const key = idempotencyKey || crypto.randomUUID();
   let res;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetchWithRetry(`${API_URL}${path}`, {
       method: "POST",
       headers: {
         Authorization: `tma ${initData}`,
@@ -53,7 +71,7 @@ async function getJson(path) {
   if (!initData) return null;
   let res;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    res = await fetchWithRetry(`${API_URL}${path}`, {
       headers: { Authorization: `tma ${initData}` },
     });
   } catch (e) {

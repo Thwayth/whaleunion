@@ -923,18 +923,23 @@ async def bot_setups(
     account_id: int = Depends(current_account),
     authorization: str | None = Header(default=None),
 ):
-    await _telegram_user(authorization)
-    snapshot = await _provider().state(account_id)
-    usdt = paper_usdt_available(snapshot)
+    user = await _telegram_user(authorization)
     try:
-        payload = await mexc.get_markets()
+        snapshot = await _provider().state(account_id)
+        usdt = paper_usdt_available(snapshot)
+        try:
+            payload = await mexc.get_markets()
+        except Exception as e:
+            log.warning("bot_setups market: %s", e)
+            payload = mexc.get_cached_payload()
+        pool = market_pool_from_payload(payload)
+        day_key = time.strftime("%Y%m%d", time.gmtime())
+        seed = int(user.id) ^ int(day_key)
+        setups = generate_setups(usdt, pool, seed=seed)
+        return {"setups": setups, "serverTime": int(time.time() * 1000)}
     except Exception as e:
-        log.warning("bot_setups market: %s", e)
-        payload = mexc.get_cached_payload()
-    pool = market_pool_from_payload(payload)
-    seed = int(user.id) ^ int(time.time() // 300)
-    setups = generate_setups(usdt, pool, seed=seed)
-    return {"setups": setups, "serverTime": int(time.time() * 1000)}
+        log.exception("bot_setups failed telegram_id=%s", user.id)
+        return {"setups": [], "serverTime": int(time.time() * 1000), "degraded": True}
 
 
 @app.get("/api/bot/session/active")

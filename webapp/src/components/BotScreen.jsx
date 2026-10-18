@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  applyMargins,
   formatDuration,
   loadSetups,
   loadSession,
@@ -85,13 +86,23 @@ function SetupCard({ setup, isBest, disabled, onRun }) {
   );
 }
 
+function hydrateSession() {
+  const s = loadSession();
+  if (!s?.position) return null;
+  if (!s.position.serverStarted) {
+    clearSession();
+    return null;
+  }
+  return s;
+}
+
 export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onDeposit }) {
   const [setups, setSetups] = useState([]);
+  const [setupTemplates, setSetupTemplates] = useState([]);
   const [actionError, setActionError] = useState("");
-  const [loadError, setLoadError] = useState("");
   const [loadState, setLoadState] = useState("loading");
   const loadGen = useRef(0);
-  const [session, setSession] = useState(() => loadSession());
+  const [session, setSession] = useState(() => hydrateSession());
   const [history, setHistory] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
@@ -101,6 +112,8 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const [starting, setStarting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(true);
   const startLock = useRef(false);
+  const balRef = useRef(Number(balance) || 0);
+  const hasTemplates = useRef(false);
 
   const view = replaySession(session, now);
   const picked = session?.position || null;
@@ -110,57 +123,74 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const best = setups.length ? bestOf(setups) : null;
   const bal = Number(balance) || 0;
 
-  const refresh = useCallback(() => {
+  balRef.current = bal;
+
+  const loadHistory = useCallback(() => {
+    fetchBotHistory().then(setHistory).catch(() => {});
+  }, []);
+
+  const loadSetupsOnce = useCallback((manual = false) => {
     const gen = ++loadGen.current;
-    setLoadState("loading");
-    setLoadError("");
-    setActionError("");
-    loadSetups(bal)
+    if (manual || !hasTemplates.current) setLoadState((s) => (s === "ready" ? s : "loading"));
+    if (manual) setActionError("");
+
+    loadSetups(balRef.current)
       .then((list) => {
         if (gen !== loadGen.current) return;
-        setSetups(list);
-        setLoadState(list.length ? "ready" : "empty");
+        if (!list.length) {
+          setSetupTemplates([]);
+          setSetups([]);
+          setLoadState("empty");
+          return;
+        }
+        hasTemplates.current = true;
+        setSetupTemplates(list);
+        setSetups(applyMargins(list, balRef.current));
+        setLoadState("ready");
       })
-      .catch((e) => {
+      .catch(() => {
         if (gen !== loadGen.current) return;
-        setSetups([]);
-        setLoadState("error");
-        setLoadError(humanError(e, "Не удалось загрузить сетапы"));
+        if (!hasTemplates.current) setLoadState("empty");
       });
-  }, [bal]);
+  }, []);
 
   useEffect(() => {
-    refresh();
-    fetchBotHistory().then(setHistory).catch(() => setHistory([]));
-    fetchActiveBotSession().then(setServerActive).catch(() => setServerActive(null));
+    loadSetupsOnce(false);
+    loadHistory();
+    fetchActiveBotSession().then(setServerActive).catch(() => {});
     const timer = setInterval(() => setNow(Date.now()), 1000);
-    const onShow = () => setNow(Date.now());
-    document.addEventListener("visibilitychange", onShow);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onShow);
-    };
-  }, [refresh]);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
-    if (!picked || running || !trades.length || finishedId === picked.openedAt) return;
+    if (!setupTemplates.length) return;
+    setSetups(applyMargins(setupTemplates, bal));
+  }, [bal, setupTemplates]);
+
+  useEffect(() => {
+    if (!picked?.serverStarted || running || !trades.length || finishedId === picked.openedAt) return;
     setFinishedId(picked.openedAt);
+    const meta = {
+      symbol: picked.symbol,
+      side: picked.side,
+      leverage: picked.leverage,
+      trades: trades.length,
+    };
     (async () => {
       try {
-        await onFinish?.(picked.sessionId || picked.openedAt, pnl, picked.margin, {
-          symbol: picked.symbol,
-          side: picked.side,
-          leverage: picked.leverage,
-          trades: trades.length,
-        });
-        setHistory(await fetchBotHistory());
+        await onFinish?.(picked.sessionId || String(picked.openedAt), pnl, picked.margin, meta);
+        loadHistory();
         setServerActive(null);
       } catch (e) {
-        setActionError(humanError(e, "Не удалось завершить сессию на сервере"));
+        if (e?.status !== 409) {
+          setActionError(humanError(e, "Не удалось завершить сессию"));
+        }
+      } finally {
+        clearSession();
+        setSession(null);
       }
     })();
-    clearSession();
-  }, [picked, running, trades.length, finishedId, onFinish, pnl]);
+  }, [picked, running, trades.length, finishedId, onFinish, pnl, loadHistory]);
 
   const start = async (setup) => {
     if (starting || running || startLock.current) return;
@@ -181,6 +211,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     position.endsAt = position.openedAt + setup.minutes * 60 * 1000;
     try {
       await onStart?.(setup.margin, setup.id);
+      position.serverStarted = true;
       setServerActive({ sessionId: setup.id, margin: String(setup.margin) });
     } catch (e) {
       if (e.code === "active_session" || e.status === 409) {
@@ -211,6 +242,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
   const wins = history.filter((h) => Number(h.pnl) > 0).length;
   const totalHistPnl = history.reduce((s, h) => s + Number(h.pnl || 0), 0);
+  const setupsReady = loadState === "ready" && setups.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col text-slate-100" style={{ background: TERMINAL.bg }}>
@@ -220,7 +252,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
             ‹
           </button>
           <h1 className="flex-1 text-lg font-semibold tracking-tight">Торговый бот</h1>
-          <button type="button" onClick={refresh} className="text-[11px] font-semibold text-accent-soft">
+          <button type="button" onClick={() => loadSetupsOnce(true)} className="text-[11px] font-semibold text-accent-soft">
             Обновить
           </button>
         </div>
@@ -258,40 +290,28 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
         {serverActive && !running && (
           <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-100">
-            На счёте зарезервирована маржа сессии ({serverActive.margin} USDT). Обновите экран или дождитесь таймера.
+            На счёте зарезервирована маржа сессии ({serverActive.margin} USDT). Дождитесь завершения или запустите новый сетап после таймера.
           </p>
         )}
 
         <button
           type="button"
-          disabled={!best || running || starting || loadState !== "ready"}
+          disabled={!best || running || starting || !setupsReady}
           onClick={() => start(best)}
           className="w-full rounded-2xl bg-accent py-4 text-base font-semibold text-white shadow-lg shadow-accent/20 disabled:opacity-50"
         >
           {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
         </button>
 
-        {actionError && !running ? (
+        {actionError ? (
           <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{actionError}</p>
         ) : null}
 
         {loadState === "loading" && !setups.length ? <SetupSkeleton /> : null}
 
-        {loadState === "error" && !setups.length ? (
-          <div className="rounded-2xl border border-line/60 px-4 py-6 text-center" style={{ background: TERMINAL.panel }}>
-            <p className="text-sm text-slate-300">{loadError || "Не удалось загрузить сетапы"}</p>
-            <button type="button" onClick={refresh} className="mt-4 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white">
-              Обновить
-            </button>
-          </div>
-        ) : null}
-
         {loadState === "empty" && !setups.length ? (
           <div className="rounded-2xl border border-line/60 px-4 py-6 text-center" style={{ background: TERMINAL.panel }}>
-            <p className="text-sm text-slate-400">Сетапов пока нет — попробуйте обновить или пополните счёт (от 5 USDT).</p>
-            <button type="button" onClick={refresh} className="mt-3 text-sm font-semibold text-accent-soft">
-              Обновить
-            </button>
+            <p className="text-sm text-slate-400">Сетапов пока нет — нажмите «Обновить» или пополните счёт (от 5 USDT).</p>
           </div>
         ) : null}
 

@@ -73,7 +73,7 @@ function fallbackPool() {
     .filter(Boolean);
 }
 
-function applyMargins(setups, balance) {
+export function applyMargins(setups, balance) {
   return setups.map((s, i) => {
     const salt = (s.id?.length || i) * 0.013 + i * 0.07;
     return { ...s, margin: botMargin(balance, salt) };

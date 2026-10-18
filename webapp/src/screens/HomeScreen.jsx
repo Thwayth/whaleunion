@@ -84,15 +84,21 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const finishBot = async (sessionId, pnl, margin, meta = {}) => {
     const m = Number(margin) || 0;
     if (!sessionId || m <= 0) return;
-    const data = await finishBotSession({
-      sessionId,
-      margin: m,
-      pnl: Number(pnl) || 0,
-      symbol: meta.symbol,
-      side: meta.side,
-      leverage: meta.leverage,
-      trades: meta.trades,
-    });
+    let data;
+    try {
+      data = await finishBotSession({
+        sessionId,
+        margin: m,
+        pnl: Number(pnl) || 0,
+        symbol: meta.symbol,
+        side: meta.side,
+        leverage: meta.leverage,
+        trades: meta.trades,
+      });
+    } catch (e) {
+      if (e?.status === 409) return;
+      throw e;
+    }
     await paper.refresh();
     fetchBotHistory().then(setBotSessions).catch(() => setBotSessions([]));
     const capped = Number(data?.result?.pnl ?? 0);
