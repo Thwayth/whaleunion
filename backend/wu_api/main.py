@@ -785,10 +785,14 @@ async def bot_session_start(
     body: BotStartBody,
     account_id: int = Depends(current_account),
     authorization: str | None = Header(default=None),
+    idem_key: str = Depends(idempotency_key),
 ):
     user = await _telegram_user(authorization)
+    if not state.pool:
+        return respond({"error": {"code": "UNAVAILABLE", "message": "Сервис временно недоступен"}}, 503)
     await _ensure_bot_sessions()
     log.info("bot session start telegram_id=%s session_id=%s margin=%s", user.id, body.sessionId, body.margin)
+
     async with state.pool.acquire() as c:
         active = await c.fetchrow(
             "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
@@ -800,26 +804,19 @@ async def bot_session_start(
             user.id,
         )
         if row and row["status"] == "closed":
-            raise HTTPException(409, "Сессия уже завершена")
+            return respond({"error": {"code": "closed", "message": "Сессия уже завершена — выберите другой сетап"}}, 409)
         if row and row["status"] == "active":
-            snapshot = await _provider().state(account_id)
             return await _with_state(
                 account_id,
                 {"sessionId": body.sessionId, "idempotent": True, "margin": format(row["margin"], "f")},
             )
         if active and active["session_id"] != body.sessionId:
-            log.warning(
-                "bot start rejected: active session telegram_id=%s active=%s requested=%s",
-                user.id,
-                active["session_id"],
-                body.sessionId,
-            )
             snapshot = await _provider().state(account_id)
             return respond(
                 {
                     "error": {
                         "code": "active_session",
-                        "message": "Уже идёт другая сессия бота. Дождитесь её завершения или остановите в истории.",
+                        "message": "Уже идёт другая сессия бота. Дождитесь её завершения.",
                     },
                     "activeSessionId": active["session_id"],
                     "activeMargin": format(active["margin"], "f"),
@@ -828,39 +825,60 @@ async def bot_session_start(
                 },
                 status=409,
             )
-        if not row:
-            try:
-                await c.execute(
-                    "insert into wu.bot_sessions (session_id, telegram_id, margin, pnl, trades, status) "
-                    "values ($1, $2, $3, 0, 0, 'active')",
-                    body.sessionId,
-                    user.id,
-                    body.margin,
-                )
-            except Exception as exc:
-                if "bot_sessions_one_active_idx" in str(exc) or "unique" in str(exc).lower():
-                    other = await c.fetchrow(
-                        "select session_id from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
-                        user.id,
-                    )
-                    snapshot = await _provider().state(account_id)
-                    return respond(
-                        {
-                            "error": {"code": "active_session", "message": "Уже есть активная сессия бота"},
-                            "activeSessionId": other["session_id"] if other else None,
-                            "state": snapshot,
-                            "serverTime": int(time.time() * 1000),
-                        },
-                        status=409,
-                    )
-                raise
-    key = f"bot:lock:{body.sessionId}"
+
+    snapshot = await _provider().state(account_id)
+    available = paper_usdt_available(snapshot)
+    if available + Decimal("0.001") < body.margin:
+        return respond(
+            {
+                "error": {
+                    "code": "WU402",
+                    "message": f"Недостаточно USDT: нужно {format(body.margin, 'f')}, доступно {format(Decimal(str(available)), 'f')}",
+                },
+                "state": snapshot,
+                "serverTime": int(time.time() * 1000),
+            },
+            409,
+        )
+
     try:
-        result = await _provider().remove_funds(account_id, key, "USDT", body.margin)
+        ledger = await _provider().remove_funds(account_id, idem_key, "USDT", body.margin)
     except CoreError as e:
         log.warning("bot start remove_funds failed telegram_id=%s session_id=%s: %s", user.id, body.sessionId, e.message)
-        raise
-    return await _with_state(account_id, result)
+        return respond(
+            {"error": {"code": e.code, "message": e.message}, "state": snapshot, "serverTime": int(time.time() * 1000)},
+            e.http_status,
+        )
+
+    try:
+        async with state.pool.acquire() as c:
+            await c.execute(
+                "insert into wu.bot_sessions (session_id, telegram_id, margin, pnl, trades, status) "
+                "values ($1, $2, $3, 0, 0, 'active')",
+                body.sessionId,
+                user.id,
+                body.margin,
+            )
+    except Exception as exc:
+        log.exception("bot start insert failed session_id=%s", body.sessionId)
+        if "bot_sessions_one_active_idx" in str(exc) or "unique" in str(exc).lower():
+            return await _with_state(
+                account_id,
+                {"sessionId": body.sessionId, "idempotent": True, "margin": format(body.margin, "f"), **ledger},
+            )
+        try:
+            await _provider().add_funds(account_id, f"{idem_key}-refund", "USDT", body.margin)
+        except Exception:
+            log.exception("bot start refund after insert fail")
+        return respond(
+            {"error": {"code": "INTERNAL", "message": "Маржа зарезервирована, но сессию не удалось создать. Напишите в поддержку."}},
+            500,
+        )
+
+    payload = {"sessionId": body.sessionId, "started": True}
+    if isinstance(ledger, dict):
+        payload.update(ledger)
+    return await _with_state(account_id, payload)
 
 
 @app.post("/api/bot/session/finish")

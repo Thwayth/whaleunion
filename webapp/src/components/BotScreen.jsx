@@ -213,12 +213,16 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       await onStart?.(setup.margin, setup.id);
       position.serverStarted = true;
       setServerActive({ sessionId: setup.id, margin: String(setup.margin) });
+      setActionError("");
+      loadHistory();
     } catch (e) {
-      if (e.code === "active_session" || e.status === 409) {
+      if (e.code === "active_session" || (e.status === 409 && e.code !== "WU402")) {
         setActionError(e.message || "Уже есть активная сессия");
         fetchActiveBotSession().then(setServerActive).catch(() => {});
+      } else if (e.network) {
+        setActionError("Сервер не ответил. Подождите 2–3 секунды и нажмите снова.");
       } else {
-        setActionError(humanError(e, "Не удалось запустить сетап"));
+        setActionError(e.message || humanError(e, "Не удалось запустить сетап"));
       }
       startLock.current = false;
       setStarting(false);

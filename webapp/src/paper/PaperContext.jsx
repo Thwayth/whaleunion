@@ -244,6 +244,16 @@ export function PaperProvider({ children }) {
     }
   }, [apply]);
 
+  /** Применить state из ответа POST (бот, торговля) без отдельного GET /paper/state. */
+  const syncFromServer = useCallback(
+    (payload) => {
+      if (!payload?.state) return false;
+      const seq = ++reqSeq.current;
+      return apply(payload, seq, { force: true });
+    },
+    [apply],
+  );
+
   // Первая загрузка
   useEffect(() => {
     refresh();
@@ -322,9 +332,10 @@ export function PaperProvider({ children }) {
       busy,
       run,
       refresh,
+      syncFromServer,
       lastAuto,
     };
-  }, [state, now, status, statusMessage, busy, run, refresh, lastAuto]);
+  }, [state, now, status, statusMessage, busy, run, refresh, syncFromServer, lastAuto]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

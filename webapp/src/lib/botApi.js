@@ -23,7 +23,7 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-async function fetchWithRetry(url, options, attempts = 3) {
+async function fetchWithRetry(url, options, attempts = 5) {
   let lastErr;
   for (let i = 0; i < attempts; i++) {
     try {
@@ -31,10 +31,13 @@ async function fetchWithRetry(url, options, attempts = 3) {
       return res;
     } catch (e) {
       lastErr = e;
-      if (i < attempts - 1) await sleep(350 * (i + 1));
+      if (i < attempts - 1) await sleep(400 * (i + 1));
     }
   }
-  throw lastErr;
+  const err = new Error("Не удалось связаться с сервером. Попробуйте ещё раз.");
+  err.cause = lastErr;
+  err.network = true;
+  throw err;
 }
 
 async function post(path, body, idempotencyKey) {
@@ -53,6 +56,7 @@ async function post(path, body, idempotencyKey) {
       body: JSON.stringify(body),
     });
   } catch (e) {
+    if (e.network) throw e;
     throw new Error(humanError(e, "Не удалось связаться с сервером"));
   }
   const data = await res.json().catch(() => ({}));
@@ -61,6 +65,8 @@ async function post(path, body, idempotencyKey) {
     err.status = res.status;
     err.data = data;
     err.code = data?.error?.code;
+    err.network = false;
+    if (data?.state) err.state = data.state;
     throw err;
   }
   return data;

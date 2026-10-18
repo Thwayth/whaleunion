@@ -75,10 +75,15 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
     const m = Number(margin) || 0;
     if (m <= 0 || !sessionId) throw new Error("Неверные параметры сетапа");
     const data = await startBotSession(sessionId, m);
-    await paper.refresh();
+    if (data?.state) {
+      paper.syncFromServer(data);
+    } else {
+      paper.refresh().catch(() => {});
+    }
     if (!data?.result?.idempotent) {
       notify(`Маржа ${m.toFixed(2)} USDT зарезервирована`);
     }
+    return data;
   };
 
   const finishBot = async (sessionId, pnl, margin, meta = {}) => {
@@ -99,7 +104,8 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
       if (e?.status === 409) return;
       throw e;
     }
-    await paper.refresh();
+    if (data?.state) paper.syncFromServer(data);
+    else paper.refresh().catch(() => {});
     fetchBotHistory().then(setBotSessions).catch(() => setBotSessions([]));
     const capped = Number(data?.result?.pnl ?? 0);
     const sign = capped >= 0 ? "+" : "";
