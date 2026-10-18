@@ -162,25 +162,24 @@ export const MarketChartPanel = memo(function MarketChartPanel({
       </div>
       <div className="relative min-h-[280px]" style={{ minHeight: `${CHART_HEIGHT_VH}vh` }}>
         {showEmpty ? (
-          <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
+          <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
             <FeedStatusBadge status={feedStatus} />
-            <span>{feedStatus === "loading" ? "Загрузка свечей…" : "Нет данных графика"}</span>
+            <span>Загрузка свечей…</span>
           </div>
-        ) : (
-          <div className={loadingTf ? "opacity-80 transition-opacity" : ""}>
-            <CandleChart
-              candles={candles}
-              tfId={tf}
-              levels={levels}
-              height={chartH}
-              seriesKey={seriesKey}
-              resetKey={pairKey}
-              loadOlder={loadOlder}
-              historyLoading={historyLoading}
-              hasMoreHistory={hasMoreHistory}
-            />
-          </div>
-        )}
+        ) : null}
+        <div className={loadingTf ? "opacity-80 transition-opacity" : ""}>
+          <CandleChart
+            candles={candles}
+            tfId={tf}
+            levels={levels}
+            height={chartH}
+            seriesKey={seriesKey}
+            resetKey={pairKey}
+            loadOlder={loadOlder}
+            historyLoading={historyLoading}
+            hasMoreHistory={hasMoreHistory}
+          />
+        </div>
       </div>
     </>
   );

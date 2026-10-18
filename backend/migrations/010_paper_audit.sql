@@ -128,6 +128,7 @@ BEGIN
   RETURN wu._finish(p_account, p_key, p_hash, 'fut_close', v_tx, jsonb_build_object(
     'positionId', p.id, 'symbol', p.instrument, 'side', p.side, 'leverage', p.leverage,
     'entry', p.entry_price, 'exit', p_price, 'qty', v_close_qty, 'pnl', v_realized, 'reason', p_reason, 'fee', v_fee,
+    'margin', v_margin_part,
     'partial', v_partial,
     'remainingQty', CASE WHEN v_partial THEN p.qty - v_close_qty ELSE NULL END,
     'remainingMargin', CASE WHEN v_partial THEN p.margin - v_margin_part ELSE NULL END));

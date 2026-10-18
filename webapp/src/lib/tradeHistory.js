@@ -1,10 +1,12 @@
 /** Закрытые сделки терминала и санитизация PnL из server history (отсекаем битые записи). */
 
+import { closeMarginFromHistory } from "./historyMargin";
+
 export function sanitizeClosePnl(h) {
   if (!h || h.type !== "fut_close") return null;
   const pnl = Number(h.pnl);
   if (!Number.isFinite(pnl)) return null;
-  const margin = Number(h.margin);
+  const margin = closeMarginFromHistory(h);
   const maxAbs = margin > 0 ? Math.max(margin * 20, 500) : 100_000;
   if (Math.abs(pnl) > maxAbs) return null;
   return pnl;
@@ -35,6 +37,7 @@ export function closedTradesFromHistory(history, limit = 10) {
       entry: h.entry,
       exit: h.exit,
       pnl: sanitizeClosePnl(h),
+      margin: closeMarginFromHistory(h),
       closedAt: h.timestamp,
     }));
 }

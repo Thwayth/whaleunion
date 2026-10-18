@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
-import { atChartLeftEdge, chartWindow, clampPan, maxPan, sma } from "../lib/chartMath";
+import { atChartLeftEdge, chartWindow, clampPan, maxPan, sma, zoomAtBarIndex } from "../lib/chartMath";
 import { haptic } from "../lib/telegram";
 import { TERMINAL } from "./terminal/terminalTheme";
 
@@ -130,7 +130,12 @@ function CandleChart({
           e.touches[0].clientY - e.touches[1].clientY,
         );
         const ratio = d / pinchRef.current.d;
-        setZoom(Math.min(4, Math.max(1, pinchRef.current.z * ratio)));
+        const nz = Math.min(4, Math.max(1, pinchRef.current.z * ratio));
+        const { start: ps, end: pe } = chartWindow(series, zoomRef.current, panRef.current);
+        const mid = Math.floor((ps + pe - 1) / 2);
+        const next = zoomAtBarIndex(series, zoomRef.current, panRef.current, mid, nz);
+        setZoom(next.zoom);
+        setPan(next.pan);
       }
     };
     const onTouchEnd = () => {
@@ -370,10 +375,16 @@ function CandleChart({
         }}
         onWheel={(e) => {
           e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const plotW = geo.plotW;
+          const idxInView = px <= plotW ? Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot))) : view.length - 1;
+          const anchor = start + idxInView;
           setZoom((z) => {
             const nz = Math.min(4, Math.max(1, z + (e.deltaY < 0 ? 0.25 : -0.25)));
-            setPan((p) => clampPan(p, series, nz));
-            return nz;
+            const next = zoomAtBarIndex(series, z, panRef.current, anchor, nz);
+            setPan(next.pan);
+            return next.zoom;
           });
         }}
         onPointerLeave={() => setHover(null)}

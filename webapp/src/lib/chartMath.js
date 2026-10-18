@@ -1,4 +1,6 @@
 import { TIMEFRAMES } from "../data/markets";
+export { chartWindow, clampPan, maxPan, zoomAtBarIndex } from "./chartViewport";
+import { chartWindow, clampPan, maxPan } from "./chartViewport";
 
 export function tfMs(tfId) {
   return TIMEFRAMES.find((t) => t.id === tfId)?.ms ?? 15 * 60 * 1000;
@@ -65,26 +67,6 @@ export function sma(values, period) {
   return out;
 }
 
-/** Индексы видимого окна [start, end) для zoom/pan. */
-export function chartWindow(candles, zoom, pan) {
-  const n = candles.length;
-  const count = Math.max(20, Math.round(n / zoom));
-  const end = Math.max(count, n - pan);
-  const start = Math.max(0, end - count);
-  return { start, end, count, view: candles.slice(start, end) };
-}
-
-export function maxPan(candles, zoom) {
-  const n = candles?.length ?? 0;
-  if (n === 0) return 0;
-  const count = Math.max(20, Math.round(n / zoom));
-  return Math.max(0, n - count);
-}
-
-export function clampPan(pan, candles, zoom) {
-  return Math.max(0, Math.min(maxPan(candles, zoom), pan));
-}
-
 /** Объединить серии по времени `t`; при совпадении берём более свежий объект из incoming. */
 export function mergeCandleSeries(existing, incoming) {
   const map = new Map();
@@ -99,6 +81,6 @@ export function atChartLeftEdge(candles, zoom, pan, slack = 1) {
   if (n < 2) return false;
   const { start, count } = chartWindow(candles, zoom, pan);
   if (start !== 0) return false;
-  const maxPan = Math.max(0, n - count);
-  return pan >= maxPan - slack;
+  const panMax = Math.max(0, n - count);
+  return pan >= panMax - slack;
 }

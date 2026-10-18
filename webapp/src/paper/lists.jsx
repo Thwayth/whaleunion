@@ -6,6 +6,7 @@ import { openTradePng } from "../lib/tradePng";
 import { tradeTime } from "../lib/format";
 import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
+import { closeMarginFromHistory, closeRoiPct } from "../lib/historyMargin";
 import { positionPnl } from "./services";
 import { PaperTag, fmtAmount, fmtUsd } from "./ui";
 
@@ -208,8 +209,8 @@ export function PaperHistory({ limit }) {
                         entry: h.entry,
                         exit: h.exit,
                         pnl: h.pnl,
-                        margin: h.margin,
-                        pct: h.margin ? (h.pnl / h.margin) * 100 : 0,
+                        margin: closeMarginFromHistory(h),
+                        pct: closeRoiPct(h) ?? 0,
                         time: new Date(h.timestamp).toISOString().slice(0, 16).replace("T", " "),
                       })}
                       className="mt-1 text-[11px] font-semibold text-accent-soft"
