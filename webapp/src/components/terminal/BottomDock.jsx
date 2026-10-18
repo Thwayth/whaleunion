@@ -3,7 +3,7 @@ import { fmtPrice } from "../../data/markets";
 import { signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
 import { cleanInput, num } from "../../lib/tradeUtils";
-import { ORDER_HIST_LABEL } from "../../lib/tradeHistory";
+import { ORDER_HIST_LABEL, sanitizeClosePnl } from "../../lib/tradeHistory";
 import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
 import { fmtUsd } from "../../paper/ui";
@@ -267,7 +267,7 @@ export default function BottomDock({ notify, filterSymbol }) {
       "spot_sell",
     ].includes(h.type),
   );
-  const tradeHist = history.filter((h) => h.type === "fut_close" || h.type?.startsWith("spot"));
+  const tradeHist = history.filter((h) => sanitizeClosePnl(h) != null || (h.type?.startsWith("spot") && h.pnl != null));
 
   const confirmClose = async (opts = {}) => {
     if (!closeTarget) return;
