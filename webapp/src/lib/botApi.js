@@ -44,32 +44,40 @@ async function post(path, body, idempotencyKey) {
   const initData = getInitData();
   if (!initData) throw new Error("Откройте приложение в Telegram");
   const key = idempotencyKey || crypto.randomUUID();
-  let res;
-  try {
-    res = await fetchWithRetry(`${API_URL}${path}`, {
-      method: "POST",
-      headers: {
-        Authorization: `tma ${initData}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": key,
-      },
-      body: JSON.stringify(body),
-    });
-  } catch (e) {
-    if (e.network) throw e;
-    throw new Error(humanError(e, "Не удалось связаться с сервером"));
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  const opts = {
+    method: "POST",
+    headers: {
+      Authorization: `tma ${initData}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": key,
+    },
+    body: JSON.stringify(body),
+  };
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res;
+    try {
+      res = await fetchWithRetry(`${API_URL}${path}`, opts, 3);
+    } catch (e) {
+      if (e.network) throw e;
+      throw new Error(humanError(e, "Не удалось связаться с сервером"));
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) return data;
     const err = new Error(parseApiError(data, res.status));
     err.status = res.status;
     err.data = data;
     err.code = data?.error?.code;
     err.network = false;
     if (data?.state) err.state = data.state;
+    if (res.status >= 500 && attempt < 2) {
+      lastErr = err;
+      await sleep(500 * (attempt + 1));
+      continue;
+    }
     throw err;
   }
-  return data;
+  throw lastErr;
 }
 
 async function getJson(path) {
