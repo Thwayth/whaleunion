@@ -1,18 +1,17 @@
-/** Единая палитра терминала (Bybit-like): один фон на всю вкладку торговли. */
+/** Палитра терминала: тёмно-синий фон приложения + панели card (как до flatten). */
 export const TERMINAL = {
-  bg: "#0B0E11",
-  /** Панели и стакан — тот же фон, отличие только линией */
-  panel: "#0B0E11",
-  chartBg: "#0B0E11",
-  chip: "#1E2329",
-  borderSolid: "#1E2329",
-  border: "rgba(30, 35, 41, 0.92)",
+  bg: "#0B1120",
+  panel: "#111827",
+  chartBg: "#0B1120",
+  chip: "#1F2937",
+  borderSolid: "#1F2937",
+  border: "rgba(31, 41, 55, 0.85)",
   grid: "rgba(148, 163, 184, 0.06)",
-  axis: "#848E9C",
-  cross: "#5E6673",
-  text: "#EAECEF",
-  muted: "#848E9C",
-  dim: "#5E6673",
+  axis: "#64748B",
+  cross: "#475569",
+  text: "#E2E8F0",
+  muted: "#94A3B8",
+  dim: "#64748B",
   up: "#20B26C",
   upDim: "rgba(32, 178, 108, 0.22)",
   down: "#EF454A",
@@ -22,10 +21,8 @@ export const TERMINAL = {
   volUp: "rgba(32, 178, 108, 0.35)",
   volDown: "rgba(239, 69, 74, 0.35)",
   ruler: "#A78BFA",
-  accent: "#F0B90B",
 };
 
 export const CHART_HEIGHT_VH = 48;
 
-/** Общая обводка блоков терминала */
 export const terminalBorderStyle = { borderColor: TERMINAL.borderSolid };

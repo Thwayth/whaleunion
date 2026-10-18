@@ -47,7 +47,7 @@ function CompactOrderBook({ pair, levels = 12, depth, live }) {
   );
 
   return (
-    <div className="rounded-md border p-1.5" style={{ background: TERMINAL.panel, ...terminalBorderStyle }}>
+    <div className="rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
       <div className="mb-1 flex items-center justify-between gap-1">
         <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
           Стакан

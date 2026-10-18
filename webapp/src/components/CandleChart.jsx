@@ -339,6 +339,21 @@ function CandleChart({
 
   const stopTool = (e) => e.stopPropagation();
 
+  const goLive = () => {
+    haptic("light");
+    dragged.current = false;
+    const z = DEFAULT_ZOOM;
+    zoomRef.current = z;
+    panRef.current = 0;
+    setZoom(z);
+    setPan(0);
+    setPriceZoom(1);
+    priceZoomRef.current = 1;
+    setHover(null);
+    setMeasure(null);
+    yDomainRef.current = { key: "", min: 0, max: 1 };
+  };
+
   const zoomTime = (delta) => {
     const anchor = start + Math.floor(view.length / 2);
     setZoom((z) => {
@@ -676,17 +691,22 @@ function CandleChart({
           </button>
           <button
             type="button"
-            onPointerDown={stopTool}
-            onTouchStart={stopTool}
-            onClick={() => {
-              haptic("light");
-              setZoom(DEFAULT_ZOOM);
-              setPan(0);
-              setPriceZoom(1);
-              yDomainRef.current = { key: "", min: 0, max: 1 };
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+            }}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              goLive();
+            }}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              goLive();
             }}
             className="rounded px-2.5 py-1 text-[11px] font-semibold"
-            style={chartChip(staleHistory)}
+            style={{ ...chartChip(staleHistory || pan > 0 || Math.abs(zoom - DEFAULT_ZOOM) > 0.05), touchAction: "manipulation" }}
           >
             К live
           </button>

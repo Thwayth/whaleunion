@@ -184,7 +184,7 @@ function FuturesOrderPanel({ pair, notify }) {
   if (levPresets[levPresets.length - 1] !== maxLev && maxLev > 1) levPresets[levPresets.length - 1] = maxLev;
 
   return (
-    <div className="rounded-md border p-2.5" style={{ background: TERMINAL.panel, ...terminalBorderStyle }}>
+    <div className="rounded-md border border-line/50 bg-card p-2.5" style={terminalBorderStyle}>
       <Segmented
         size="lg"
         value={side}
@@ -198,7 +198,7 @@ function FuturesOrderPanel({ pair, notify }) {
         ]}
       />
 
-      <div className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg p-0.5 text-[10px]" style={{ background: TERMINAL.chip }}>
+      <div className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg bg-ink p-0.5 text-[10px]">
         {[
           { id: "market", label: "Market" },
           { id: "limit", label: "Limit" },
@@ -213,11 +213,7 @@ function FuturesOrderPanel({ pair, notify }) {
               if (t.id !== "conditional") setTriggerPrice("");
               setServerError(null);
             }}
-            className="rounded-md py-1.5 font-semibold"
-            style={{
-              background: orderType === t.id ? TERMINAL.bg : "transparent",
-              color: orderType === t.id ? TERMINAL.text : TERMINAL.muted,
-            }}
+            className={`rounded-md py-1.5 font-semibold ${orderType === t.id ? "bg-card text-white" : "text-slate-500"}`}
           >
             {t.label}
           </button>

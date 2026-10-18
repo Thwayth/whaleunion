@@ -303,7 +303,7 @@ export default function BottomDock({ notify, filterSymbol }) {
   const assets = Object.entries(holdings).filter(([, v]) => Math.abs(v) > 1e-8).sort((a, b) => b[1] - a[1]);
 
   return (
-    <section className="mt-3 border-t" style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderTopWidth: 1 }}>
+    <section className="mt-3 border-t border-line/50 bg-card/30" style={{ ...terminalBorderStyle, borderTopWidth: 1 }}>
       <div className="flex overflow-x-auto border-b scrollbar-none" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
         {TABS.map((t) => (
           <button

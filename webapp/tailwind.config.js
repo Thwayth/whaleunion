@@ -4,12 +4,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#0B0E11",
-        card: "#0B0E11",
-        line: "#1E2329",
+        ink: "#0B1120",
+        card: "#111827",
+        line: "#1F2937",
         accent: { DEFAULT: "#3B82F6", soft: "#60A5FA" },
-        up: "#20B26C",
-        down: "#EF454A",
+        up: "#22C55E",
+        down: "#EF4444",
       },
       fontFamily: {
         sans: ["Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],

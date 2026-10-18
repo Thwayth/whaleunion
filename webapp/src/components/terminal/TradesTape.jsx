@@ -4,7 +4,7 @@ import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 /** Лента последних сделок MEXC. */
 export default function TradesTape({ pair, trades = [], live }) {
   return (
-    <div className="mt-1.5 rounded-md border p-1.5" style={{ background: TERMINAL.panel, ...terminalBorderStyle }}>
+    <div className="mt-1.5 rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
       <div className="mb-1 flex items-center justify-between">
         <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
           Сделки
