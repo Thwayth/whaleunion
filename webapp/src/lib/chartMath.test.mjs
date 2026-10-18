@@ -33,4 +33,12 @@ const w2 = chartWindow(candles, anchored.zoom, anchored.pan);
 const stillVisible = 55 >= w2.start && 55 < w2.end;
 assert.ok(stillVisible, "anchor bar stays in view after zoom");
 
+import { bollinger, macd } from "./chartIndicators.js";
+
+const closes = Array.from({ length: 40 }, (_, i) => 100 + Math.sin(i / 4) * 2);
+const b = bollinger(closes, 20, 2);
+assert.ok(b.mid[39] != null);
+const m = macd(closes);
+assert.ok(m.line[39] != null);
+
 console.log("chartMath.test.mjs OK");

@@ -10,11 +10,14 @@ import {
   maxPan,
   panShiftFromDrag,
   sma,
+  tfMs,
   ZOOM_MAX,
   ZOOM_MIN,
   zoomAtBarIndex,
 } from "../lib/chartMath";
+import { bollinger, ema, macd as macdSeries } from "../lib/chartIndicators";
 import { haptic } from "../lib/telegram";
+import ChartIndicatorToggles, { loadChartInd } from "./chart/ChartIndicatorToggles";
 import { TERMINAL } from "./terminal/terminalTheme";
 
 const DEFAULT_ZOOM = 1;
@@ -26,14 +29,29 @@ const AXIS = TERMINAL.axis;
 const CROSS = TERMINAL.cross;
 const MA7 = TERMINAL.ma7;
 const MA14 = TERMINAL.ma14;
+const MA28 = "#F97316";
+const EMA12 = "#A78BFA";
 
 const DEFAULT_H = 240;
 
-function layout(height = DEFAULT_H) {
+function layout(height = DEFAULT_H, hasMacd = false) {
   const h = height || DEFAULT_H;
-  const priceH = Math.round(h * 0.73);
-  const volTop = Math.round(h * 0.78);
-  return { H: h, PRICE_H: priceH, VOL_TOP: volTop };
+  const macdH = hasMacd ? Math.max(50, Math.round(h * 0.15)) : 0;
+  const core = h - macdH;
+  const priceH = Math.round(core * 0.66);
+  const volTop = Math.round(core * 0.72);
+  const macdTop = core + 4;
+  const macdBottom = h - 16;
+  return { H: h, CORE: core, PRICE_H: priceH, VOL_TOP: volTop, MACD_TOP: macdTop, MACD_BOTTOM: macdBottom, HAS_MACD: hasMacd };
+}
+
+function candleCountdown(candleOpenTime, tfId, nowMs) {
+  const ms = tfMs(tfId);
+  const left = Math.max(0, candleOpenTime + ms - nowMs);
+  const sec = Math.floor(left / 1000);
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 const AXIS_W = 68;
 const PAD_TOP = 8;
@@ -113,7 +131,13 @@ function CandleChart({
   hasMoreHistory = true,
   livePrice,
 }) {
-  const { H, PRICE_H, VOL_TOP } = layout(height);
+  const [ind, setInd] = useState(loadChartInd);
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const { H, PRICE_H, VOL_TOP, CORE, MACD_TOP, MACD_BOTTOM, HAS_MACD } = layout(height, ind.macd);
   const wrapRef = useRef(null);
   const chartAreaRef = useRef(null);
   const pinchRef = useRef(null);
@@ -235,8 +259,15 @@ function CandleChart({
   }, [tfId]);
 
   const closesAll = useMemo(() => series.map((c) => c.c), [series]);
+  const volsAll = useMemo(() => series.map((c) => c.v), [series]);
   const ma7All = useMemo(() => sma(closesAll, 7), [closesAll]);
   const ma14All = useMemo(() => sma(closesAll, 14), [closesAll]);
+  const ma28All = useMemo(() => sma(closesAll, 28), [closesAll]);
+  const ema12All = useMemo(() => ema(closesAll, 12), [closesAll]);
+  const bollAll = useMemo(() => bollinger(closesAll, 20, 2), [closesAll]);
+  const macdAll = useMemo(() => macdSeries(closesAll), [closesAll]);
+  const volMa5 = useMemo(() => sma(volsAll, 5), [volsAll]);
+  const volMa10 = useMemo(() => sma(volsAll, 10), [volsAll]);
 
   const { start, view } = useMemo(() => chartWindow(series, zoom, pan), [series, zoom, pan]);
 
@@ -272,6 +303,15 @@ function CandleChart({
         max = Math.max(max, l.price);
       }
     }
+    if (ind.boll) {
+      for (let i = 0; i < view.length; i++) {
+        const j = start + i;
+        const u = bollAll.upper[j];
+        const loB = bollAll.lower[j];
+        if (u != null) max = Math.max(max, u);
+        if (loB != null) min = Math.min(min, loB);
+      }
+    }
     const pad = (max - min) * 0.06 || max * 0.0002;
     min -= pad;
     max += pad;
@@ -294,12 +334,82 @@ function CandleChart({
     const body = Math.max(2, Math.min(10, slot * 0.7));
     const x = (i) => i * slot + slot / 2;
     const vmax = Math.max(...view.map((c) => c.v), 1e-9);
-    const vy = (v) => H - 4 - (v / vmax) * (H - 4 - VOL_TOP);
+    const vy = (v) => CORE - 4 - (v / vmax) * (CORE - 4 - VOL_TOP);
     const priceAt = (py) => max - ((py - PAD_TOP) / (PRICE_H - PAD_TOP)) * (max - min);
-    const ma7 = view.map((_, i) => ma7All[start + i]);
-    const ma14 = view.map((_, i) => ma14All[start + i]);
-    return { plotW, min, max, y, slot, body, x, vy, priceAt, ticks: niceTicks(min, max), ma7, ma14 };
-  }, [view, width, ma7All, ma14All, start, H, PRICE_H, VOL_TOP, seriesKey, priceZoom, livePrice, levels]);
+    const slice = (_, i) => start + i;
+    const ma7 = view.map((_, i) => ma7All[slice(_, i)]);
+    const ma14 = view.map((_, i) => ma14All[slice(_, i)]);
+    const ma28 = view.map((_, i) => ma28All[slice(_, i)]);
+    const ema12 = view.map((_, i) => ema12All[slice(_, i)]);
+    const bollMid = view.map((_, i) => bollAll.mid[slice(_, i)]);
+    const bollUp = view.map((_, i) => bollAll.upper[slice(_, i)]);
+    const bollLo = view.map((_, i) => bollAll.lower[slice(_, i)]);
+    const macdLine = view.map((_, i) => macdAll.line[slice(_, i)]);
+    const macdSig = view.map((_, i) => macdAll.signal[slice(_, i)]);
+    const macdHist = view.map((_, i) => macdAll.hist[slice(_, i)]);
+    const vMa5 = view.map((_, i) => volMa5[slice(_, i)]);
+    const vMa10 = view.map((_, i) => volMa10[slice(_, i)]);
+    let macdMax = 1e-9;
+    if (HAS_MACD) {
+      for (const v of macdHist) if (v != null) macdMax = Math.max(macdMax, Math.abs(v));
+      for (const v of macdLine) if (v != null) macdMax = Math.max(macdMax, Math.abs(v));
+    }
+    const myMacd = (v) => {
+      const mid = (MACD_TOP + MACD_BOTTOM) / 2;
+      const half = (MACD_BOTTOM - MACD_TOP) * 0.44;
+      return mid - (v / macdMax) * half;
+    };
+    return {
+      plotW,
+      min,
+      max,
+      y,
+      slot,
+      body,
+      x,
+      vy,
+      priceAt,
+      ticks: niceTicks(min, max),
+      ma7,
+      ma14,
+      ma28,
+      ema12,
+      bollMid,
+      bollUp,
+      bollLo,
+      macdLine,
+      macdSig,
+      macdHist,
+      myMacd,
+      macdMax,
+      vMa5,
+      vMa10,
+    };
+  }, [
+    view,
+    width,
+    ma7All,
+    ma14All,
+    ma28All,
+    ema12All,
+    bollAll,
+    macdAll,
+    volMa5,
+    volMa10,
+    start,
+    H,
+    CORE,
+    PRICE_H,
+    VOL_TOP,
+    MACD_TOP,
+    MACD_BOTTOM,
+    HAS_MACD,
+    seriesKey,
+    priceZoom,
+    livePrice,
+    levels,
+    ind.boll,
+  ]);
 
   if (!geo || !view.length) {
     return (
@@ -344,11 +454,12 @@ function CandleChart({
   const timeMarks = pickTimeMarkIndices(view, tfId, 5);
   const staleHistory = pan > Math.max(3, Math.floor(maxPan(series, zoom) * 0.02));
 
-  const maPath = (arr) => {
+  const maPath = (arr, mode = "price") => {
     let d = "";
     arr.forEach((v, i) => {
       if (v == null) return;
-      d += `${d ? " L" : "M"} ${geo.x(i)} ${geo.y(v)}`;
+      const py = mode === "macd" ? geo.myMacd(v) : mode === "vol" ? geo.vy(v) : geo.y(v);
+      d += `${d ? " L" : "M"} ${geo.x(i)} ${py}`;
     });
     return d.trim();
   };
@@ -408,6 +519,9 @@ function CandleChart({
             <span>L {fmtPrice(shown.l)}</span>
             <span style={{ color: TERMINAL.text }}>C {fmtPrice(shown.c)}</span>
             <span>V {fmtVol(shown.v)}</span>
+            {activeIdx === view.length - 1 && pan <= 1 ? (
+              <span className="text-accent-soft">⏱ {candleCountdown(shown.t, tfId, clock)}</span>
+            ) : null}
           </>
         ) : (
           <span style={{ color: TERMINAL.dim }}>
@@ -528,14 +642,24 @@ function CandleChart({
             x={geo.x(i) - geo.body / 2}
             y={geo.vy(c.v)}
             width={geo.body}
-            height={H - 4 - geo.vy(c.v)}
+            height={CORE - 4 - geo.vy(c.v)}
             fill={c.c >= c.o ? TERMINAL.volUp : TERMINAL.volDown}
             opacity={hover === i ? 0.65 : 0.45}
           />
         ))}
 
-        <path d={maPath(geo.ma7)} fill="none" stroke={MA7} strokeWidth={1.2} opacity={0.85} />
-        <path d={maPath(geo.ma14)} fill="none" stroke={MA14} strokeWidth={1.2} opacity={0.85} />
+        {ind.boll && (
+          <g opacity={0.35} pointerEvents="none">
+            <path d={maPath(geo.bollUp)} fill="none" stroke="#64748B" strokeWidth={1} />
+            <path d={maPath(geo.bollLo)} fill="none" stroke="#64748B" strokeWidth={1} />
+            <path d={maPath(geo.bollMid)} fill="none" stroke="#94A3B8" strokeWidth={1} strokeDasharray="3 2" />
+          </g>
+        )}
+
+        {ind.ma7 && <path d={maPath(geo.ma7)} fill="none" stroke={MA7} strokeWidth={1.2} opacity={0.9} />}
+        {ind.ma14 && <path d={maPath(geo.ma14)} fill="none" stroke={MA14} strokeWidth={1.2} opacity={0.9} />}
+        {ind.ma28 && <path d={maPath(geo.ma28)} fill="none" stroke={MA28} strokeWidth={1.2} opacity={0.9} />}
+        {ind.ema12 && <path d={maPath(geo.ema12)} fill="none" stroke={EMA12} strokeWidth={1.2} opacity={0.9} />}
 
         {view.map((c, i) => {
           const up = c.c >= c.o;
@@ -617,7 +741,7 @@ function CandleChart({
 
         {hover != null && shown && (
           <g pointerEvents="none">
-            <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={H} stroke={CROSS} strokeOpacity={0.65} strokeDasharray="2 2" />
+            <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={HAS_MACD ? H : CORE} stroke={CROSS} strokeOpacity={0.65} strokeDasharray="2 2" />
             <line x1={0} x2={geo.plotW} y1={geo.y(shown.c)} y2={geo.y(shown.c)} stroke={CROSS} strokeOpacity={0.45} strokeDasharray="2 2" />
             {!crossIsLast && (
               <>
@@ -638,6 +762,44 @@ function CandleChart({
           </g>
         )}
 
+        {ind.volMa && (
+          <g pointerEvents="none" opacity={0.85}>
+            <path d={maPath(geo.vMa5)} fill="none" stroke={MA7} strokeWidth={1} />
+            <path d={maPath(geo.vMa10, "vol")} fill="none" stroke={MA14} strokeWidth={1} />
+          </g>
+        )}
+
+        {HAS_MACD && (
+          <g pointerEvents="none">
+            <line x1={0} x2={geo.plotW} y1={MACD_TOP} y2={MACD_TOP} stroke={GRID} />
+            <line x1={0} x2={geo.plotW} y1={(MACD_TOP + MACD_BOTTOM) / 2} y2={(MACD_TOP + MACD_BOTTOM) / 2} stroke={GRID} strokeDasharray="2 3" />
+            <text x={4} y={MACD_TOP + 10} fontSize="9" fill={AXIS}>
+              MACD
+            </text>
+            {view.map((c, i) => {
+              const h = geo.macdHist[i];
+              if (h == null) return null;
+              const y0 = geo.myMacd(0);
+              const y1 = geo.myMacd(h);
+              const top = Math.min(y0, y1);
+              const hh = Math.max(1, Math.abs(y1 - y0));
+              return (
+                <rect
+                  key={`mh${c.t}`}
+                  x={geo.x(i) - geo.body / 2}
+                  y={top}
+                  width={geo.body}
+                  height={hh}
+                  fill={h >= 0 ? TERMINAL.up : TERMINAL.down}
+                  opacity={0.55}
+                />
+              );
+            })}
+            <path d={maPath(geo.macdLine, "macd")} fill="none" stroke="#38BDF8" strokeWidth={1.2} />
+            <path d={maPath(geo.macdSig, "macd")} fill="none" stroke="#F472B6" strokeWidth={1.1} />
+          </g>
+        )}
+
         {timeMarks.map((i) => (
           <text key={`t${i}`} x={geo.x(i)} y={H + 14} textAnchor="middle" fontSize="10" fill={AXIS}>
             {timeLabel(view[i].t, tfId)}
@@ -645,10 +807,9 @@ function CandleChart({
         ))}
       </svg>
       </div>
+      <ChartIndicatorToggles ind={ind} onChange={setInd} />
       <div className="mt-1 flex flex-wrap items-center justify-between gap-1 px-1 pb-1" style={{ touchAction: "manipulation" }}>
         <div className="flex items-center gap-2 text-[9px]" style={{ color: TERMINAL.muted }}>
-          <span style={{ color: MA7 }}>MA7</span>
-          <span style={{ color: MA14 }}>MA14</span>
           {historyLoading && <span className="text-accent-soft">История…</span>}
           {priceScaleManual && <span className="text-accent-soft">Масштаб цены</span>}
           {staleHistory && !atLiveEdge && <span className="text-amber-400/90">История · не live</span>}

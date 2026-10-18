@@ -84,7 +84,7 @@ function OverviewPanel({ pair, isFutures }) {
           Funding {(Number(pair.fundingRate || 0) * 100).toFixed(4)}% / 8ч · расчёт в USDT.
         </p>
       )}
-      <p className="text-[11px] text-slate-600">Расширенная аналитика — в следующих версиях.</p>
+      <p className="text-[11px] text-slate-600">Индикаторы MA / BOLL / MACD — на вкладке «График».</p>
     </div>
   );
 }
@@ -120,6 +120,11 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   levels,
   onLastPrice,
   liveMark,
+  onOpenDepth,
+  chartSplitDepth,
+  pair,
+  depth,
+  depthLive,
 }) {
   const [tf, setTf] = useState("15m");
   const kind = isFutures ? "futures" : "spot";
@@ -150,7 +155,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           </span>
         ) : null}
       </div>
-      <div className="flex gap-1 px-3 pt-1">
+      <div className="flex flex-wrap items-center gap-1 px-3 pt-1">
         {TIMEFRAMES.map((t) => (
           <button
             key={t.id}
@@ -165,7 +170,24 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             {t.label}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => onOpenDepth?.()}
+          className="ml-1 rounded-md px-2 py-0.5 text-[10px] font-semibold"
+          style={{
+            background: chartSplitDepth ? "rgba(59, 130, 246, 0.2)" : "transparent",
+            color: chartSplitDepth ? TERMINAL.text : TERMINAL.muted,
+            border: `1px solid ${chartSplitDepth ? TERMINAL.ma14 : "transparent"}`,
+          }}
+        >
+          Depth
+        </button>
       </div>
+      {chartSplitDepth && pair ? (
+        <div className="mx-3 mb-1 max-h-[120px] overflow-y-auto rounded-md border border-line/50 bg-card/80">
+          <DepthPanel pair={pair} depth={depth} live={depthLive} />
+        </div>
+      ) : null}
       <div className="relative min-h-[280px]" style={{ minHeight: `${CHART_HEIGHT_VH}vh` }}>
         {showEmpty ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
@@ -196,10 +218,16 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   a.levels === b.levels &&
   a.isFutures === b.isFutures &&
   a.onLastPrice === b.onLastPrice &&
-  a.liveMark === b.liveMark);
+  a.liveMark === b.liveMark &&
+  a.onOpenDepth === b.onOpenDepth &&
+  a.chartSplitDepth === b.chartSplitDepth &&
+  a.pair === b.pair &&
+  a.depth === b.depth &&
+  a.depthLive === b.depthLive);
 
 function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, depthLive, onLastPrice, liveMark }) {
   const [centerTab, setCenterTab] = useState("chart");
+  const [chartSplitDepth, setChartSplitDepth] = useState(false);
 
   return (
     <section style={{ background: TERMINAL.bg }}>
@@ -218,12 +246,20 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, d
       </div>
       <div className={centerTab === "chart" ? "" : "hidden"} aria-hidden={centerTab !== "chart"}>
         <MarketChartPanel
+          pair={pair}
           pairKey={pairKey}
           pairSnapshot={pairSnapshot}
           isFutures={isFutures}
           levels={levels}
           onLastPrice={onLastPrice}
           liveMark={liveMark}
+          depth={depth}
+          depthLive={depthLive}
+          chartSplitDepth={chartSplitDepth}
+          onOpenDepth={() => {
+            setChartSplitDepth((v) => !v);
+            setCenterTab("chart");
+          }}
         />
       </div>
       {centerTab === "overview" && <OverviewPanel pair={pair} isFutures={isFutures} />}
