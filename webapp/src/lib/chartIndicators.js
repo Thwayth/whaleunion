@@ -1,4 +1,16 @@
-import { sma } from "./chartMath.js";
+function sma(values, period) {
+  const out = [];
+  for (let i = 0; i < values.length; i++) {
+    if (i < period - 1) {
+      out.push(null);
+      continue;
+    }
+    let s = 0;
+    for (let j = i - period + 1; j <= i; j++) s += values[j];
+    out.push(s / period);
+  }
+  return out;
+}
 
 /** EMA по closes; null пока мало данных. */
 export function ema(values, period) {
