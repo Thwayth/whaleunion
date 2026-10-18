@@ -7,6 +7,8 @@ import time
 from decimal import Decimal
 from typing import Any
 
+from .bot_pool import is_allowed_futures_base
+
 log = logging.getLogger("wu_api.mexc")
 
 MAJOR_BASES = frozenset({
@@ -210,6 +212,7 @@ async def refresh() -> dict[str, Any]:
             funding_rate=v.get("fundingRate"),
         )
         for b, v in futures_by_base.items()
+        if is_allowed_futures_base(b)
     ]
 
     payload = {
@@ -313,6 +316,10 @@ def bind_db(pool, paper_provider=None):
     _db_pool = pool
     if paper_provider is not None:
         _paper_provider = paper_provider
+
+
+def get_cached_payload() -> dict[str, Any] | None:
+    return _cache.get("payload")
 
 
 async def get_markets(force: bool = False) -> dict[str, Any]:

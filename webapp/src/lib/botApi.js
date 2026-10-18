@@ -1,4 +1,5 @@
 import { getInitData } from "./telegram";
+import { humanError } from "./humanError";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
@@ -22,15 +23,20 @@ async function post(path, body, idempotencyKey) {
   const initData = getInitData();
   if (!initData) throw new Error("Откройте приложение в Telegram");
   const key = idempotencyKey || crypto.randomUUID();
-  const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `tma ${initData}`,
-      "Content-Type": "application/json",
-      "Idempotency-Key": key,
-    },
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: `tma ${initData}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    throw new Error(humanError(e, "Не удалось связаться с сервером"));
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(parseApiError(data, res.status));
@@ -40,6 +46,29 @@ async function post(path, body, idempotencyKey) {
     throw err;
   }
   return data;
+}
+
+async function getJson(path) {
+  const initData = getInitData();
+  if (!initData) return null;
+  let res;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      headers: { Authorization: `tma ${initData}` },
+    });
+  } catch (e) {
+    throw new Error(humanError(e, "Не удалось загрузить данные"));
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(parseApiError(data, res.status));
+  }
+  return data;
+}
+
+export async function fetchBotSetups() {
+  const data = await getJson("/api/bot/setups");
+  return data?.setups || [];
 }
 
 export async function startBotSession(sessionId, margin) {
@@ -72,23 +101,19 @@ export async function finishBotSession({ sessionId, margin, pnl, symbol, side, l
 }
 
 export async function fetchBotHistory() {
-  const initData = getInitData();
-  if (!initData) return [];
-  const res = await fetch(`${API_URL}/api/bot/history`, {
-    headers: { Authorization: `tma ${initData}` },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return [];
-  return data.items || [];
+  try {
+    const data = await getJson("/api/bot/history");
+    return data?.items || [];
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchActiveBotSession() {
-  const initData = getInitData();
-  if (!initData) return null;
-  const res = await fetch(`${API_URL}/api/bot/session/active`, {
-    headers: { Authorization: `tma ${initData}` },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return null;
-  return data.active || null;
+  try {
+    const data = await getJson("/api/bot/session/active");
+    return data?.active || null;
+  } catch {
+    return null;
+  }
 }

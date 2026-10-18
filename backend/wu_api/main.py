@@ -26,6 +26,7 @@ from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
 from . import mexc
+from .bot_pool import generate_setups, market_pool_from_payload
 from .prices import SPIKES, set_spike
 from .triggers import trigger_loop
 
@@ -800,6 +801,12 @@ async def bot_session_start(
         )
         if row and row["status"] == "closed":
             raise HTTPException(409, "Сессия уже завершена")
+        if row and row["status"] == "active":
+            snapshot = await _provider().state(account_id)
+            return await _with_state(
+                account_id,
+                {"sessionId": body.sessionId, "idempotent": True, "margin": format(row["margin"], "f")},
+            )
         if active and active["session_id"] != body.sessionId:
             log.warning(
                 "bot start rejected: active session telegram_id=%s active=%s requested=%s",
@@ -870,6 +877,17 @@ async def bot_session_finish(
             body.sessionId,
             user.id,
         )
+        if row and row["status"] == "closed":
+            snapshot = await _provider().state(account_id)
+            return await _with_state(
+                account_id,
+                {
+                    "sessionId": body.sessionId,
+                    "idempotent": True,
+                    "pnl": format(row["pnl"], "f"),
+                    "returned": format((Decimal(str(row["margin"])) + Decimal(str(row["pnl"]))).quantize(Decimal("0.01")), "f"),
+                },
+            )
         if not row or row["status"] != "active":
             raise HTTPException(409, "Сначала запустите сетап — маржа не была зарезервирована")
         if Decimal(str(row["margin"])) != body.margin.quantize(Decimal("0.01")):
@@ -898,6 +916,29 @@ async def bot_session_finish(
             snapshot = await _provider().state(account_id)
             return respond({"result": result, "state": snapshot, "serverTime": int(time.time() * 1000)})
     return await _with_state(account_id, result)
+
+
+@app.get("/api/bot/setups")
+async def bot_setups(
+    account_id: int = Depends(current_account),
+    authorization: str | None = Header(default=None),
+):
+    user = await _telegram_user(authorization)
+    snapshot = await _provider().state(account_id)
+    holdings = snapshot.get("holdings") if isinstance(snapshot, dict) else {}
+    try:
+        usdt = float(Decimal(str(holdings.get("USDT") or "0")))
+    except Exception:
+        usdt = 0.0
+    try:
+        payload = await mexc.get_markets()
+    except Exception as e:
+        log.warning("bot_setups market: %s", e)
+        payload = mexc.get_cached_payload()
+    pool = market_pool_from_payload(payload)
+    seed = int(user.id) ^ int(time.time() // 300)
+    setups = generate_setups(usdt, pool, seed=seed)
+    return {"setups": setups, "serverTime": int(time.time() * 1000)}
 
 
 @app.get("/api/bot/session/active")
@@ -936,7 +977,8 @@ async def bot_history(authorization: str | None = Header(default=None), limit: i
     async with state.pool.acquire() as c:
         rows = await c.fetch(
             "select session_id, symbol, side, leverage, margin, pnl, trades, closed_at "
-            "from wu.bot_sessions where telegram_id = $1 order by closed_at desc limit $2",
+            "from wu.bot_sessions where telegram_id = $1 and status = 'closed' and closed_at is not null "
+            "order by closed_at desc limit $2",
             user.id,
             limit,
         )

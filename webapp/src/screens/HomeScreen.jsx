@@ -74,9 +74,11 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
   const startBot = async (margin, sessionId) => {
     const m = Number(margin) || 0;
     if (m <= 0 || !sessionId) throw new Error("Неверные параметры сетапа");
-    await startBotSession(sessionId, m);
+    const data = await startBotSession(sessionId, m);
     await paper.refresh();
-    notify(`Маржа ${m.toFixed(2)} USDT снята`);
+    if (!data?.result?.idempotent) {
+      notify(`Маржа ${m.toFixed(2)} USDT зарезервирована`);
+    }
   };
 
   const finishBot = async (sessionId, pnl, margin, meta = {}) => {

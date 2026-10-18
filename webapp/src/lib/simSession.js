@@ -1,10 +1,9 @@
 const LEVERAGES = [5, 10, 20, 25];
 const SESSION_KEY = "wu-bot-session";
-const HISTORY_KEY = "wu-bot-history";
 const SETUP_SOURCE = "Котировки WhaleUnion · 24ч";
+const SEC_LABEL = "\u0441"; // кириллическая «с»
 import { FUTURES_PAIRS } from "../data/markets";
-
-const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
+import { fetchBotSetups } from "./botApi";
 
 function pick(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -20,16 +19,24 @@ export function formatDuration(totalSec) {
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
   if (h > 0) return `${h}ч ${String(m).padStart(2, "0")}м`;
-  return `${m}м ${String(s).padStart(2, "0")}с`;
+  return `${m}м ${String(s).padStart(2, "0")}${SEC_LABEL}`;
+}
+
+function isAllowedBase(base) {
+  const b = String(base || "").toUpperCase();
+  if (!b || b.length > 14) return false;
+  if (/STOCK|SHARE|ETF|NASDAQ|AMEX|INDEX|BOND/.test(b)) return false;
+  return /^[A-Z][A-Z0-9]{1,14}$/.test(b);
 }
 
 function normalizeMarketRow(p, kind) {
+  const base = p.contractBase?.replace(/^1000/, "") || p.base || "";
+  if (!isAllowedBase(base)) return null;
   const price = Number(p.price);
   const change = Number(p.change);
   const quoteVolume = Number(p.quoteVolume ?? p.volume ?? 0);
   if (!price || !quoteVolume) return null;
-  const base = p.contractBase || p.base || "";
-  const symbol = p.symbol || `${base}USDT`;
+  const symbol = p.symbol || `${p.contractBase || base}USDT`;
   return { symbol, price, change, quoteVolume, kind };
 }
 
@@ -40,6 +47,8 @@ function fallbackPool() {
       normalizeMarketRow(
         {
           symbol: p.symbol,
+          base: p.base,
+          contractBase: p.contractBase,
           price: p.price,
           change: p.change,
           quoteVolume: 50_000_000,
@@ -51,23 +60,8 @@ function fallbackPool() {
     .filter(Boolean);
 }
 
-async function fetchMarketPool() {
-  try {
-    const res = await fetch(`${API_URL}/api/market/mexc`);
-    if (!res.ok) return fallbackPool();
-    const data = await res.json();
-    const memeKeys = new Set((data.futures?.meme || []).map((p) => p.key));
-    const pool = [...(data.futures?.major || []), ...(data.futures?.meme || [])]
-      .map((p) => normalizeMarketRow(p, memeKeys.has(p.key) ? "мем" : "фундамент"))
-      .filter(Boolean);
-    return pool.length ? pool : fallbackPool();
-  } catch {
-    return fallbackPool();
-  }
-}
-
-export async function loadSetups(balance) {
-  const pool = await fetchMarketPool();
+function buildLocalSetups(balance) {
+  const pool = fallbackPool();
   if (!pool.length) return [];
 
   const count = 3 + Math.floor(Math.random() * 3);
@@ -103,6 +97,17 @@ export async function loadSetups(balance) {
     });
   }
   return setups;
+}
+
+/** Сетапы с сервера (фильтрованный пул); при сбое — локальный whitelist. */
+export async function loadSetups(balance) {
+  try {
+    const remote = await fetchBotSetups();
+    if (remote?.length) return remote;
+  } catch {
+    /* офлайн / API недоступен */
+  }
+  return buildLocalSetups(balance);
 }
 
 function priceText(value) {
@@ -158,21 +163,6 @@ export function loadSession() {
 
 export function clearSession() {
   localStorage.removeItem(SESSION_KEY);
-}
-
-export function loadHistory() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-    return Array.isArray(raw) ? raw : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveHistoryEntry(entry) {
-  const hist = loadHistory();
-  hist.unshift(entry);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(hist.slice(0, 50)));
 }
 
 export function replaySession(session, now = Date.now()) {
