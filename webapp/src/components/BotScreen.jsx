@@ -163,6 +163,12 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   }, []);
 
   useEffect(() => {
+    if (!actionError) return undefined;
+    const t = setTimeout(() => setActionError(""), 9000);
+    return () => clearTimeout(t);
+  }, [actionError]);
+
+  useEffect(() => {
     if (!setupTemplates.length) return;
     setSetups(applyMargins(setupTemplates, bal));
   }, [bal, setupTemplates]);
@@ -197,10 +203,6 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     const need = Number(setup.margin) || 0;
     if (bal < need) {
       setActionError(`Недостаточно USDT: нужно ${need.toFixed(2)}, доступно ${bal.toFixed(2)}`);
-      return;
-    }
-    if (serverActive && serverActive.sessionId !== setup.id && !running) {
-      setActionError(`Уже активна сессия (маржа ${serverActive.margin} USDT). Дождитесь завершения.`);
       return;
     }
     startLock.current = true;

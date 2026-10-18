@@ -99,16 +99,26 @@ export async function fetchBotSetups() {
   }
 }
 
+export async function abortBotSession() {
+  return post("/api/bot/session/abort", {}, `bot-abort-${Date.now()}`.slice(0, 100));
+}
+
 export async function startBotSession(sessionId, margin) {
   const sid = String(sessionId);
-  return post(
-    "/api/bot/session/start",
-    {
-      sessionId: sid,
-      margin: String(Number(margin).toFixed(2)),
-    },
-    `bot-start-${sid}`.slice(0, 100),
-  );
+  const body = {
+    sessionId: sid,
+    margin: String(Number(margin).toFixed(2)),
+  };
+  const key = `bot-start-${sid}`.slice(0, 100);
+  try {
+    return await post("/api/bot/session/start", body, key);
+  } catch (e) {
+    if (e?.code === "active_session" && e?.status === 409) {
+      await abortBotSession();
+      return post("/api/bot/session/start", body, key);
+    }
+    throw e;
+  }
 }
 
 export async function finishBotSession({ sessionId, margin, pnl, symbol, side, leverage, trades }) {

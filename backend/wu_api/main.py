@@ -780,17 +780,63 @@ async def paper_remove_funds(
     return await _with_state(account_id, result)
 
 
+def _bot_ledger_key(prefix: str, session_id: str) -> str:
+    return f"{prefix}-{session_id}"[:100]
+
+
+@app.post("/api/bot/session/abort")
+async def bot_session_abort(
+    account_id: int = Depends(current_account),
+    authorization: str | None = Header(default=None),
+):
+    """Закрыть зависшую активную сессию бота и вернуть зарезервированную маржу."""
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        return respond({"error": {"code": "UNAVAILABLE", "message": "Сервис временно недоступен"}}, 503)
+    await _ensure_bot_sessions()
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow(
+            "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
+            user.id,
+        )
+    if not row:
+        snapshot = await _provider().state(account_id)
+        return await _with_state(account_id, ({"aborted": False}, snapshot))
+    sid = row["session_id"]
+    margin = Decimal(str(row["margin"]))
+    refund_key = _bot_ledger_key("babort", sid)
+    try:
+        refund_result, snapshot = await _provider().add_funds(account_id, refund_key, "USDT", margin)
+    except CoreError as e:
+        snapshot = await _provider().state(account_id)
+        return respond(
+            {"error": {"code": e.code, "message": e.message}, "state": snapshot, "serverTime": int(time.time() * 1000)},
+            e.http_status,
+        )
+    async with state.pool.acquire() as c:
+        await c.execute(
+            "update wu.bot_sessions set status = 'closed', closed_at = coalesce(closed_at, now()), pnl = 0 "
+            "where session_id = $1 and telegram_id = $2 and status = 'active'",
+            sid,
+            user.id,
+        )
+    payload = {"aborted": True, "sessionId": sid, "returned": format(margin, "f")}
+    if isinstance(refund_result, dict):
+        payload.update(refund_result)
+    return await _with_state(account_id, (payload, snapshot))
+
+
 @app.post("/api/bot/session/start")
 async def bot_session_start(
     body: BotStartBody,
     account_id: int = Depends(current_account),
     authorization: str | None = Header(default=None),
-    idem_key: str = Depends(idempotency_key),
 ):
     user = await _telegram_user(authorization)
     if not state.pool:
         return respond({"error": {"code": "UNAVAILABLE", "message": "Сервис временно недоступен"}}, 503)
     await _ensure_bot_sessions()
+    ledger_key = _bot_ledger_key("bstart", body.sessionId)
     log.info("bot session start telegram_id=%s session_id=%s margin=%s", user.id, body.sessionId, body.margin)
 
     async with state.pool.acquire() as c:
@@ -806,9 +852,10 @@ async def bot_session_start(
         if row and row["status"] == "closed":
             return respond({"error": {"code": "closed", "message": "Сессия уже завершена — выберите другой сетап"}}, 409)
         if row and row["status"] == "active":
+            snapshot = await _provider().state(account_id)
             return await _with_state(
                 account_id,
-                {"sessionId": body.sessionId, "idempotent": True, "margin": format(row["margin"], "f")},
+                ({"sessionId": body.sessionId, "idempotent": True, "margin": format(row["margin"], "f")}, snapshot),
             )
         if active and active["session_id"] != body.sessionId:
             snapshot = await _provider().state(account_id)
@@ -816,7 +863,7 @@ async def bot_session_start(
                 {
                     "error": {
                         "code": "active_session",
-                        "message": "Уже идёт другая сессия бота. Дождитесь её завершения.",
+                        "message": "Уже идёт другая сессия бота. Сбросьте её или дождитесь завершения.",
                     },
                     "activeSessionId": active["session_id"],
                     "activeMargin": format(active["margin"], "f"),
@@ -842,7 +889,7 @@ async def bot_session_start(
         )
 
     try:
-        ledger = await _provider().remove_funds(account_id, idem_key, "USDT", body.margin)
+        ledger_result, ledger_snapshot = await _provider().remove_funds(account_id, ledger_key, "USDT", body.margin)
     except CoreError as e:
         log.warning("bot start remove_funds failed telegram_id=%s session_id=%s: %s", user.id, body.sessionId, e.message)
         return respond(
@@ -862,12 +909,12 @@ async def bot_session_start(
     except Exception as exc:
         log.exception("bot start insert failed session_id=%s", body.sessionId)
         if "bot_sessions_one_active_idx" in str(exc) or "unique" in str(exc).lower():
-            return await _with_state(
-                account_id,
-                {"sessionId": body.sessionId, "idempotent": True, "margin": format(body.margin, "f"), **ledger},
-            )
+            payload = {"sessionId": body.sessionId, "idempotent": True, "margin": format(body.margin, "f")}
+            if isinstance(ledger_result, dict):
+                payload.update(ledger_result)
+            return await _with_state(account_id, (payload, ledger_snapshot))
         try:
-            await _provider().add_funds(account_id, f"{idem_key}-refund", "USDT", body.margin)
+            await _provider().add_funds(account_id, _bot_ledger_key("brefund", body.sessionId), "USDT", body.margin)
         except Exception:
             log.exception("bot start refund after insert fail")
         return respond(
@@ -876,9 +923,9 @@ async def bot_session_start(
         )
 
     payload = {"sessionId": body.sessionId, "started": True}
-    if isinstance(ledger, dict):
-        payload.update(ledger)
-    return await _with_state(account_id, payload)
+    if isinstance(ledger_result, dict):
+        payload.update(ledger_result)
+    return await _with_state(account_id, (payload, ledger_snapshot))
 
 
 @app.post("/api/bot/session/finish")
@@ -891,20 +938,25 @@ async def bot_session_finish(
     await _ensure_bot_sessions()
     async with state.pool.acquire() as c:
         row = await c.fetchrow(
-            "select status, margin from wu.bot_sessions where session_id = $1 and telegram_id = $2",
+            "select status, margin, pnl from wu.bot_sessions where session_id = $1 and telegram_id = $2",
             body.sessionId,
             user.id,
         )
         if row and row["status"] == "closed":
             snapshot = await _provider().state(account_id)
+            pnl = Decimal(str(row["pnl"] or 0))
+            margin = Decimal(str(row["margin"] or 0))
             return await _with_state(
                 account_id,
-                {
-                    "sessionId": body.sessionId,
-                    "idempotent": True,
-                    "pnl": format(row["pnl"], "f"),
-                    "returned": format((Decimal(str(row["margin"])) + Decimal(str(row["pnl"]))).quantize(Decimal("0.01")), "f"),
-                },
+                (
+                    {
+                        "sessionId": body.sessionId,
+                        "idempotent": True,
+                        "pnl": format(pnl, "f"),
+                        "returned": format((margin + pnl).quantize(Decimal("0.01")), "f"),
+                    },
+                    snapshot,
+                ),
             )
         if not row or row["status"] != "active":
             raise HTTPException(409, "Сначала запустите сетап — маржа не была зарезервирована")
@@ -912,10 +964,13 @@ async def bot_session_finish(
             raise HTTPException(400, "Маржа сессии не совпадает")
     capped = _bot_pnl_cap(body.margin, body.pnl)
     returned = (body.margin + capped).quantize(Decimal("0.01"))
-    key = f"bot:release:{body.sessionId}"
+    release_key = _bot_ledger_key("bfinish", body.sessionId)
     result: dict = {"sessionId": body.sessionId, "pnl": format(capped, "f"), "returned": format(returned, "f")}
+    snapshot = await _provider().state(account_id)
     if returned > 0:
-        result = await _provider().add_funds(account_id, key, "USDT", returned)
+        fund_result, snapshot = await _provider().add_funds(account_id, release_key, "USDT", returned)
+        if isinstance(fund_result, dict):
+            result.update(fund_result)
     async with state.pool.acquire() as c:
         updated = await c.fetchrow(
             "update wu.bot_sessions set symbol = $3, side = $4, leverage = $5, pnl = $6, trades = $7, "
@@ -931,9 +986,8 @@ async def bot_session_finish(
             int(body.trades or 0),
         )
         if not updated:
-            snapshot = await _provider().state(account_id)
-            return respond({"result": result, "state": snapshot, "serverTime": int(time.time() * 1000)})
-    return await _with_state(account_id, result)
+            return await _with_state(account_id, (result, snapshot))
+    return await _with_state(account_id, (result, snapshot))
 
 
 @app.get("/api/bot/setups")
