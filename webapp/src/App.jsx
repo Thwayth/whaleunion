@@ -4,7 +4,8 @@ import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
 import Onboarding, { TabGuide } from "./components/Onboarding";
 import Splash from "./components/Splash";
-import { getInitData, getTelegramUser, haptic, showBackButton } from "./lib/telegram";
+import { getInitData, getTelegramUser, haptic } from "./lib/telegram";
+import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
 import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
@@ -106,7 +107,7 @@ function Shell() {
     setTab(id);
   }, []);
 
-  useEffect(() => (screen ? showBackButton(closeScreen) : undefined), [screen, closeScreen]);
+  useTelegramBackButton(!!screen, closeScreen);
 
   useEffect(() => {
     const pull = async () => {

@@ -22,7 +22,14 @@ export function useMexcBook(pair, kind = "futures") {
         fetch(`${API_URL}/api/market/mexc/trades?${q}`),
       ]);
       if (dRes.ok) {
-        setDepth(await dRes.json());
+        const raw = await dRes.json();
+        const strip = (rows) =>
+          (rows || []).filter((l) => Number(l.price) > 0 && Number(l.size) > 0);
+        setDepth({
+          ...raw,
+          asks: strip(raw.asks),
+          bids: strip(raw.bids),
+        });
         setLive(true);
       }
       if (tRes.ok) {

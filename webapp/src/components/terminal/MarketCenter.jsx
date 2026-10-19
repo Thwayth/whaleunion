@@ -100,6 +100,7 @@ function OverviewPanel({ pair, isFutures }) {
 }
 
 function InfoPanel({ pair, isFutures }) {
+  const fr = Number(pair.fundingRate ?? 0) * 100;
   return (
     <div className="space-y-2 px-3 py-3 text-xs text-slate-400">
       <p>
@@ -113,7 +114,8 @@ function InfoPanel({ pair, isFutures }) {
       </p>
       {isFutures && (
         <p>
-          <span className="text-slate-500">Funding:</span> {formatPercent(Number(pair.fundingRate || 0) * 100)} / 8ч
+          <span className="text-slate-500">Funding:</span>{" "}
+          <span className={fr >= 0 ? "text-up" : "text-down"}>{formatPercent(fr)}</span> / 8ч
         </p>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
@@ -123,7 +125,7 @@ function InfoPanel({ pair, isFutures }) {
         </a>
         , © TradingView
       </p>
-      <p className="text-[10px] tabular-nums text-slate-600">Сборка: {BUILD_LABEL}</p>
+      <p className="text-[11px] font-medium tabular-nums text-slate-400">Версия · {BUILD_LABEL}</p>
     </div>
   );
 }
@@ -291,7 +293,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           <CandleChart
             candles={candles}
             tfId={tf}
-            tickSize={pair?.step}
+            tickSize={pair?.priceTick ?? pair?.step}
             loading={showEmpty}
             levels={levels}
             onLevelDragEnd={onLevelDragEnd}

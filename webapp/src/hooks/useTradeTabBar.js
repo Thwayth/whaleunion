@@ -3,7 +3,8 @@ import { loadHideTradeTabBar, saveHideTradeTabBar } from "../lib/tradeUiPrefs.js
 
 /** Высоты нижнего chrome (px), без safe-area. */
 export const TAB_NAV_HEIGHT = 56;
-export const TRADE_BAR_HEIGHT = 72;
+export const TRADE_BAR_HEIGHT = 96;
+export const TAB_BAR_TRANSITION_MS = 200;
 
 export function useTradeTabBar(activeTab) {
   const [prefHide, setPrefHide] = useState(false);

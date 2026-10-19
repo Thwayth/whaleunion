@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { bindTelegramBackButton, isTelegram } from "../../lib/telegram";
+import { isTelegram } from "../../lib/telegram";
+import { useTelegramBackButton } from "../../hooks/useTelegramBackButton.js";
 import { SheetKeyboardContext } from "../../context/SheetKeyboardContext.jsx";
 
 /**
@@ -48,10 +49,7 @@ export default function BottomSheet({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    return bindTelegramBackButton(onClose);
-  }, [open, onClose]);
+  useTelegramBackButton(open, onClose);
 
   useEffect(() => {
     if (!open) return undefined;

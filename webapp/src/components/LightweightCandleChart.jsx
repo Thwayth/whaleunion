@@ -12,7 +12,9 @@ import {
   LineSeries,
   HistogramSeries,
   PriceLineSource,
+  TickMarkType,
 } from "lightweight-charts";
+import { decimalsForTick } from "../lib/numberFormat.js";
 import { fmtPrice } from "../data/markets";
 import { tfMs } from "../lib/chartMath";
 import { dedupeCandlesByTf } from "../lib/candleSeriesPrep.js";
@@ -33,7 +35,8 @@ function minMoveFromStep(step) {
 
 function priceFormatOpts(tickSize) {
   const minMove = minMoveFromStep(tickSize);
-  return { type: "price", precision: Math.max(0, Math.min(4, String(minMove).split(".")[1]?.length ?? 1)), minMove };
+  const precision = decimalsForTick(tickSize);
+  return { type: "price", precision, minMove };
 }
 
 const MONTH_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
@@ -46,24 +49,35 @@ function timeSecFromLwc(time) {
   return 0;
 }
 
-function tickMarkLabel(timeSec, tfId, tickMarkType) {
+function tickMarkLabel(timeSec, tickMarkType) {
   const d = new Date(timeSec * 1000);
-  const ms = tfMs(tfId);
   const day = d.getDate();
   const mon = MONTH_SHORT[d.getMonth()] ?? "";
-  if (ms >= 86400000) return `${day} ${mon}`;
-  if (tickMarkType === 2 || tickMarkType === 3) return mon.charAt(0).toUpperCase() + mon.slice(1);
-  if (tickMarkType === 4 || tickMarkType === 5) return `${day} ${mon}`;
-  return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const monthCap = mon ? mon.charAt(0).toUpperCase() + mon.slice(1) : "";
+  switch (tickMarkType) {
+    case TickMarkType.Year:
+      return String(d.getFullYear());
+    case TickMarkType.Month:
+      return monthCap;
+    case TickMarkType.DayOfMonth:
+      return `${day} ${mon}`;
+    case TickMarkType.TimeWithSeconds:
+      return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    case TickMarkType.Time:
+    default:
+      return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  }
 }
 
-function makeTickMarkFormatter(tfId) {
-  return (time, tickMarkType) => tickMarkLabel(timeSecFromLwc(time), tfId, tickMarkType);
+function makeTickMarkFormatter() {
+  return (time, tickMarkType) => tickMarkLabel(timeSecFromLwc(time), tickMarkType);
 }
 
 function timeLabelFromSec(timeSec, tfId) {
   if (!timeSec) return "—";
-  return tickMarkLabel(timeSec, tfId, undefined);
+  const ms = tfMs(tfId);
+  if (ms >= 86400000) return tickMarkLabel(timeSec, TickMarkType.DayOfMonth);
+  return tickMarkLabel(timeSec, TickMarkType.Time);
 }
 
 function chartChip(active) {
@@ -79,6 +93,15 @@ function applyLiveDefaults(chart) {
   chart.priceScale("right").applyOptions({ autoScale: true });
   chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 8, timeVisible: true, secondsVisible: false });
   chart.timeScale().scrollToRealTime();
+}
+
+function applyMainLastPriceLabel(series) {
+  if (!series) return;
+  series.applyOptions({
+    lastValueVisible: true,
+    priceLineVisible: true,
+    priceLineSource: PriceLineSource.LastBar,
+  });
 }
 
 function overlayLineOpts(color, width = 1.2) {
@@ -197,7 +220,7 @@ function LightweightCandleChart({
           color: l.color || "#64748B",
           lineWidth: 1,
           lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true,
+          axisLabelVisible: false,
           title: l.label || "",
         }),
       );
@@ -211,7 +234,7 @@ function LightweightCandleChart({
           color: "#94A3B8",
           lineWidth: 1,
           lineStyle: LineStyle.Solid,
-          axisLabelVisible: true,
+          axisLabelVisible: false,
         }),
       );
     }
@@ -342,6 +365,7 @@ function LightweightCandleChart({
       mainKindRef.current = kind;
       lastDataLenRef.current = 0;
       lastTailTimeRef.current = null;
+      applyMainLastPriceLabel(s);
       syncPriceLines(s);
     },
     [mainSeriesOptions, syncPriceLines],
@@ -376,6 +400,7 @@ function LightweightCandleChart({
         } else applyLiveDefaults(chart);
       }
 
+      applyMainLastPriceLabel(main);
       lastDataLenRef.current = lwcBars.length;
       lastTailTimeRef.current = tailTime;
     },
@@ -413,7 +438,7 @@ function LightweightCandleChart({
           pinch: true,
         },
         kineticScroll: { touch: true, mouse: false },
-        rightPriceScale: { autoScale: true, scaleMargins: { top: 0.22, bottom: 0.22 }, borderVisible: true },
+        rightPriceScale: { autoScale: true, scaleMargins: { top: 0.15, bottom: 0.2 }, borderVisible: true },
         timeScale: {
           rightOffset: 8,
           barSpacing: 7,
@@ -424,7 +449,7 @@ function LightweightCandleChart({
           shiftVisibleRangeOnNewBar: true,
           timeVisible: true,
           secondsVisible: false,
-          tickMarkFormatter: makeTickMarkFormatter(tfIdRef.current),
+          tickMarkFormatter: makeTickMarkFormatter(),
         },
         crosshair: { mode: CrosshairMode.Normal },
         localization: {
@@ -533,7 +558,7 @@ function LightweightCandleChart({
   }, [lwcBars, chartType, setMainSeriesType, pushMainData, syncIndicators, syncPriceLines, indPack]);
 
   useEffect(() => {
-    chartRef.current?.timeScale().applyOptions({ tickMarkFormatter: makeTickMarkFormatter(tfId) });
+    chartRef.current?.timeScale().applyOptions({ tickMarkFormatter: makeTickMarkFormatter() });
   }, [tfId]);
 
   useEffect(() => {
@@ -599,10 +624,10 @@ function LightweightCandleChart({
           {shown ? (
             <>
               <span>{timeLabelFromSec(typeof shown.t === "number" ? shown.t : shown.t, tfId)}</span>
-              <span>{fmtPrice(shown.o)}</span>
-              <span>{fmtPrice(shown.h)}</span>
-              <span>{fmtPrice(shown.l)}</span>
-              <span style={{ color: TERMINAL.text }}>{fmtPrice(shown.c)}</span>
+              <span>{formatPrice(shown.o, tickSize)}</span>
+              <span>{formatPrice(shown.h, tickSize)}</span>
+              <span>{formatPrice(shown.l, tickSize)}</span>
+              <span style={{ color: TERMINAL.text }}>{formatPrice(shown.c, tickSize)}</span>
               {shown.v != null ? <span>V {formatCompact(shown.v)}</span> : null}
               {shown.extras
                 ? Object.values(shown.extras).map((x) => (

@@ -52,6 +52,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
   }, [targetLast]);
 
   if (!pair) return null;
+  const pxTick = pair.priceTick ?? pair.step;
   const volUsdt = pair.quoteVolume != null ? formatCompact(pair.quoteVolume) : "—";
   const volBase =
     pair.quoteVolume != null && pair.price > 0 ? formatCompact(pair.quoteVolume / pair.price) : "—";
@@ -83,7 +84,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
       >
         <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
-        <span className="font-bold text-white">{fmtPrice(last)}</span>
+        <span className="font-bold text-white">{fmtPrice(last, pxTick)}</span>
         <span className={`font-semibold ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
       </div>
     ) : null}
@@ -116,7 +117,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         ) : null}
         </div>
         <div className="text-right">
-          <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last)}</div>
+          <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last, pxTick)}</div>
           <div className="text-[10px] text-slate-500">
             {isFutures ? t("last") : "24ч"} ·{" "}
             <span className={`text-xs font-semibold tabular-nums ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
@@ -128,13 +129,13 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         className="grid grid-cols-3 gap-x-1 border-t px-2 pb-2 pt-1"
         style={{ ...terminalBorderStyle, borderTopWidth: 1 }}
       >
-        <Stat label={t("high24")} value={fmtPrice(pair.high24 ?? pair.price)} />
-        <Stat label={t("low24")} value={fmtPrice(pair.low24 ?? pair.price)} />
+        <Stat label={t("high24")} value={fmtPrice(pair.high24 ?? pair.price, pxTick)} />
+        <Stat label={t("low24")} value={fmtPrice(pair.low24 ?? pair.price, pxTick)} />
         <Stat label={`${t("vol24")} USDT`} value={volUsdt} />
         <Stat label={`Vol ${pair.contractBase}`} value={volBase} />
         {isFutures && (
           <>
-            <Stat label={t("mark")} value={fmtPrice(mark)} valueClass="text-accent-soft" />
+            <Stat label={t("mark")} value={fmtPrice(mark, pxTick)} valueClass="text-accent-soft" />
             <Stat
               label={`${t("funding")} · ${fmtFundingTimer(fundLeft)}`}
               value={formatPercent(fr)}

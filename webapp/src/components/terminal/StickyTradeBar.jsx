@@ -3,7 +3,7 @@ import { formatPrice, signed, formatPercent } from "../../lib/format";
 import { positionPnl } from "../../paper/services";
 import { haptic } from "../../lib/telegram";
 import { t } from "../../i18n";
-import { TRADE_BAR_HEIGHT } from "../../hooks/useTradeTabBar";
+import { TAB_BAR_TRANSITION_MS, TRADE_BAR_HEIGHT } from "../../hooks/useTradeTabBar";
 
 const UP = "#1FC77E";
 const DOWN = "#F0475A";
@@ -84,10 +84,11 @@ export default function StickyTradeBar({
 
   return (
     <div
-      className="fixed inset-x-0 z-40 mx-auto max-w-md px-3 pt-2"
+      className="fixed inset-x-0 z-[45] mx-auto max-w-md px-3 pt-2"
       style={{
         bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
-        height: TRADE_BAR_HEIGHT,
+        minHeight: TRADE_BAR_HEIGHT,
+        transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
       }}
     >
       <div

@@ -49,8 +49,8 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
 
   const { asks, bids, mid, mark, imb, spread, spreadPct } = useMemo(() => {
     if (hasDepth) {
-      const rawAsks = [...depth.asks].sort((a, b) => a.price - b.price);
-      const rawBids = [...depth.bids].sort((a, b) => b.price - a.price);
+      const rawAsks = [...depth.asks].filter((l) => Number(l.size) > 0).sort((a, b) => a.price - b.price);
+      const rawBids = [...depth.bids].filter((l) => Number(l.size) > 0).sort((a, b) => b.price - a.price);
       const asksAgg = withCum(aggregateSide(rawAsks, step, "ask").slice(0, levels));
       const bidsAgg = withCum(aggregateSide(rawBids, step, "bid").slice(0, levels));
       const bestAsk = asksAgg[0]?.price ?? 0;
@@ -80,7 +80,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
   }, [depth, hasDepth, pair, levels, step]);
 
   const maxCum = Math.max(...asks.map((a) => a.cum), ...bids.map((b) => b.cum), 1);
-  const tick = pair?.step ? 10 ** -priceDecimals(pair.price) : null;
+  const pxTick = pair?.priceTick ?? pair?.step;
 
   const pick = (l, side) => {
     if (!onPickPrice) return;
@@ -104,7 +104,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
           }}
         />
         <span className="relative w-[38%] truncate" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
-          {fmtPrice(l.price)}
+          {fmtPrice(l.price, pxTick)}
         </span>
         <span className="relative w-[28%] text-right" style={{ color: TERMINAL.muted }}>
           {fmtSize(l.size, l.price)}
@@ -219,14 +219,14 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
         {hasDepth && showAsks && asks.slice().reverse().map((l) => line(l, "ask"))}
         <div className="my-1 border-y border-line/40 py-1 text-center text-[9px] leading-snug tabular-nums">
           <span className="font-bold" style={{ color: TERMINAL.text }}>
-            {fmtPrice(mid)}
+            {fmtPrice(mid, pxTick)}
           </span>
           {spread > 0 ? (
             <span className="block text-[8px] text-slate-500">
               спред {sprLabel.abs} ({sprLabel.pct}%)
             </span>
           ) : null}
-          <span className="block text-[8px] text-slate-600">Mark {fmtPrice(mark)}</span>
+          <span className="block text-[8px] text-slate-600">Mark {fmtPrice(mark, pxTick)}</span>
         </div>
         {hasDepth && showBids && bids.map((l) => line(l, "bid"))}
       </div>

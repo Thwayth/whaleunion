@@ -139,6 +139,17 @@ function qtyStep(price) {
   return 1000;
 }
 
+/** Шаг цены (USDT) для оси и котировок — не путать с qty step. */
+export function priceTick(price) {
+  const p = Number(price);
+  if (!(p > 0)) return 0.01;
+  if (p >= 10000) return 0.1;
+  if (p >= 100) return 0.01;
+  if (p >= 1) return 0.001;
+  if (p >= 0.01) return 0.0001;
+  return 0.0000001;
+}
+
 export function priceDecimals(p) {
   if (p >= 1000) return 1;
   if (p >= 100) return 2;
@@ -146,7 +157,7 @@ export function priceDecimals(p) {
   return Math.min(10, Math.max(4, -Math.floor(Math.log10(p)) + 3));
 }
 
-export const fmtPrice = (p) => formatPriceUnified(p);
+export const fmtPrice = (p, tick = null) => formatPriceUnified(p, tick);
 
 export function makePair(base, kind) {
   const quote = QUOTES[base] || [0.001, 0];
@@ -159,6 +170,7 @@ export function makePair(base, kind) {
     key: `${kind}:${base}`, kind, base, contractBase, mult,
     symbol: `${contractBase}USDT`, name: NAMES[base] || base, group,
     price, change: quote[1],
+    priceTick: priceTick(price),
     step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
     maxLeverage: kind === "futures" ? (MAX_LEVERAGE[base] ?? 50) : 1,
   };
@@ -166,9 +178,14 @@ export function makePair(base, kind) {
 
 export function livePair(pair, now = Date.now()) {
   if (!pair) return null;
-  if (pair.fromMexc) return pair;
+  if (pair.fromMexc) {
+    const px = pair.price;
+    return px > 0 ? { ...pair, priceTick: pair.priceTick ?? priceTick(px) } : pair;
+  }
   const p = unitPrice(pair.base, now);
-  return p ? { ...pair, price: p * pair.mult } : pair;
+  if (!p) return pair;
+  const price = p * pair.mult;
+  return { ...pair, price, priceTick: priceTick(price) };
 }
 
 export const FUTURES_PAIRS = {

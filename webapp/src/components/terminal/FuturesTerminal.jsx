@@ -260,7 +260,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
       <StickyTradeBar
         bestAsk={bestAsk}
         bestBid={bestBid}
-        step={pair.step}
+        step={pair.priceTick ?? pair.step}
         bottomOffset={tradeBarBottom}
         hidden={!!orderSheet}
         openPosition={openPos}
