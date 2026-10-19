@@ -57,7 +57,7 @@ function Row({ label, value, valueClass = "text-slate-200" }) {
   );
 }
 
-function FuturesOrderPanel({ pair, notify, bookPick }) {
+function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = false }) {
   const paperCtx = usePaper();
   if (!pair?.base) return null;
   const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
@@ -66,7 +66,7 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
   const busy = paperCtx.busy;
   const openPos = findOpenPosition(positions, pair);
 
-  const [side, setSide] = useState("long");
+  const [side, setSide] = useState(initialSide === "short" ? "short" : "long");
   const [orderType, setOrderType] = useState("market");
   const [marginMode, setMarginMode] = useState("isolated");
   const [limitPrice, setLimitPrice] = useState("");
@@ -93,6 +93,10 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
   useEffect(() => {
     setLeverage((l) => Math.min(Math.max(1, l), maxLev));
   }, [maxLev, pair?.key]);
+
+  useEffect(() => {
+    if (initialSide === "long" || initialSide === "short") setSide(initialSide);
+  }, [initialSide]);
 
   useEffect(() => {
     if (!bookPick?.price) return;
@@ -352,7 +356,10 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
         : `Open Short ${lev}×${calc ? ` · ${money(calc.notional)} USDT` : ""}`;
 
   return (
-    <div className="rounded-md border border-line/50 bg-card p-2.5" style={terminalBorderStyle}>
+    <div
+      className={embedded ? "p-0" : "rounded-md border border-line/50 bg-card p-2.5"}
+      style={embedded ? undefined : terminalBorderStyle}
+    >
       <Segmented
         size="lg"
         value={side}
@@ -678,5 +685,10 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
 
 export default memo(
   FuturesOrderPanel,
-  (a, b) => a.pair?.key === b.pair?.key && a.pair?.price === b.pair?.price && a.bookPick?.at === b.bookPick?.at,
+  (a, b) =>
+    a.pair?.key === b.pair?.key &&
+    a.pair?.price === b.pair?.price &&
+    a.bookPick?.at === b.bookPick?.at &&
+    a.initialSide === b.initialSide &&
+    a.embedded === b.embedded,
 );

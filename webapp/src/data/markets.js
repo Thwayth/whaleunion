@@ -194,12 +194,21 @@ function mulberry32(seed) {
 
 export const TIMEFRAMES = [
   { id: "1m", label: "1м", ms: 60e3, vol: 0.0018 },
+  { id: "3m", label: "3м", ms: 3 * 60e3, vol: 0.002 },
   { id: "5m", label: "5м", ms: 5 * 60e3, vol: 0.0025 },
   { id: "15m", label: "15м", ms: 15 * 60e3, vol: 0.0035 },
+  { id: "30m", label: "30м", ms: 30 * 60e3, vol: 0.0045 },
   { id: "1h", label: "1ч", ms: 60 * 60e3, vol: 0.007 },
+  { id: "2h", label: "2ч", ms: 2 * 60 * 60e3, vol: 0.009 },
   { id: "4h", label: "4ч", ms: 4 * 60 * 60e3, vol: 0.014 },
+  { id: "6h", label: "6ч", ms: 6 * 60 * 60e3, vol: 0.016 },
+  { id: "12h", label: "12ч", ms: 12 * 60 * 60e3, vol: 0.022 },
   { id: "1d", label: "1Д", ms: 24 * 60 * 60e3, vol: 0.03 },
+  { id: "1w", label: "1Н", ms: 7 * 24 * 60 * 60e3, vol: 0.05 },
 ];
+
+export const TIMEFRAMES_MAIN = ["1m", "5m", "15m", "1h", "4h", "1d"];
+export const TIMEFRAMES_EXTRA = ["3m", "30m", "2h", "6h", "12h", "1w"];
 
 export function basePrice(asset, now = Date.now()) {
   if (asset === "USDT" || asset === "USDC") return 1;

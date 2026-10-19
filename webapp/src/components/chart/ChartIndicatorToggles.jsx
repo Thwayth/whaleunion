@@ -5,8 +5,11 @@ const CHIPS = [
   { id: "ma7", label: "MA7", color: TERMINAL.ma7 },
   { id: "ma14", label: "MA14", color: TERMINAL.ma14 },
   { id: "ma28", label: "MA28", color: "#F97316" },
+  { id: "ema12", label: "EMA12", color: "#A78BFA" },
+  { id: "vwap", label: "VWAP", color: "#E879F9" },
   { id: "boll", label: "BOLL", color: "#94A3B8" },
   { id: "macd", label: "MACD", color: "#38BDF8" },
+  { id: "rsi", label: "RSI", color: "#F472B6" },
   { id: "volMa", label: "MAVol", color: TERMINAL.muted },
 ];
 
@@ -18,9 +21,11 @@ export const DEFAULT_CHART_IND = {
   macd: false,
   volMa: true,
   ema12: false,
+  vwap: false,
   mark: false,
   sar: false,
   rsi: false,
+  stoch: false,
   lineChart: false,
 };
 
@@ -31,7 +36,7 @@ export function loadChartInd() {
     const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("wu-chart-ind-v2");
     if (!raw) return { ...DEFAULT_CHART_IND };
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_CHART_IND, ...parsed, lineChart: false, ema12: false, mark: false, sar: false, rsi: false };
+    return { ...DEFAULT_CHART_IND, ...parsed, lineChart: false, mark: false, sar: false };
   } catch {
     return { ...DEFAULT_CHART_IND };
   }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { isDemoMode, setDemoMode } from "../lib/demoMode";
 import PairSheet from "../components/PairSheet";
 import FuturesTerminal from "../components/terminal/FuturesTerminal";
 import InstrumentBar from "../components/terminal/InstrumentBar";
@@ -589,6 +590,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
   const [spotKey, setSpotKey] = useState(SPOT_PAIRS.major[0].key);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [demoUi, setDemoUi] = useState(() => isDemoMode());
   const isFutures = market === "futures";
   const pairs = isFutures ? mexcFutures : mexcSpot;
   const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
@@ -600,6 +602,28 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const spotChart = useChartPair(isFutures ? null : pair, "spot");
   const openPositions = Array.isArray(positions) ? positions : [];
   const useLedger = account === "account";
+
+  const pairRing = useMemo(() => {
+    const seen = new Set();
+    return [...(pairs.major || []), ...(pairs.meme || [])].filter((p) => {
+      if (seen.has(p.key)) return false;
+      seen.add(p.key);
+      return true;
+    });
+  }, [pairs]);
+
+  const cyclePair = useCallback(
+    (dir) => {
+      const key = isFutures ? futuresKey : spotKey;
+      const idx = pairRing.findIndex((p) => p.key === key);
+      if (idx < 0 || !pairRing.length) return;
+      const next = pairRing[(idx + dir + pairRing.length) % pairRing.length];
+      haptic("light");
+      if (isFutures) setFuturesKey(next.key);
+      else setSpotKey(next.key);
+    },
+    [pairRing, isFutures, futuresKey, spotKey],
+  );
 
   useEffect(() => {
     const key = isFutures ? futuresKey : spotKey;
@@ -635,7 +659,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           </div>
         )}
 
-        <div className="animate-fade-up px-0 pb-2">
+        <div className="animate-fade-up flex flex-wrap items-center gap-2 px-0 pb-2">
           <Segmented
             size="lg"
             value={market}
@@ -648,6 +672,22 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
               { id: "spot", label: "Спот" },
             ]}
           />
+          {useLedger && isFutures ? (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !demoUi;
+                setDemoMode(next);
+                setDemoUi(next);
+                haptic("light");
+              }}
+              className={`rounded-lg border px-3 py-2 text-[11px] font-bold uppercase tracking-wide ${
+                demoUi ? "border-amber-400/60 bg-amber-500/20 text-amber-100" : "border-line/60 bg-card text-slate-400"
+              }`}
+            >
+              {demoUi ? "Демо вкл" : "Демо"}
+            </button>
+          ) : null}
         </div>
 
         {!useLedger && !exchange && (
@@ -661,7 +701,9 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           <FuturesTerminal
             pair={pair}
             positions={openPositions}
+            demo={demoUi}
             onOpenPicker={() => setPickerOpen(true)}
+            onCyclePair={cyclePair}
             notify={notify}
           />
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { formatCompact, formatPercent, money, tone } from "../../lib/format";
 import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
@@ -16,7 +16,8 @@ function Stat({ label, value, valueClass = "text-slate-200" }) {
   );
 }
 
-export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice, markPrice }) {
+export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts, onCyclePair, lastPrice, markPrice }) {
+  const touchStart = useRef(null);
   const [fundLeft, setFundLeft] = useState(() => fundingCountdownMs());
   const [smoothLast, setSmoothLast] = useState(() => lastPrice ?? pair?.price ?? 0);
 
@@ -45,9 +46,30 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice
   const mark = markPrice ?? pair.markPrice ?? pair.price;
   const last = smoothLast > 0 ? smoothLast : targetLast;
 
+  const onTouchStart = (e) => {
+    if (!onCyclePair) return;
+    const t = e.touches[0];
+    touchStart.current = { x: t.clientX, y: t.clientY };
+  };
+  const onTouchEnd = (e) => {
+    if (!onCyclePair || !touchStart.current) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStart.current.x;
+    const dy = t.clientY - touchStart.current.y;
+    touchStart.current = null;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
+    onCyclePair(dx < 0 ? 1 : -1);
+  };
+
   return (
-    <header className="border-b" style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}>
+    <header
+      className="border-b"
+      style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       <div className="flex items-start justify-between gap-2 px-3 py-2.5">
+        <div className="flex min-w-0 items-start gap-2">
         <button
           type="button"
           onClick={() => {
@@ -62,6 +84,12 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice
           </div>
           <span className="text-[10px] text-slate-500">{isFutures ? "Perpetual" : "Spot"}</span>
         </button>
+        {onAlerts ? (
+          <button type="button" aria-label="Алерты" className="rounded-lg bg-ink px-2 py-1 text-sm" onClick={() => { haptic("light"); onAlerts(); }}>
+            🔔
+          </button>
+        ) : null}
+        </div>
         <div className="text-right">
           <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last)}</div>
           <div className="text-[10px] text-slate-500">

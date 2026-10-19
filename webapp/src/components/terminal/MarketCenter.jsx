@@ -1,5 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { TIMEFRAMES, demoOrderBook, fmtPrice } from "../../data/markets";
+import { memo, useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { TIMEFRAMES, TIMEFRAMES_EXTRA, TIMEFRAMES_MAIN, demoOrderBook, fmtPrice } from "../../data/markets";
+import { loadChartTf, loadDrawings, saveChartTf, saveDrawings } from "../../lib/chartStorage";
+import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
+import { formatPercent } from "../../lib/format";
 import { tone } from "../../lib/format";
 import { useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
@@ -55,6 +58,12 @@ function DepthPanel({ pair, depth, live }) {
 }
 
 function OverviewPanel({ pair, isFutures }) {
+  const [fundLeft, setFundLeft] = useState(() => fundingCountdownMs());
+  useEffect(() => {
+    const id = setInterval(() => setFundLeft(fundingCountdownMs()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const fr = Number(pair.fundingRate ?? 0) * 100;
   return (
     <div className="space-y-3 px-3 py-3 text-xs text-slate-400">
       <p className="text-sm font-semibold text-slate-200">Обзор · {pair.symbol || pair.contractBase}</p>
@@ -77,11 +86,14 @@ function OverviewPanel({ pair, isFutures }) {
         </div>
       </div>
       {isFutures && (
-        <p className="text-[11px] leading-relaxed text-slate-500">
-          Funding {(Number(pair.fundingRate || 0) * 100).toFixed(4)}% / 8ч · расчёт в USDT.
-        </p>
+        <div className="rounded-md border border-line/40 p-2 text-[11px]" style={{ background: TERMINAL.panel }}>
+          <div>
+            Funding {formatPercent(fr)} / 8ч · {fmtFundingTimer(fundLeft)}
+          </div>
+          <div className="mt-1 text-slate-500">Mark {fmtPrice(pair.markPrice ?? pair.price)} · Index ≈ {fmtPrice(pair.price)}</div>
+        </div>
       )}
-      <p className="text-[11px] text-slate-600">Индикаторы MA / BOLL / MACD — на вкладке «График».</p>
+      <p className="text-[10px] text-slate-600">Открытый интерес / L/S ratio — нужен API (GET /market/open-interest, GET /market/long-short-ratio).</p>
     </div>
   );
 }
@@ -115,6 +127,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   pairSnapshot,
   isFutures,
   levels,
+  onLevelDragEnd,
   onLastPrice,
   liveMark,
   onOpenDepth,
@@ -124,6 +137,11 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   depthLive,
 }) {
   const [tf, setTf] = useState("15m");
+  const [tfExtraOpen, setTfExtraOpen] = useState(false);
+  const [chartType, setChartType] = useState("candle");
+  const [drawHLineMode, setDrawHLineMode] = useState(false);
+  const [userLines, setUserLines] = useState([]);
+  const [fullscreen, setFullscreen] = useState(false);
   const [chartInd, setChartInd] = useState(loadChartInd);
   const kind = isFutures ? "futures" : "spot";
   const liveMarkRef = useRef(liveMark);
@@ -143,6 +161,38 @@ export const MarketChartPanel = memo(function MarketChartPanel({
 
   const seriesKey = `${pairKey}:${tf}`;
 
+  useEffect(() => {
+    loadChartTf().then((saved) => {
+      if (saved && TIMEFRAMES.some((t) => t.id === saved)) setTf(saved);
+    });
+  }, [pairKey]);
+
+  useEffect(() => {
+    loadDrawings(seriesKey).then(setUserLines);
+  }, [seriesKey]);
+
+  const addUserLine = useCallback(
+    (price) => {
+      setUserLines((prev) => {
+        const next = [...prev, price];
+        saveDrawings(seriesKey, next);
+        return next;
+      });
+    },
+    [seriesKey],
+  );
+
+  const toggleFullscreen = () => {
+    const tg = window.Telegram?.WebApp;
+    if (tg?.requestFullscreen) {
+      try {
+        tg.requestFullscreen();
+      } catch {
+        setFullscreen((v) => !v);
+      }
+    } else setFullscreen((v) => !v);
+  };
+
   return (
     <>
       {loadingTf ? (
@@ -153,11 +203,14 @@ export const MarketChartPanel = memo(function MarketChartPanel({
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-1 px-3 pt-1">
-        {TIMEFRAMES.map((t) => (
+        {TIMEFRAMES.filter((t) => TIMEFRAMES_MAIN.includes(t.id)).map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => setTf(t.id)}
+            onClick={() => {
+              setTf(t.id);
+              saveChartTf(t.id);
+            }}
             className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
             style={{
               background: tf === t.id ? TERMINAL.chip : "transparent",
@@ -167,6 +220,43 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             {t.label}
           </button>
         ))}
+        <button
+          type="button"
+          className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
+          style={{ color: TERMINAL.muted }}
+          onClick={() => setTfExtraOpen((v) => !v)}
+        >
+          ▾
+        </button>
+        {tfExtraOpen
+          ? TIMEFRAMES.filter((t) => TIMEFRAMES_EXTRA.includes(t.id)).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setTf(t.id);
+                  saveChartTf(t.id);
+                  setTfExtraOpen(false);
+                }}
+                className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
+                style={{
+                  background: tf === t.id ? TERMINAL.chip : "transparent",
+                  color: tf === t.id ? TERMINAL.text : TERMINAL.muted,
+                }}
+              >
+                {t.label}
+              </button>
+            ))
+          : null}
+        <button type="button" className="ml-auto rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={() => setChartType((c) => (c === "candle" ? "line" : c === "line" ? "heikin" : "candle"))}>
+          {chartType === "candle" ? "Свечи" : chartType === "line" ? "Линия" : "Heikin"}
+        </button>
+        <button type="button" className="rounded px-2 py-0.5 text-[10px]" style={{ color: drawHLineMode ? TERMINAL.text : TERMINAL.muted }} onClick={() => setDrawHLineMode((v) => !v)}>
+          H‑линия
+        </button>
+        <button type="button" className="rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={toggleFullscreen}>
+          ⛶
+        </button>
       </div>
       <div className="px-3 pb-1.5 pt-0.5">
         <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} />
@@ -179,7 +269,10 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           </div>
         </>
       ) : null}
-      <div className="relative min-h-[280px]" style={{ minHeight: `${CHART_HEIGHT_VH}vh` }}>
+      <div
+        className={`relative min-h-[280px] ${fullscreen ? "fixed inset-0 z-[90] bg-[#0B1120] pt-2" : ""}`}
+        style={{ minHeight: fullscreen ? undefined : `${CHART_HEIGHT_VH}vh` }}
+      >
         {showEmpty ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
             <span>Загрузка свечей…</span>
@@ -190,7 +283,12 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             candles={candles}
             tfId={tf}
             levels={levels}
-            height={chartH}
+            onLevelDragEnd={onLevelDragEnd}
+            chartType={chartType}
+            userLines={userLines}
+            drawHLineMode={drawHLineMode}
+            onAddUserLine={addUserLine}
+            height={fullscreen ? Math.max(400, Math.round(window.innerHeight * 0.75)) : chartH}
             seriesKey={seriesKey}
             resetKey={pairKey}
             loadOlder={loadOlder}
@@ -219,7 +317,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   a.depth === b.depth &&
   a.depthLive === b.depthLive);
 
-function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, depthLive, onLastPrice, liveMark }) {
+function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, onLevelDragEnd, depth, depthLive, onLastPrice, liveMark }) {
   const [centerTab, setCenterTab] = useState("chart");
   const [chartSplitDepth, setChartSplitDepth] = useState(false);
 
@@ -245,6 +343,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, depth, d
           pairSnapshot={pairSnapshot}
           isFutures={isFutures}
           levels={levels}
+          onLevelDragEnd={onLevelDragEnd}
           onLastPrice={onLastPrice}
           liveMark={liveMark}
           depth={depth}

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { initTelegram } from "../../lib/telegram";
+import { fmtPrice } from "../../data/markets";
+import { signed } from "../../lib/format";
+import { initTelegram, haptic, hapticSuccess } from "../../lib/telegram";
+import { renderPnLCard, sharePnLImage } from "../../lib/sharePnL";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 import { useMexcBook } from "../../hooks/useMexcBook";
 import { useChartPair } from "../../lib/chartPair";
@@ -8,15 +11,26 @@ import MarketCenter from "./MarketCenter";
 import MarketBookColumn from "./MarketBookColumn";
 import FuturesOrderPanel from "./FuturesOrderPanel";
 import BottomDock from "./BottomDock";
+import PositionBanner from "./PositionBanner";
+import StickyTradeBar from "./StickyTradeBar";
+import OrderSheet from "./OrderSheet";
+import PriceAlertSheet from "./PriceAlertSheet";
 import { setLiveMark } from "../../lib/liveMarks";
+import { usePaper } from "../../paper/PaperContext";
+import { positionPnl } from "../../paper/services";
+import { isDemoMode } from "../../lib/demoMode";
 
-/** Bybit Pro–раскладка (mobile-first): шапка → график → стакан+лента | ордер → dock позиций. */
-export default function FuturesTerminal({ pair, positions, onOpenPicker, notify }) {
+export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, demo: demoProp }) {
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
   const { pairKey, snapshot } = useChartPair(pair, "futures");
+  const { run, busy, orders: pendingOrdersFromCtx } = usePaper();
   const openPositions = positions || [];
   const [lastPrice, setLastPrice] = useState(null);
   const [bookPick, setBookPick] = useState(null);
+  const [orderSheet, setOrderSheet] = useState(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [levelConfirm, setLevelConfirm] = useState(null);
+  const demo = demoProp ?? isDemoMode();
 
   const pairLive = useMemo(() => {
     if (!pair) return pair;
@@ -24,6 +38,49 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
     if (Math.abs(pair.price - px) / pair.price < 0.0000001) return pair;
     return { ...pair, price: px };
   }, [pair, lastPrice, bookMark]);
+
+  const openPos = useMemo(
+    () => openPositions.find((p) => p.symbol === pair?.symbol || p.contractBase === pair?.contractBase),
+    [openPositions, pair?.symbol, pair?.contractBase],
+  );
+
+  const pendingOrders = pendingOrdersFromCtx ?? [];
+
+  const levels = useMemo(() => {
+    const out = [];
+    if (openPos) {
+      const { grossPnl, pnl } = positionPnl(openPos);
+      out.push({
+        id: "entry",
+        price: Number(openPos.entry),
+        label: "Вход",
+        caption: `${signed(pnl)}`,
+        color: "#60A5FA",
+        draggable: false,
+      });
+      if (openPos.liq > 0) {
+        out.push({ id: "liq", price: Number(openPos.liq), label: "Liq", color: "#F97316", draggable: false });
+      }
+      if (openPos.tp) {
+        out.push({ id: "tp", price: Number(openPos.tp), label: "TP", color: "#22C55E", draggable: true, kind: "tp" });
+      }
+      if (openPos.sl) {
+        out.push({ id: "sl", price: Number(openPos.sl), label: "SL", color: "#EF4444", draggable: true, kind: "sl" });
+      }
+    }
+    for (const o of pendingOrders) {
+      if (o.symbol !== pair?.symbol && o.contractBase !== pair?.contractBase) continue;
+      if (!(o.limitPrice > 0)) continue;
+      out.push({
+        id: `ord-${o.id}`,
+        price: Number(o.limitPrice),
+        label: `L ${Number(o.qty || 0).toFixed(3)}`,
+        color: "#64748B",
+        draggable: false,
+      });
+    }
+    return out;
+  }, [openPos, pendingOrders, pair?.symbol, pair?.contractBase]);
 
   const onLastPrice = useCallback((p) => {
     if (p > 0) setLastPrice(p);
@@ -42,30 +99,90 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
     if (pair?.base && px > 0) setLiveMark(pair.base, px);
   }, [pair?.base, bookMark, lastPrice, pair?.price]);
 
-  const levels = useMemo(() => {
-    const pos = openPositions.find((p) => p.symbol === pair.symbol || p.contractBase === pair.contractBase);
-    if (!pos) return [];
-    return [
-      { price: Number(pos.entry), label: "Вход", color: "#60A5FA" },
-      pos.tp ? { price: Number(pos.tp), label: "TP", color: "#22C55E" } : null,
-      pos.sl ? { price: Number(pos.sl), label: "SL", color: "#EF4444" } : null,
-    ].filter(Boolean);
-  }, [openPositions, pair?.symbol, pair?.contractBase]);
+  const handleLevelDragEnd = useCallback(
+    (level, newPrice) => {
+      if (!level.draggable || !(newPrice > 0)) return;
+      setLevelConfirm({ level, newPrice });
+    },
+    [],
+  );
+
+  const commitLevel = async () => {
+    if (!levelConfirm || !openPos) return;
+    const { level, newPrice } = levelConfirm;
+    const tp = level.kind === "tp" ? newPrice : openPos.tp;
+    const sl = level.kind === "sl" ? newPrice : openPos.sl;
+    const r = await run("updateTpsl", { positionId: openPos.id, tp: tp || null, sl: sl || null });
+    setLevelConfirm(null);
+    if (r.ok) {
+      hapticSuccess();
+      notify?.(`${level.label} → ${fmtPrice(newPrice)}`);
+    } else notify?.(r.error || "Не удалось изменить уровень");
+  };
+
+  const reversePos = async () => {
+    if (!openPos) return;
+    const r = await run("closeFutures", { positionId: openPos.id, pct: 100 });
+    if (!r.ok) return notify?.(r.error);
+    await run("openFutures", {
+      base: pair.base,
+      contractBase: pair.contractBase,
+      mult: pair.mult,
+      side: openPos.side === "long" ? "short" : "long",
+      leverage: openPos.leverage,
+      margin: openPos.margin,
+    });
+    notify?.(`${pair.contractBase} reverse`);
+  };
+
+  const sharePos = async ({ position, pnl, roe, mark }) => {
+    try {
+      const url = await renderPnLCard({
+        symbol: position.symbol,
+        side: position.side === "long" ? "Long" : "Short",
+        leverage: position.leverage,
+        roePct: roe,
+        entry: fmtPrice(position.entry),
+        exit: fmtPrice(mark),
+        pnlUsdt: pnl,
+      });
+      const ok = await sharePnLImage(url);
+      if (!ok) notify?.("Сохраните скриншот — шеринг недоступен в этом клиенте");
+    } catch {
+      notify?.("Не удалось создать карточку");
+    }
+  };
 
   if (!pair?.base) return null;
+  const markPx = bookMark ?? lastPrice ?? pair.price;
 
   return (
     <div
-      className="-mx-4 flex flex-col overscroll-contain"
+      className="-mx-4 flex flex-col overscroll-contain pb-24 md:pb-0"
       style={{ background: TERMINAL.bg, color: TERMINAL.text, touchAction: "pan-y" }}
     >
+      {demo ? (
+        <div className="bg-amber-500/90 py-1 text-center text-[10px] font-bold uppercase tracking-wide text-ink">ДЕМО</div>
+      ) : null}
       <InstrumentBar
         pair={pair}
         isFutures
         onOpenPicker={onOpenPicker}
-        lastPrice={lastPrice ?? bookMark ?? pair.price}
+        onCyclePair={onCyclePair}
+        onAlerts={() => setAlertsOpen(true)}
+        lastPrice={markPx}
         markPrice={bookMark ?? pair.markPrice ?? pair.price}
       />
+      {openPos ? (
+        <PositionBanner
+          position={openPos}
+          onClose={() => run("closeFutures", { positionId: openPos.id, pct: 100 }).then((r) => r.ok && notify?.("Позиция закрыта"))}
+          onTpsl={() => notify?.("TP/SL — вкладка Позиции или перетащите линию на графике")}
+          onReverse={reversePos}
+          onShare={sharePos}
+        />
+      ) : null}
+
       <section className="border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
         <MarketCenter
           pair={pairLive}
@@ -73,6 +190,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
           pairSnapshot={snapshot}
           isFutures
           levels={levels}
+          onLevelDragEnd={handleLevelDragEnd}
           onLastPrice={onLastPrice}
           liveMark={bookMark}
           depth={depth}
@@ -81,7 +199,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
       </section>
 
       <section
-        className="grid min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2"
+        className="hidden min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2 md:grid"
         style={{ ...terminalBorderStyle, borderBottomWidth: 1, background: TERMINAL.bg }}
       >
         <div className="col-span-5 flex min-h-[280px] min-w-0 flex-col">
@@ -91,9 +209,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
             trades={trades}
             live={bookLive}
             notify={notify}
-            onPickPrice={(pick) => {
-              setBookPick({ ...pick, at: Date.now() });
-            }}
+            onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
           />
         </div>
         <div className="col-span-7 min-w-0">
@@ -101,7 +217,53 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
         </div>
       </section>
 
+      <section className="grid min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2 md:hidden" style={{ borderBottomWidth: 1 }}>
+        <div className="col-span-12">
+          <MarketBookColumn
+            pair={pairLive}
+            depth={depth}
+            trades={trades}
+            live={bookLive}
+            notify={notify}
+            onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
+          />
+        </div>
+      </section>
+
       <BottomDock notify={notify} filterSymbol={null} />
+
+      <StickyTradeBar
+        price={markPx}
+        onLong={() => setOrderSheet("long")}
+        onShort={() => setOrderSheet("short")}
+      />
+      <OrderSheet
+        open={!!orderSheet}
+        side={orderSheet || "long"}
+        onClose={() => setOrderSheet(null)}
+        pair={pairLive}
+        notify={notify}
+        bookPick={bookPick}
+      />
+      <PriceAlertSheet open={alertsOpen} onClose={() => setAlertsOpen(false)} symbol={pair.symbol} markPrice={markPx} />
+
+      {levelConfirm ? (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/65 p-3">
+          <div className="w-full max-w-sm rounded-xl border border-line/60 bg-card p-4">
+            <p className="text-sm text-white">
+              Изменить {levelConfirm.level.label} на {fmtPrice(levelConfirm.newPrice)}?
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" className="rounded-lg bg-ink py-2 text-xs" onClick={() => setLevelConfirm(null)}>
+                Отмена
+              </button>
+              <button type="button" className="rounded-lg bg-accent py-2 text-xs font-semibold text-white" disabled={busy} onClick={commitLevel}>
+                Подтвердить
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

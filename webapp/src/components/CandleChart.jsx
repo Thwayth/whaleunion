@@ -29,7 +29,9 @@ import {
 } from "../lib/chartPriceScale";
 import { DEFAULT_TIME_ZOOM, zoomFromTimeDrag } from "../lib/chartTimeScale";
 import { duration as fmtDuration } from "../lib/format";
+import { toHeikinAshi } from "../lib/heikinAshi";
 import { haptic } from "../lib/telegram";
+import { vwap as vwapSeries } from "../lib/chartIndicators";
 import ChartIndicatorToggles, { loadChartInd } from "./chart/ChartIndicatorToggles";
 import { TERMINAL } from "./terminal/terminalTheme";
 
@@ -186,6 +188,11 @@ function CandleChart({
   chartInd,
   onChartIndChange,
   hideIndToggles = false,
+  chartType = "candle",
+  onLevelDragEnd,
+  userLines = [],
+  drawHLineMode = false,
+  onAddUserLine,
 }) {
   const [indInternal, setIndInternal] = useState(loadChartInd);
   const ind = chartInd ?? indInternal;
@@ -234,7 +241,13 @@ function CandleChart({
   zoomRef.current = zoom;
   widthRef.current = width;
 
-  const series = useMemo(() => (Array.isArray(candles) ? candles : []), [candles]);
+  const series = useMemo(() => {
+    const c = Array.isArray(candles) ? candles : [];
+    if (chartType === "heikin") return toHeikinAshi(c);
+    return c;
+  }, [candles, chartType]);
+  const levelDrag = useRef(null);
+  const [dragLevelPrice, setDragLevelPrice] = useState(null);
 
   const commitManualDomain = useCallback((next) => {
     manualDomainRef.current = next;
@@ -433,6 +446,7 @@ function CandleChart({
   const sarAll = useMemo(() => parabolicSar(highsAll, lowsAll), [highsAll, lowsAll]);
   const volMa5 = useMemo(() => sma(volsAll, 5), [volsAll]);
   const volMa10 = useMemo(() => sma(volsAll, 10), [volsAll]);
+  const vwapAll = useMemo(() => vwapSeries(series), [series]);
 
   const win = useMemo(() => chartWindow(series, zoom, pan), [series, zoom, pan]);
   const { start, slots, slotCount, windowStart, view } = win;
@@ -522,6 +536,7 @@ function CandleChart({
     const sarVals = slots.map((_, i) => sarAll[gi(i)]);
     const vMa5 = slots.map((_, i) => volMa5[gi(i)]);
     const vMa10 = slots.map((_, i) => volMa10[gi(i)]);
+    const vwapVals = slots.map((_, i) => vwapAll[gi(i)]);
     let macdMax = 1e-9;
     if (HAS_MACD) {
       for (const v of macdHist) if (v != null) macdMax = Math.max(macdMax, Math.abs(v));
@@ -569,6 +584,7 @@ function CandleChart({
       myRsi,
       vMa5,
       vMa10,
+      vwapVals,
     };
   }, [
     view,
@@ -581,6 +597,7 @@ function CandleChart({
     macdAll,
     volMa5,
     volMa10,
+    vwapAll,
     start,
     slotCount,
     windowStart,
@@ -809,6 +826,13 @@ function CandleChart({
             }
             return;
           }
+          if (levelDrag.current && geo) {
+            const p = geo.priceAt(Math.min(Math.max(py, PAD_TOP), VOL_TOP - 2));
+            levelDrag.current.lastPrice = p;
+            setDragLevelPrice({ id: levelDrag.current.level.id, price: p });
+            dragged.current = true;
+            return;
+          }
           if (dragPan.current && !rulerMode && e.pointerType !== "touch") {
             const dx = e.clientX - dragPan.current.x;
             dragPan.current.x = e.clientX;
@@ -878,6 +902,10 @@ function CandleChart({
             const p1 = geo.priceAt(py);
             const i1 = indexAt(px);
             setMeasure({ p1, p2: p1, i1, i2: i1 });
+          } else if (drawHLineMode && zone.startsWith("plot") && e.button === 0) {
+            const p = geo.priceAt(Math.min(Math.max(py, PAD_TOP), VOL_TOP - 2));
+            onAddUserLine?.(p);
+            haptic("light");
           } else if (!rulerMode && e.button === 0 && e.pointerType !== "touch" && zone.startsWith("plot")) {
             dragPan.current = {
               x: e.clientX,
@@ -889,6 +917,14 @@ function CandleChart({
           if (zone === "plot" || zone === "plotPrice") onPointer(e);
         }}
         onPointerUp={(e) => {
+          if (levelDrag.current && onLevelDragEnd) {
+            const { level, lastPrice } = levelDrag.current;
+            if (lastPrice > 0 && Math.abs(lastPrice - level.price) > level.price * 1e-8) {
+              onLevelDragEnd(level, lastPrice);
+            }
+            levelDrag.current = null;
+            setDragLevelPrice(null);
+          }
           dragPan.current = null;
           priceAxisDrag.current = null;
           timeAxisDrag.current = null;
@@ -988,6 +1024,7 @@ function CandleChart({
         {ind.ma14 && <path d={maPath(geo.ma14)} fill="none" stroke={MA14} strokeWidth={1.2} opacity={0.9} />}
         {ind.ma28 && <path d={maPath(geo.ma28)} fill="none" stroke={MA28} strokeWidth={1.2} opacity={0.9} />}
         {ind.ema12 && <path d={maPath(geo.ema12)} fill="none" stroke={EMA12} strokeWidth={1.2} opacity={0.9} />}
+        {ind.vwap && <path d={maPath(geo.vwapVals)} fill="none" stroke="#E879F9" strokeWidth={1.3} opacity={0.9} />}
 
         {ind.lineChart ? (
           <path
@@ -1051,15 +1088,46 @@ function CandleChart({
           </g>
         )}
 
-        {levels.filter((l) => l?.price > 0).map((l) => (
-          <g key={l.label}>
-            <line x1={0} x2={geo.plotW} y1={geo.y(l.price)} y2={geo.y(l.price)} stroke={l.color} strokeDasharray="4 2" strokeOpacity={0.7} />
-            <rect x={4} y={geo.y(l.price) - 8} width={32} height={14} rx={2} fill={l.color} />
-            <text x={20} y={geo.y(l.price) + 2.5} textAnchor="middle" fontSize="9" fontWeight="600" fill={TERMINAL.bg}>
-              {l.label}
-            </text>
-          </g>
-        ))}
+        {userLines.map((p, idx) =>
+          p > 0 ? (
+            <g key={`ul${idx}`} pointerEvents="none">
+              <line x1={0} x2={geo.plotW} y1={geo.y(p)} y2={geo.y(p)} stroke="#A78BFA" strokeDasharray="6 3" strokeOpacity={0.8} />
+            </g>
+          ) : null,
+        )}
+        {levels.filter((l) => l?.price > 0).map((l) => {
+          const price = dragLevelPrice?.id === l.id ? dragLevelPrice.price : l.price;
+          const ly = geo.y(price);
+          return (
+            <g key={l.id || l.label}>
+              <line x1={0} x2={geo.plotW} y1={ly} y2={ly} stroke={l.color} strokeDasharray="4 2" strokeOpacity={0.85} />
+              <rect x={4} y={ly - 8} width={Math.max(32, (l.caption ? 56 : 32))} height={14} rx={2} fill={l.color} />
+              <text x={20} y={ly + 2.5} textAnchor="middle" fontSize="9" fontWeight="600" fill={TERMINAL.bg}>
+                {l.label}
+                {l.caption ? ` ${l.caption}` : ""}
+              </text>
+              {l.draggable ? (
+                <rect
+                  x={0}
+                  y={ly - 10}
+                  width={geo.plotW}
+                  height={20}
+                  fill="transparent"
+                  style={{ cursor: "ns-resize" }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    levelDrag.current = { level: l, lastPrice: price };
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                />
+              ) : null}
+            </g>
+          );
+        })}
 
         {markPx != null && markDiffers && markPx >= geo.min && markPx <= geo.max && (
           <g pointerEvents="none">

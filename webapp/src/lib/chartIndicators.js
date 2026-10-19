@@ -155,3 +155,16 @@ export function rsi(values, period = 14) {
   }
   return out;
 }
+
+/** VWAP по свечам (typical price × volume). */
+export function vwap(candles) {
+  let cumVol = 0;
+  let cumPv = 0;
+  return candles.map((c) => {
+    const tp = (c.h + c.l + c.c) / 3;
+    const v = c.v || 0;
+    cumVol += v;
+    cumPv += tp * v;
+    return cumVol > 0 ? cumPv / cumVol : null;
+  });
+}
