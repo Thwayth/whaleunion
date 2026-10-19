@@ -35,11 +35,12 @@ const DEFAULT_ZOOM = DEFAULT_TIME_ZOOM;
 const AXIS_BTN_H = 22;
 const SVG_TIME_PAD = 18;
 
-function chartHitZone(px, py, plotW, priceH, timeY0, svgH) {
-  if (px >= plotW && py < priceH - AXIS_BTN_H) return "priceAxis";
-  if (px >= plotW && py >= priceH - AXIS_BTN_H && py < priceH) return "priceAuto";
+function chartHitZone(px, py, plotW, pricePaneBottom, timeY0, svgH) {
+  if (px >= plotW && py < pricePaneBottom - AXIS_BTN_H) return "priceAxis";
+  if (px >= plotW && py >= pricePaneBottom - AXIS_BTN_H && py < pricePaneBottom) return "priceAuto";
+  if (px >= plotW && py >= pricePaneBottom && py < timeY0) return "priceAxisTail";
   if (py >= timeY0 && py <= svgH) return "timeAxis";
-  if (px <= plotW && py <= priceH) return "plotPrice";
+  if (px <= plotW && py <= pricePaneBottom) return "plotPrice";
   if (px <= plotW) return "plot";
   return "other";
 }
@@ -61,8 +62,9 @@ function layout(height = DEFAULT_H, ind = {}) {
   const macdH = ind.macd ? Math.max(50, Math.round(h * 0.14)) : 0;
   const rsiH = ind.rsi ? Math.max(46, Math.round(h * 0.12)) : 0;
   const core = h - macdH - rsiH;
-  const priceH = Math.round(core * 0.66);
-  const volTop = Math.round(core * 0.72);
+  const volBand = Math.max(52, Math.round(core * 0.2));
+  const volTop = core - volBand;
+  const priceH = volTop;
   const macdTop = ind.macd ? core + 4 : 0;
   const macdBottom = ind.macd ? core + macdH - 4 : core;
   const rsiTop = ind.rsi ? (ind.macd ? macdBottom + 4 : core + 4) : 0;
@@ -701,8 +703,8 @@ function CandleChart({
           const rect = e.currentTarget.getBoundingClientRect();
           const px = e.clientX - rect.left;
           const py = e.clientY - rect.top;
-          const zone = chartHitZone(px, py, geo.plotW, PRICE_H, timeAxisY0, svgH);
-          if (zone === "priceAxis") setChartCursor("ns-resize");
+          const zone = chartHitZone(px, py, geo.plotW, VOL_TOP, timeAxisY0, svgH);
+          if (zone === "priceAxis" || zone === "priceAxisTail") setChartCursor("ns-resize");
           else if (zone === "timeAxis") setChartCursor("ew-resize");
           else setChartCursor("crosshair");
 
@@ -773,7 +775,7 @@ function CandleChart({
           const rect = e.currentTarget.getBoundingClientRect();
           const px = e.clientX - rect.left;
           const py = e.clientY - rect.top;
-          const zone = chartHitZone(px, py, geo.plotW, PRICE_H, timeAxisY0, svgH);
+          const zone = chartHitZone(px, py, geo.plotW, VOL_TOP, timeAxisY0, svgH);
 
           if (zone === "priceAuto" && e.button === 0) {
             enableAutoScale();
@@ -789,7 +791,7 @@ function CandleChart({
             ) {
               return;
             }
-            const anchor = geo.priceAt(Math.min(Math.max(py, PAD_TOP), PRICE_H - 1));
+            const anchor = geo.priceAt(Math.min(Math.max(py, PAD_TOP), VOL_TOP - 1));
             priceAxisDrag.current = { y: e.clientY, min: geo.min, max: geo.max, anchor };
             return;
           }
@@ -877,7 +879,7 @@ function CandleChart({
             x1={geo.x(i)}
             x2={geo.x(i)}
             y1={PAD_TOP}
-            y2={CORE}
+            y2={VOL_TOP}
             stroke={GRID}
             strokeOpacity={0.35}
           />
@@ -1039,7 +1041,7 @@ function CandleChart({
           </text>
         )}
         {marketPx < geo.min && (
-          <text x={geo.plotW + AXIS_W / 2} y={PRICE_H - 2} textAnchor="middle" fontSize="9" fill={DOWN} className="tabular-nums">
+          <text x={geo.plotW + AXIS_W / 2} y={VOL_TOP - 2} textAnchor="middle" fontSize="9" fill={DOWN} className="tabular-nums">
             ▼ {fmtPrice(marketPx)}
           </text>
         )}
@@ -1148,9 +1150,17 @@ function CandleChart({
           x={geo.plotW}
           y={0}
           width={AXIS_W}
-          height={PRICE_H - AXIS_BTN_H}
-          fill={TERMINAL.chartBg}
-          fillOpacity={0.01}
+          height={CORE}
+          fill={TERMINAL.card}
+          fillOpacity={0.35}
+        />
+        <line x1={geo.plotW} x2={geo.plotW} y1={0} y2={CORE} stroke={TERMINAL.borderSolid} strokeWidth={1} />
+        <rect
+          x={geo.plotW}
+          y={0}
+          width={AXIS_W}
+          height={VOL_TOP - AXIS_BTN_H}
+          fill="transparent"
           style={{ cursor: "ns-resize" }}
         />
         <rect
@@ -1174,7 +1184,7 @@ function CandleChart({
         >
           <rect
             x={geo.plotW + 4}
-            y={PRICE_H - AXIS_BTN_H + 3}
+            y={VOL_TOP - AXIS_BTN_H + 3}
             width={AXIS_W - 8}
             height={AXIS_BTN_H - 6}
             rx={4}
@@ -1184,7 +1194,7 @@ function CandleChart({
           />
           <text
             x={geo.plotW + AXIS_W / 2}
-            y={PRICE_H - 7}
+            y={VOL_TOP - 7}
             textAnchor="middle"
             fontSize="11"
             fontWeight="700"
