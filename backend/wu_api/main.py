@@ -1259,6 +1259,10 @@ async def paper_open_position(
     effective_cap = min(500, cap if cap is not None else (db_cap if db_cap is not None else 500))
     if body.leverage > effective_cap:
         raise HTTPException(400, f"Плечо выше max ({effective_cap}×)")
+    from wu_api import leverage_brackets as lev_brackets
+
+    mark = mexc.futures_mark_price(body.instrument.split("-")[0])
+    lev_brackets.assert_leverage_for_margin(body.leverage, body.margin, mark)
     result = await _provider().open_position(
         account_id, key, body.instrument, body.side, body.leverage, body.margin, body.tp, body.sl
     )
@@ -1281,6 +1285,26 @@ async def paper_perp_limit_order(
     effective_cap = min(500, cap if cap is not None else (db_cap if db_cap is not None else 500))
     if body.leverage > effective_cap:
         raise HTTPException(400, f"Плечо выше max ({effective_cap}×)")
+    from wu_api import leverage_brackets as lev_brackets
+
+    mark = mexc.futures_mark_price(body.instrument.split("-")[0])
+    lev_brackets.assert_leverage_for_margin(body.leverage, body.margin, mark)
+    if body.type == "limit" and body.limitPrice is not None and mark and mark > 0:
+        lp = float(body.limitPrice)
+        lo, hi = mark * 0.9, mark * 1.1
+        if lp < lo or lp > hi:
+            raise HTTPException(
+                400,
+                f"Цена должна быть в пределах {lo:.1f} – {hi:.1f}",
+            )
+    if body.type == "conditional" and body.triggerPrice is not None and mark and mark > 0:
+        tp = float(body.triggerPrice)
+        lo, hi = mark * 0.9, mark * 1.1
+        if tp < lo or tp > hi:
+            raise HTTPException(
+                400,
+                f"Trigger должен быть в пределах {lo:.1f} – {hi:.1f}",
+            )
     if body.type == "conditional":
         result = await _provider().place_perp_conditional(
             account_id,
