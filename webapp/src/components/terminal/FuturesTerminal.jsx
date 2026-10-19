@@ -15,6 +15,7 @@ import PositionBanner from "./PositionBanner";
 import StickyTradeBar from "./StickyTradeBar";
 import OrderSheet from "./OrderSheet";
 import PriceAlertSheet from "./PriceAlertSheet";
+import BottomSheet from "../ui/BottomSheet";
 import { setLiveMark } from "../../lib/liveMarks";
 import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
@@ -158,7 +159,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
 
   return (
     <div
-      className="-mx-4 flex flex-col overscroll-contain pb-24 md:pb-0"
+      className="-mx-4 flex flex-col overscroll-contain pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-0"
       style={{ background: TERMINAL.bg, color: TERMINAL.text, touchAction: "pan-y" }}
     >
       {demo ? (
@@ -169,7 +170,10 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         isFutures
         onOpenPicker={onOpenPicker}
         onCyclePair={onCyclePair}
-        onAlerts={() => setAlertsOpen(true)}
+        onAlerts={() => {
+          setOrderSheet(null);
+          setAlertsOpen(true);
+        }}
         lastPrice={markPx}
         markPrice={bookMark ?? pair.markPrice ?? pair.price}
       />
@@ -234,8 +238,14 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
 
       <StickyTradeBar
         price={markPx}
-        onLong={() => setOrderSheet("long")}
-        onShort={() => setOrderSheet("short")}
+        onLong={() => {
+          setAlertsOpen(false);
+          setOrderSheet("long");
+        }}
+        onShort={() => {
+          setAlertsOpen(false);
+          setOrderSheet("short");
+        }}
       />
       <OrderSheet
         open={!!orderSheet}
@@ -245,25 +255,43 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         notify={notify}
         bookPick={bookPick}
       />
-      <PriceAlertSheet open={alertsOpen} onClose={() => setAlertsOpen(false)} symbol={pair.symbol} markPrice={markPx} />
+      <PriceAlertSheet
+        open={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        symbol={pair.symbol}
+        markPrice={markPx}
+        notify={notify}
+      />
 
-      {levelConfirm ? (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/65 p-3">
-          <div className="w-full max-w-sm rounded-xl border border-line/60 bg-card p-4">
-            <p className="text-sm text-white">
-              Изменить {levelConfirm.level.label} на {fmtPrice(levelConfirm.newPrice)}?
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" className="rounded-lg bg-ink py-2 text-xs" onClick={() => setLevelConfirm(null)}>
+      <BottomSheet
+        open={!!levelConfirm}
+        onClose={() => setLevelConfirm(null)}
+        title="Подтверждение"
+        zIndex={75}
+        footer={
+          levelConfirm ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="rounded-lg bg-ink py-2.5 text-xs" onClick={() => setLevelConfirm(null)}>
                 Отмена
               </button>
-              <button type="button" className="rounded-lg bg-accent py-2 text-xs font-semibold text-white" disabled={busy} onClick={commitLevel}>
+              <button
+                type="button"
+                className="rounded-lg bg-accent py-2.5 text-xs font-semibold text-white"
+                disabled={busy}
+                onClick={commitLevel}
+              >
                 Подтвердить
               </button>
             </div>
-          </div>
-        </div>
-      ) : null}
+          ) : null
+        }
+      >
+        {levelConfirm ? (
+          <p className="text-sm text-white">
+            Изменить {levelConfirm.level.label} на {fmtPrice(levelConfirm.newPrice)}?
+          </p>
+        ) : null}
+      </BottomSheet>
     </div>
   );
 }

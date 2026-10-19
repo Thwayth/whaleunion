@@ -96,3 +96,11 @@ export function atChartLeftEdge(candles, zoom, pan, slack = 1) {
   const panMax = maxPan(candles, zoom);
   return pan >= panMax - slack;
 }
+
+/** Осталось мало баров слева от окна — пора подгружать историю (как barsBefore в lightweight-charts). */
+export function nearHistoryLeft(candles, zoom, pan, threshold = 100) {
+  const n = candles?.length || 0;
+  if (n < 2) return false;
+  const w = chartWindow(candles, zoom, pan);
+  return w.start < threshold;
+}

@@ -159,6 +159,12 @@ async def refresh() -> dict[str, Any]:
             except (TypeError, ValueError):
                 lev = 50
             lev_by_symbol[base] = max(1, min(lev, 500))
+            try:
+                cs = float(item.get("contractSize") or item.get("contract_size") or 0)
+                if cs > 0:
+                    _contract_size_by_base[base] = cs
+            except (TypeError, ValueError):
+                pass
 
     def _fut_base(sym: str) -> tuple[str, float]:
         raw = sym.replace("_USDT", "")
@@ -373,6 +379,15 @@ def _parse_levels(raw, side: str, limit: int = 12) -> list[dict]:
     return out
 
 
+def _depth_size_coin(contract_base: str, raw_size: float) -> float:
+    """MEXC futures depth volume — контракты → монеты (contractSize из detail)."""
+    key = contract_base
+    cs = _contract_size_by_base.get(key) or _contract_size_by_base.get(key[4:] if key.startswith("1000") else key)
+    if not cs or cs <= 0:
+        cs = 0.0001 if contract_base in ("BTC", "1000BTC") else 0.01 if contract_base == "ETH" else 1.0
+    return raw_size * cs
+
+
 async def get_depth(kind: str, base: str, contract_base: str, limit: int = 12) -> dict:
     aiohttp = __import__("aiohttp")
     limit = max(5, min(limit, 50))
@@ -385,6 +400,9 @@ async def get_depth(kind: str, base: str, contract_base: str, limit: int = 12) -
             data = raw.get("data") or {}
             asks = _parse_levels(data.get("asks"), "ask", limit)
             bids = _parse_levels(data.get("bids"), "bid", limit)
+            for side in (asks, bids):
+                for row in side:
+                    row["size"] = _depth_size_coin(contract_base, row["size"])
         else:
             sym = f"{base}USDT"
             raw = await _fetch_json(session, f"https://api.mexc.com/api/v3/depth?symbol={sym}&limit={limit}")
@@ -395,20 +413,34 @@ async def get_depth(kind: str, base: str, contract_base: str, limit: int = 12) -
 
 _KLINE_TF_FUTURES = {
     "1m": "Min1",
+    "3m": "Min3",
     "5m": "Min5",
     "15m": "Min15",
+    "30m": "Min30",
     "1h": "Min60",
+    "2h": "Hour2",
     "4h": "Hour4",
+    "6h": "Hour6",
+    "12h": "Hour12",
     "1d": "Day1",
+    "1w": "Week1",
 }
 _KLINE_TF_SPOT = {
     "1m": "1m",
+    "3m": "3m",
     "5m": "5m",
     "15m": "15m",
+    "30m": "30m",
     "1h": "1h",
+    "2h": "2h",
     "4h": "4h",
+    "6h": "6h",
+    "12h": "12h",
     "1d": "1d",
+    "1w": "1w",
 }
+
+_contract_size_by_base: dict[str, float] = {}
 
 
 def _candles_from_futures_kline(data: dict, mult: float = 1.0) -> list[dict]:
@@ -462,7 +494,7 @@ async def get_klines(
     start_ms: int | None = None,
 ) -> dict:
     aiohttp = __import__("aiohttp")
-    limit = max(20, min(int(limit), 500))
+    limit = max(20, min(int(limit), 1000))
     m = float(mult) if mult and mult > 0 else 1.0
     async with aiohttp.ClientSession(headers={"User-Agent": "WhaleUnion/1.0"}) as session:
         if kind == "futures":
@@ -522,7 +554,15 @@ async def get_trades(kind: str, base: str, contract_base: str, limit: int = 20) 
                     side = "buy" if int(row.get("T") or 0) == 1 else "sell"
                 except (TypeError, ValueError):
                     continue
-                items.append({"price": price, "qty": qty, "side": side})
+                ts = row.get("t") or row.get("T") or row.get("time")
+                try:
+                    ts_ms = int(float(ts))
+                    if ts_ms < 1e12:
+                        ts_ms *= 1000
+                except (TypeError, ValueError):
+                    ts_ms = int(time.time() * 1000)
+                coin_qty = _depth_size_coin(contract_base, qty)
+                items.append({"price": price, "qty": coin_qty, "side": side, "ts": ts_ms})
         else:
             sym = f"{base}USDT"
             rows = await _fetch_json(session, f"https://api.mexc.com/api/v3/trades?symbol={sym}&limit={limit}")
@@ -534,5 +574,12 @@ async def get_trades(kind: str, base: str, contract_base: str, limit: int = 20) 
                     side = "buy" if row.get("isBuyerMaker") is False else "sell"
                 except (TypeError, ValueError):
                     continue
-                items.append({"price": price, "qty": qty, "side": side})
+                ts = row.get("time") or row.get("T")
+                try:
+                    ts_ms = int(ts)
+                    if ts_ms < 1e12:
+                        ts_ms *= 1000
+                except (TypeError, ValueError):
+                    ts_ms = int(time.time() * 1000)
+                items.append({"price": price, "qty": qty, "side": side, "ts": ts_ms})
     return {"symbol": sym, "items": items, "source": "MEXC"}

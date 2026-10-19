@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
 import {
-  atChartLeftEdge,
+  nearHistoryLeft,
   barIndexAtPlotX,
   chartWindow,
   clampPan,
@@ -232,6 +232,8 @@ function CandleChart({
   const [measure, setMeasure] = useState(null);
   const dragPan = useRef(null);
   const touchPan = useRef(null);
+  const longPressRef = useRef(null);
+  const touchGestureRef = useRef(null);
   const dragged = useRef(false);
   const historyReqRef = useRef(false);
   const panRef = useRef(pan);
@@ -313,8 +315,21 @@ function CandleChart({
           xPrev: e.touches[0].clientX,
           y0: e.touches[0].clientY,
           domain0: { ...domainLiveRef.current },
+          horiz: false,
         };
-        e.preventDefault();
+        touchGestureRef.current = null;
+        if (px <= plot && py <= priceHRef.current) {
+          longPressRef.current = setTimeout(() => {
+            const i = barIndexAtPlotX(
+              chartWindow(series, zoomRef.current, panRef.current).windowStart,
+              chartWindow(series, zoomRef.current, panRef.current).slotCount,
+              plot,
+              px,
+            );
+            setHover(i);
+            haptic("light");
+          }, 420);
+        }
       }
       if (e.touches.length === 2) {
         const x0 = e.touches[0].clientX - rect.left;
@@ -347,25 +362,44 @@ function CandleChart({
     };
     const onTouchMove = (e) => {
       if (e.touches.length === 1 && touchPan.current && !rulerMode) {
-        e.preventDefault();
         const x = e.touches[0].clientX;
         const y = e.touches[0].clientY;
         const dx = x - touchPan.current.xPrev;
-        touchPan.current.xPrev = x;
         const dy = y - touchPan.current.y0;
-        const px = e.touches[0].clientX - el.getBoundingClientRect().left;
-        const py = e.touches[0].clientY - el.getBoundingClientRect().top;
-        if (Math.abs(dx) > 1) {
+        const px = x - el.getBoundingClientRect().left;
+        const py = y - el.getBoundingClientRect().top;
+        const plot = plotW();
+        if (longPressRef.current && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+          clearTimeout(longPressRef.current);
+          longPressRef.current = null;
+        }
+        const onPriceAxis = px > plot;
+        if (!onPriceAxis) {
+          if (!touchGestureRef.current && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+            touchGestureRef.current = Math.abs(dx) >= Math.abs(dy) ? "horiz" : "vert";
+          }
+          if (touchGestureRef.current === "vert") {
+            touchPan.current = null;
+            return;
+          }
+        }
+        if (onPriceAxis || touchGestureRef.current === "horiz" || touchPan.current.horiz) {
+          e.preventDefault();
+          touchPan.current.horiz = true;
+        }
+        touchPan.current.xPrev = x;
+        if (Math.abs(dx) > 1 && (onPriceAxis || touchGestureRef.current === "horiz")) {
           dragged.current = true;
-          panByDx(dx);
+          if (!onPriceAxis) panByDx(dx);
         }
         if (
-          px <= plotW() &&
+          onPriceAxis &&
           py <= priceHRef.current &&
           !autoScaleRef.current &&
-          Math.abs(dy) > Math.abs(dx) * 1.4 &&
+          Math.abs(dy) > Math.abs(dx) * 0.6 &&
           Math.abs(dy) > 4
         ) {
+          e.preventDefault();
           dragged.current = true;
           const base = touchPan.current.domain0;
           const next = panPriceDomain(base.min, base.max, dy, innerPriceH());
@@ -398,7 +432,16 @@ function CandleChart({
       }
     };
     const onTouchEnd = () => {
+      if (longPressRef.current) {
+        clearTimeout(longPressRef.current);
+        longPressRef.current = null;
+      }
+      if (touchGestureRef.current !== "horiz") {
+        setHover(null);
+        setCrossPrice(null);
+      }
       touchPan.current = null;
+      touchGestureRef.current = null;
       pinchRef.current = null;
       pricePinchRef.current = null;
     };
@@ -453,7 +496,7 @@ function CandleChart({
 
   useEffect(() => {
     if (!loadOlder || !hasMoreHistory || historyLoading || historyReqRef.current) return;
-    if (!atChartLeftEdge(series, zoom, pan)) return;
+    if (!nearHistoryLeft(series, zoom, pan, 100)) return;
     historyReqRef.current = true;
     loadOlder()
       .then((added) => {
@@ -722,7 +765,6 @@ function CandleChart({
     });
   };
 
-  const priceScaleManual = !autoScale;
   const svgH = H + SVG_TIME_PAD;
   const crossIsLast = hover != null && isLiveSlot(activeIdx);
   const crossPx = crossPrice ?? shown.c;
@@ -734,7 +776,7 @@ function CandleChart({
     <div
       ref={wrapRef}
       className="relative select-none"
-      style={{ overscrollBehavior: "contain", background: TERMINAL.chartBg }}
+      style={{ overscrollBehavior: "contain", background: TERMINAL.chartBg, touchAction: "pan-y" }}
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 py-0.5" style={{ color: TERMINAL.muted }}>
         <div className="flex min-h-[22px] w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium tabular-nums">
@@ -777,14 +819,39 @@ function CandleChart({
 
       <div
         ref={chartAreaRef}
-        className="mt-6"
-        style={{ touchAction: "none", overscrollBehavior: "contain" }}
+        className="relative mt-6"
+        style={{ touchAction: "pan-y", overscrollBehavior: "contain" }}
       >
+      {historyLoading ? (
+        <div
+          className="pointer-events-none absolute left-2 top-8 z-20 flex items-center gap-1 rounded bg-black/50 px-2 py-0.5 text-[9px] text-slate-300"
+        >
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border border-slate-500 border-t-accent" />
+          История…
+        </div>
+      ) : null}
+      <button
+        type="button"
+        aria-label="Автомасштаб цены"
+        className="absolute bottom-7 z-20 rounded-md border px-1.5 py-0.5 text-[11px] font-bold shadow-sm"
+        style={{
+          right: 6,
+          borderColor: autoScale ? TERMINAL.ma14 : TERMINAL.borderSolid,
+          background: autoScale ? "rgba(59, 130, 246, 0.35)" : TERMINAL.chip,
+          color: autoScale ? TERMINAL.text : TERMINAL.muted,
+        }}
+        onClick={() => {
+          enableAutoScale();
+          haptic("light");
+        }}
+      >
+        A
+      </button>
       <svg
         width={width}
         height={svgH}
         className="block"
-        style={{ touchAction: "none", cursor: chartCursor }}
+        style={{ touchAction: "pan-y", cursor: chartCursor }}
         onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const px = e.clientX - rect.left;
@@ -1289,20 +1356,17 @@ function CandleChart({
           </g>
         )}
 
-        {timeMarks.map((i) => (
-          <text key={`t${i}`} x={geo.x(i)} y={H + 14} textAnchor="middle" fontSize="10" fill={AXIS}>
-            {slots[i] ? timeLabel(slots[i].t, tfId) : ""}
-          </text>
-        ))}
+        {timeMarks.map((i) => {
+          const x = geo.x(i);
+          const anchor = x < 28 ? "start" : x > geo.plotW - 28 ? "end" : "middle";
+          const tx = anchor === "start" ? 4 : anchor === "end" ? geo.plotW - 4 : x;
+          return (
+            <text key={`t${i}`} x={tx} y={H + 14} textAnchor={anchor} fontSize="11" fill={AXIS}>
+              {slots[i] ? timeLabel(slots[i].t, tfId) : ""}
+            </text>
+          );
+        })}
 
-        <rect
-          x={geo.plotW}
-          y={0}
-          width={AXIS_W}
-          height={svgH}
-          fill={TERMINAL.card}
-          fillOpacity={0.35}
-        />
         <line x1={geo.plotW} x2={geo.plotW} y1={0} y2={svgH} stroke={TERMINAL.borderSolid} strokeWidth={1} />
         <rect
           x={geo.plotW}
@@ -1321,46 +1385,12 @@ function CandleChart({
           fillOpacity={0.01}
           style={{ cursor: "ew-resize" }}
         />
-        <g
-          style={{ cursor: "pointer" }}
-          onPointerDown={stopTool}
-          onClick={(e) => {
-            stopTool(e);
-            if (dragged.current) return;
-            enableAutoScale();
-            haptic("light");
-          }}
-        >
-          <rect
-            x={geo.plotW + 4}
-            y={VOL_TOP - AXIS_BTN_H + 3}
-            width={AXIS_W - 8}
-            height={AXIS_BTN_H - 6}
-            rx={4}
-            fill={autoScale ? "rgba(59, 130, 246, 0.35)" : TERMINAL.chip}
-            stroke={autoScale ? TERMINAL.ma14 : TERMINAL.borderSolid}
-            strokeWidth={0.75}
-          />
-          <title>Автомасштаб цены</title>
-          <text
-            x={geo.plotW + AXIS_W / 2}
-            y={VOL_TOP - 7}
-            textAnchor="middle"
-            fontSize="11"
-            fontWeight="700"
-            fill={autoScale ? TERMINAL.text : TERMINAL.muted}
-          >
-            A
-          </text>
-        </g>
       </svg>
       </div>
       {!hideIndToggles && !chartInd ? <ChartIndicatorToggles ind={ind} onChange={setInd} /> : null}
       <div className="mt-1 flex flex-wrap items-center justify-between gap-1 px-1 pb-1" style={{ touchAction: "manipulation" }}>
         <div className="flex items-center gap-2 text-[9px]" style={{ color: TERMINAL.muted }}>
-          {historyLoading && <span className="text-accent-soft">История…</span>}
-          {priceScaleManual && <span className="text-accent-soft">Масштаб цены</span>}
-          {staleHistory && !atLiveEdge && <span className="text-amber-400/90">История · не live</span>}
+          {staleHistory && !atLiveEdge ? <span className="text-amber-400/90">Не у live-края</span> : null}
         </div>
         <div className="flex flex-wrap justify-end gap-1">
           <button

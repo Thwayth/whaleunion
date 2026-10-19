@@ -16,11 +16,6 @@ export default function TradesTape({ pair, trades = [], live, className = "" }) 
       className={`rounded-md border border-line/50 bg-card p-1.5 ${className}`}
       style={terminalBorderStyle}
     >
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
-          Лента
-        </span>
-      </div>
       <div className="mb-0.5 grid grid-cols-3 text-[7px] uppercase text-slate-600">
         <span>Цена</span>
         <span className="text-right">Кол-во</span>

@@ -472,8 +472,8 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           <button
             type="button"
             onClick={() => applyLeverage(maxLev)}
-            className={`mt-1 w-full min-h-[44px] rounded border py-1.5 text-[10px] font-bold ${
-              lev === maxLev ? "border-amber-400/60 bg-amber-500/15 text-amber-200" : "border-line/60 bg-ink text-slate-400"
+            className={`mt-1 rounded border px-2 py-1 text-[9px] font-semibold ${
+              lev === maxLev ? "border-amber-400/50 bg-amber-500/10 text-amber-200/90" : "border-line/50 bg-ink text-slate-500"
             }`}
           >
             Max {maxLev}×
@@ -505,7 +505,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           </div>
         </div>
         <Field
-          label={sizeFieldLabel}
+          label=""
           inputMode="decimal"
           placeholder={sizeInputMode === "margin" ? "мин. 5 USDT маржи" : sizeInputMode === "notional" ? "стоимость в USDT" : "0,0000"}
           suffix={sizeInputMode === "coin" ? pair.contractBase : "USDT"}
@@ -579,14 +579,16 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         </p>
       )}
 
-      <Button
-        variant={long ? "up" : "down"}
-        className={`mt-2.5 w-full text-sm ${canSubmit && !busy ? "" : "opacity-70"}`}
-        onClick={requestSubmit}
-        disabled={busy || !canSubmit}
-      >
-        {submitLabel}
-      </Button>
+      <div className={embedded ? "sticky bottom-0 z-10 -mx-0 border-t border-line/50 bg-[#0F172A] pt-2 pb-1" : ""}>
+        <Button
+          variant={long ? "up" : "down"}
+          className={`${embedded ? "" : "mt-2.5"} w-full text-sm ${canSubmit && !busy ? "" : "opacity-70"}`}
+          onClick={requestSubmit}
+          disabled={busy || !canSubmit}
+        >
+          {submitLabel}
+        </Button>
+      </div>
       {!busy && blockReason ? (
         <p className="mt-1 text-center text-[10px] text-slate-500">{blockReason}</p>
       ) : null}

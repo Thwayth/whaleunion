@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from "react";
 import { demoOrderBook, fmtPrice, priceDecimals } from "../../data/markets";
 import { depthMark } from "../../lib/chartMath";
-import { formatPercent, formatQty } from "../../lib/format";
+import { formatQty } from "../../lib/format";
 import { aggregateSide, bookImbalance } from "../../lib/orderBookAgg";
 import { haptic } from "../../lib/telegram";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
@@ -21,6 +21,14 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }
   const [step, setStep] = useState(1);
   const [bookView, setBookView] = useState("both");
   const [qtyUnit, setQtyUnit] = useState("coin");
+
+  const spreadFmt = (spr, midPx) => {
+    if (!(spr > 0) || !(midPx > 0)) return { abs: "—", pct: "—" };
+    const dec = Math.max(1, priceDecimals(midPx) - 1);
+    const abs = spr.toLocaleString("ru-RU", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    const pct = ((spr / midPx) * 100).toLocaleString("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    return { abs, pct };
+  };
 
   const { asks, bids, mid, mark, imb, spread, spreadPct } = useMemo(() => {
     if (depth?.asks?.length || depth?.bids?.length) {
@@ -121,12 +129,11 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }
   const showAsks = bookView === "both" || bookView === "asks";
   const showBids = bookView === "both" || bookView === "bids";
 
+  const sprLabel = spreadFmt(spread, mid);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
-      <div className="mb-1 flex items-center justify-between gap-1">
-        <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
-          Стакан
-        </span>
+      <div className="mb-1 flex items-center justify-end gap-1">
         <div className="flex gap-0.5">
           {[
             { id: "both", label: "⇅" },
@@ -153,12 +160,15 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }
         <span className="bg-up/80 transition-all duration-300" style={{ width: `${imb.buyPct}%` }} />
         <span className="bg-down/80 transition-all duration-300" style={{ width: `${imb.sellPct}%` }} />
       </div>
-      <div className="mb-1 flex justify-between text-[8px] tabular-nums" style={{ color: TERMINAL.muted }}>
-        <span>B {imb.buyPct.toFixed(0)}%</span>
-        <button type="button" className="text-[8px] underline-offset-2" onClick={() => setQtyUnit((u) => (u === "coin" ? "usdt" : "coin"))}>
-          {qtyUnit === "coin" ? pair.contractBase : "USDT"}
+      <div className="mb-1 flex items-center justify-between gap-1 text-[8px] tabular-nums" style={{ color: TERMINAL.muted }}>
+        <span>Покупки {imb.buyPct.toFixed(0)}%</span>
+        <span className="text-slate-600">|</span>
+        <span>Продажи {imb.sellPct.toFixed(0)}%</span>
+      </div>
+      <div className="mb-1 text-right">
+        <button type="button" className="text-[8px] text-slate-500 underline-offset-2" onClick={() => setQtyUnit((u) => (u === "coin" ? "usdt" : "coin"))}>
+          Кол-во в {qtyUnit === "coin" ? pair.contractBase : "USDT"}
         </button>
-        <span>S {imb.sellPct.toFixed(0)}%</span>
       </div>
       <div className="mb-1 flex gap-0.5">
         {STEPS.map((s) => (
@@ -189,7 +199,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }
           </span>
           {spread > 0 ? (
             <span className="block text-[8px] text-slate-500">
-              спред {fmtPrice(spread)} ({formatPercent(spreadPct)})
+              спред {sprLabel.abs} ({sprLabel.pct}%)
             </span>
           ) : null}
           <span className="block text-[8px] text-slate-600">Mark {fmtPrice(mark)}</span>

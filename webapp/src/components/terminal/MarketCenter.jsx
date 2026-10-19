@@ -258,8 +258,14 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           ⛶
         </button>
       </div>
-      <div className="px-3 pb-1.5 pt-0.5">
-        <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} />
+      <div
+        className="relative px-3 pb-1.5 pt-0.5"
+        style={{
+          maskImage: "linear-gradient(to right, black 85%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to right, black 85%, transparent 100%)",
+        }}
+      >
+        <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} compact />
       </div>
       {chartSplitDepth && pair ? (
         <>

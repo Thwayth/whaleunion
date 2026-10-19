@@ -5,6 +5,7 @@ import { haptic } from "../lib/telegram";
 import { isFavorite, loadFavorites, toggleFavorite } from "../lib/pairFavorites";
 import { IconCheck } from "./Icons";
 import { Segmented } from "./ui";
+import BottomSheet from "./ui/BottomSheet";
 
 /** Нижняя шторка выбора пары: поиск + вкладки «Избранное / Основные / Мем». */
 export default function PairSheet({ open, onClose, pairs, value, onSelect, kind, exchange }) {
@@ -14,15 +15,6 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
   const [favRev, setFavRev] = useState(0);
 
   const favorites = useMemo(() => loadFavorites(), [favRev, open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
 
   const allUnique = useMemo(() => {
     const seen = new Set();
@@ -58,23 +50,15 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
     });
   }, [pairs, group, query, allUnique, favorites]);
 
-  if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50">
-      <button type="button" aria-label="Закрыть" onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
-
-      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[82vh] max-w-md flex-col rounded-t-3xl border-t border-line bg-[#0F172A] pb-[env(safe-area-inset-bottom)] animate-fade-up">
-        <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-700" />
-
-        <div className="space-y-3 px-4 pb-3 pt-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[17px] font-semibold text-white">{kind === "futures" ? "Фьючерсы" : "Спот"} · пары к USDT</h2>
-            <button type="button" onClick={onClose} className="text-sm font-medium text-slate-400 hover:text-white">
-              Готово
-            </button>
-          </div>
-
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={`${kind === "futures" ? "Фьючерсы" : "Спот"} · USDT`}
+      zIndex={68}
+      maxHeight="82vh"
+    >
+        <div className="space-y-3 pb-1">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -105,7 +89,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
           )}
         </div>
 
-        <ul className="flex-1 overflow-y-auto px-2 pb-3">
+        <ul className="max-h-[50vh] overflow-y-auto px-0 pb-2">
           {list.map((p) => {
             const active = p.key === value;
             const fav = isFavorite(p.key);
@@ -164,7 +148,6 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
             </li>
           )}
         </ul>
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

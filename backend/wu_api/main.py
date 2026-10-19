@@ -527,7 +527,9 @@ async def market_mexc_kline(
     b = base.upper()
     if not re.match(r"^[A-Z0-9]{2,16}$", b) or not re.match(r"^[A-Z0-9]{2,20}$", cb):
         raise HTTPException(400, "Неверный символ")
-    if interval not in ("1m", "5m", "15m", "1h", "4h", "1d"):
+    if interval not in (
+        "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w",
+    ):
         raise HTTPException(400, "Неверный интервал")
     if endTime is not None and endTime < 1:
         raise HTTPException(400, "endTime должен быть unix-ms")

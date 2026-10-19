@@ -9,7 +9,8 @@ const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.co
 const POLL_MS = 3000;
 const TICK_MS = 2500;
 const TAIL_LIMIT = 5;
-const PAGE = 120;
+const PAGE = 500;
+const HISTORY_PAGE = 500;
 const STALE_MS = 20_000;
 
 const SERIES_CACHE = new Map();
@@ -207,8 +208,8 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     bag.loadingOlder = true;
     setHistoryLoading(true);
     try {
-      const endTime = prev[0].t;
-      const data = await fetchKlines(p, tfId, kind, { endTime, limit: PAGE });
+      const endTime = Math.max(0, prev[0].t - 1);
+      const data = await fetchKlines(p, tfId, kind, { endTime, limit: HISTORY_PAGE });
       const older = Array.isArray(data?.candles) ? data.candles : [];
       if (!older.length) {
         setHasMoreHistory(false);

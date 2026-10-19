@@ -80,15 +80,37 @@ export function openExternal(url) {
   else window.open(url, "_blank", "noopener");
 }
 
-/** Нативная кнопка «Назад» Telegram (в шапке Mini App). */
-export function showBackButton(onBack) {
+let _backHandler = null;
+
+/** Нативная кнопка «Назад» — один обработчик, без накопления onClick. */
+export function bindTelegramBackButton(onBack) {
   if (!tg?.BackButton) return () => {};
+  if (_backHandler) {
+    try {
+      tg.BackButton.offClick(_backHandler);
+    } catch {
+      /* ignore */
+    }
+  }
+  _backHandler = onBack;
   tg.BackButton.onClick(onBack);
   tg.BackButton.show();
   return () => {
-    tg.BackButton.offClick(onBack);
-    tg.BackButton.hide();
+    if (_backHandler === onBack) {
+      try {
+        tg.BackButton.offClick(onBack);
+        tg.BackButton.hide();
+      } catch {
+        /* ignore */
+      }
+      _backHandler = null;
+    }
   };
+}
+
+/** @deprecated используйте bindTelegramBackButton */
+export function showBackButton(onBack) {
+  return bindTelegramBackButton(onBack);
 }
 
 /** Копирование в буфер с фолбэком для старых WebView. */
