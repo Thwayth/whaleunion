@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { bindTelegramBackButton } from "../../lib/telegram";
+import { bindTelegramBackButton, isTelegram } from "../../lib/telegram";
 
 /**
  * Общая нижняя шторка: фон, свайп, BackButton, блокировка скролла страницы.
@@ -78,9 +78,11 @@ export default function BottomSheet({
         {title ? (
           <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-2">
             <h3 className="min-w-0 text-sm font-semibold text-white">{title}</h3>
-            <button type="button" onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-400">
-              Закрыть
-            </button>
+            {!isTelegram ? (
+              <button type="button" onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-400">
+                Закрыть
+              </button>
+            ) : null}
           </div>
         ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2">{children}</div>

@@ -33,20 +33,54 @@ export function resolvePriceDomain(autoScale, manual, auto) {
   return { min: auto.min, max: auto.max };
 }
 
-/** deltaY > 0 (вниз) → диапазон шире. */
-export function scaleDomainByDrag(min, max, deltaY, anchorPrice) {
-  const scale = Math.exp(deltaY * PRICE_SCALE_K);
-  const span = Math.max((max - min) * scale, 1e-12);
-  const center = anchorPrice != null ? anchorPrice : (min + max) / 2;
-  return { min: center - span / 2, max: center + span / 2 };
+/** deltaY > 0 (вниз) → диапазон шире. Ограничено ref-диапазоном видимых свечей. */
+export function scaleDomainByDrag(min, max, deltaY, anchorPrice, refMin, refMax) {
+  const refLo = Number.isFinite(refMin) ? refMin : min;
+  const refHi = Number.isFinite(refMax) ? refMax : max;
+  const refSpan = Math.max(refHi - refLo, refHi * 0.0005, 1e-9);
+  const scale = Math.exp(Math.max(-120, Math.min(120, deltaY)) * PRICE_SCALE_K);
+  const span0 = Math.max(max - min, refSpan * 0.02);
+  const span = Math.min(refSpan * 35, Math.max(refSpan * 0.02, span0 * scale));
+  const center = anchorPrice != null && anchorPrice > 0 ? anchorPrice : (min + max) / 2;
+  let nmin = center - span / 2;
+  let nmax = center + span / 2;
+  if (refLo > 0) nmin = Math.max(0, nmin);
+  nmax = Math.min(refHi * 2.5, nmax);
+  nmin = Math.max(refLo * 0.5, nmin);
+  if (nmax <= nmin) nmax = nmin + refSpan * 0.1;
+  return { min: nmin, max: nmax };
 }
 
 /** Сдвиг домена при вертикальном пане (py растёт вниз → контент вверх → цены ниже). */
-export function panPriceDomain(min, max, deltaY, innerPlotHeight) {
+export function panPriceDomain(min, max, deltaY, innerPlotHeight, refMin, refMax) {
   const span = max - min;
   const pricePerPx = span / Math.max(1, innerPlotHeight);
   const shift = deltaY * pricePerPx;
-  return { min: min + shift, max: max + shift };
+  let nmin = min + shift;
+  let nmax = max + shift;
+  const refLo = Number.isFinite(refMin) ? refMin : nmin;
+  const refHi = Number.isFinite(refMax) ? refMax : nmax;
+  if (refLo > 0 && nmin < refLo * 0.5) {
+    nmax += refLo * 0.5 - nmin;
+    nmin = refLo * 0.5;
+  }
+  if (nmax > refHi * 2) {
+    nmin -= nmax - refHi * 2;
+    nmax = refHi * 2;
+  }
+  return { min: nmin, max: nmax };
+}
+
+/** Предохранитель: домен в разумных пределах относительно видимых свечей. */
+export function isDomainSane(min, max, refMin, refMax) {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return false;
+  if (refMin > 0 && min < 0) return false;
+  const refSpan = Math.max(refMax - refMin, refMax * 0.0003, 1e-9);
+  const span = max - min;
+  if (span > refSpan * 50 || span < refSpan * 0.0005) return false;
+  if (refMin > 0 && min < refMin * 0.5) return false;
+  if (max > refMax * 2.5) return false;
+  return true;
 }
 
 export function priceToY(price, min, max, padTop, pricePaneHeight) {

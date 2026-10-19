@@ -202,7 +202,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           </span>
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center gap-1 px-3 pt-1">
+      <div className="flex flex-nowrap items-center gap-1 overflow-x-auto px-3 pt-1 scrollbar-none">
         {TIMEFRAMES.filter((t) => TIMEFRAMES_MAIN.includes(t.id)).map((t) => (
           <button
             key={t.id}
@@ -251,10 +251,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
         <button type="button" className="ml-auto rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={() => setChartType((c) => (c === "candle" ? "line" : c === "line" ? "heikin" : "candle"))}>
           {chartType === "candle" ? "Свечи" : chartType === "line" ? "Линия" : "Heikin"}
         </button>
-        <button type="button" className="rounded px-2 py-0.5 text-[10px]" style={{ color: drawHLineMode ? TERMINAL.text : TERMINAL.muted }} onClick={() => setDrawHLineMode((v) => !v)}>
-          H‑линия
-        </button>
-        <button type="button" className="rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={toggleFullscreen}>
+        <button type="button" className="ml-auto shrink-0 rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={toggleFullscreen} aria-label="Полный экран">
           ⛶
         </button>
       </div>
@@ -294,6 +291,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             userLines={userLines}
             drawHLineMode={drawHLineMode}
             onAddUserLine={addUserLine}
+            onToggleDraw={() => setDrawHLineMode((v) => !v)}
             height={fullscreen ? Math.max(400, Math.round(window.innerHeight * 0.75)) : chartH}
             seriesKey={seriesKey}
             resetKey={pairKey}

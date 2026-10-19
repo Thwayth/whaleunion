@@ -23,11 +23,13 @@ import {
   niceTicksByPixels,
   panPriceDomain,
   priceToY,
+  isDomainSane,
   resolvePriceDomain,
   scaleDomainByDrag,
   yToPrice,
 } from "../lib/chartPriceScale";
-import { DEFAULT_TIME_ZOOM, zoomFromTimeDrag } from "../lib/chartTimeScale";
+import { sanitizeCandles } from "../lib/chartCandleSanitize";
+import { clampZoom, DEFAULT_TIME_ZOOM, zoomFromTimeDrag } from "../lib/chartTimeScale";
 import { duration as fmtDuration } from "../lib/format";
 import { toHeikinAshi } from "../lib/heikinAshi";
 import { haptic } from "../lib/telegram";
@@ -96,7 +98,8 @@ function candleCountdown(candleOpenTime, tfId, nowMs) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 const AXIS_W = 68;
-const PAD_TOP = 8;
+const PAD_TOP = 14;
+const TARGET_VISIBLE_BARS = 100;
 
 function timeLabel(t, tfId) {
   const d = new Date(t);
@@ -193,6 +196,7 @@ function CandleChart({
   userLines = [],
   drawHLineMode = false,
   onAddUserLine,
+  onToggleDraw,
 }) {
   const [indInternal, setIndInternal] = useState(loadChartInd);
   const ind = chartInd ?? indInternal;
@@ -244,7 +248,7 @@ function CandleChart({
   widthRef.current = width;
 
   const series = useMemo(() => {
-    const c = Array.isArray(candles) ? candles : [];
+    const c = sanitizeCandles(Array.isArray(candles) ? candles : []);
     if (chartType === "heikin") return toHeikinAshi(c);
     return c;
   }, [candles, chartType]);
@@ -402,8 +406,10 @@ function CandleChart({
           e.preventDefault();
           dragged.current = true;
           const base = touchPan.current.domain0;
-          const next = panPriceDomain(base.min, base.max, dy, innerPriceH());
-          commitManualDomain(next);
+          const refLo = Math.min(...(series.slice(-80).map((c) => c.l) || [base.min]));
+          const refHi = Math.max(...(series.slice(-80).map((c) => c.h) || [base.max]));
+          const next = panPriceDomain(base.min, base.max, dy, innerPriceH(), refLo, refHi);
+          if (isDomainSane(next.min, next.max, refLo, refHi)) commitManualDomain(next);
         }
       }
       if (e.touches.length === 2 && pricePinchRef.current) {
@@ -413,7 +419,17 @@ function CandleChart({
         const span0 = pricePinchRef.current.max - pricePinchRef.current.min;
         const span = span0 * ratio;
         const center = pricePinchRef.current.anchor;
-        commitManualDomain({ min: center - span / 2, max: center + span / 2 });
+        const refLo = Math.min(...series.slice(-80).map((c) => c.l));
+        const refHi = Math.max(...series.slice(-80).map((c) => c.h));
+        const pseudo = scaleDomainByDrag(
+          pricePinchRef.current.min,
+          pricePinchRef.current.max,
+          (ratio - 1) * 80,
+          center,
+          refLo,
+          refHi,
+        );
+        if (isDomainSane(pseudo.min, pseudo.max, refLo, refHi)) commitManualDomain(pseudo);
         dragged.current = true;
       }
       if (e.touches.length === 2 && pinchRef.current) {
@@ -460,15 +476,19 @@ function CandleChart({
   const pairResetKey = resetKey ?? seriesKey?.split(":")[0] ?? seriesKey;
 
   useEffect(() => {
-    setZoom(DEFAULT_ZOOM);
+    const n = series.length;
+    const z = n > TARGET_VISIBLE_BARS ? clampZoom(n / TARGET_VISIBLE_BARS) : DEFAULT_ZOOM;
+    setZoom(z);
+    zoomRef.current = z;
     setPan(0);
+    panRef.current = 0;
     enableAutoScale();
     setMeasure(null);
     setRulerMode(false);
     setHover(null);
     setCrossPrice(null);
     autoDomainStableRef.current = { key: "", min: 0, max: 1 };
-  }, [pairResetKey, enableAutoScale]);
+  }, [pairResetKey, enableAutoScale, series.length]);
 
   useEffect(() => {
     enableAutoScale();
@@ -522,37 +542,15 @@ function CandleChart({
     ]);
     min = near.lo;
     max = near.hi;
-    if (ind.boll) {
-      for (let i = 0; i < slots.length; i++) {
-        if (!slots[i]) continue;
-        const j = globalBarIndex(windowStart, i);
-        const u = bollAll.upper[j];
-        const loB = bollAll.lower[j];
-        if (u != null) max = Math.max(max, u);
-        if (loB != null) min = Math.min(min, loB);
-      }
-    }
-    const auto = autoPriceRange(min, max, 0.1);
+    const refLo = Math.min(...view.map((c) => c.l));
+    const refHi = Math.max(...view.map((c) => c.h));
+    const auto = autoPriceRange(min, max, 0.15);
     let domain = resolvePriceDomain(autoScale, manualDomain, auto);
-    if (autoScale) {
-      const stableKey = `${seriesKey}:${Math.floor(windowStart * 10)}:${slotCount}`;
-      const prev = autoDomainStableRef.current;
-      if (prev.key === stableKey) {
-        const breach =
-          domain.min < prev.min - (prev.max - prev.min) * 0.002 ||
-          domain.max > prev.max + (prev.max - prev.min) * 0.002;
-        if (!breach) {
-          domain = { min: prev.min, max: prev.max };
-        } else {
-          domain = {
-            min: Math.min(prev.min, domain.min),
-            max: Math.max(prev.max, domain.max),
-          };
-        }
+    if (!isDomainSane(domain.min, domain.max, refLo, refHi)) {
+      domain = auto;
+      if (!autoScale) {
+        queueMicrotask(() => enableAutoScale());
       }
-      autoDomainStableRef.current = { key: stableKey, min: domain.min, max: domain.max };
-    } else {
-      autoDomainStableRef.current = { key: "", min: domain.min, max: domain.max };
     }
     min = domain.min;
     max = domain.max;
@@ -698,7 +696,11 @@ function CandleChart({
     }
     const i = indexAt(px);
     setHover(slots[i] ? i : null);
-    if (py >= PAD_TOP && py <= VOL_TOP - 2) setCrossPrice(geo.priceAt(py));
+    if (py >= PAD_TOP && py <= VOL_TOP - 2) {
+      const p = geo.priceAt(py);
+      if (Number.isFinite(p) && p > 0 && p >= geo.min * 0.5 && p <= geo.max * 2) setCrossPrice(p);
+      else setCrossPrice(null);
+    }
     else setCrossPrice(null);
     if (rulerMode && measure?.p1 != null && e.buttons === 1) {
       const p2 = geo.priceAt(Math.min(Math.max(py, PAD_TOP), VOL_TOP - 2));
@@ -778,7 +780,10 @@ function CandleChart({
       className="relative select-none"
       style={{ overscrollBehavior: "contain", background: TERMINAL.chartBg, touchAction: "pan-y" }}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 py-0.5" style={{ color: TERMINAL.muted }}>
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 py-1"
+        style={{ color: TERMINAL.muted, background: "linear-gradient(to bottom, rgba(11,17,32,0.92) 70%, transparent)" }}
+      >
         <div className="flex min-h-[22px] w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium tabular-nums">
         {rulerMode && measureReady ? (
           <span className="text-accent-soft">
@@ -788,7 +793,6 @@ function CandleChart({
           </span>
         ) : shown ? (
           <>
-            <span className={shown.c >= shown.o ? "text-up" : "text-down"}>{shown.c >= shown.o ? "▲" : "▼"}</span>
             <span>{timeLabel(shown.t, tfId)}</span>
             <span>{fmtPrice(shown.o)}</span>
             <span>{fmtPrice(shown.h)}</span>
@@ -866,15 +870,20 @@ function CandleChart({
             priceAxisDrag.current.y = e.clientY;
             if (Math.abs(dy) > 0) {
               dragged.current = true;
+              const { refLo, refHi } = priceAxisDrag.current;
               const next = scaleDomainByDrag(
                 priceAxisDrag.current.min,
                 priceAxisDrag.current.max,
                 dy,
                 priceAxisDrag.current.anchor,
+                refLo,
+                refHi,
               );
-              priceAxisDrag.current.min = next.min;
-              priceAxisDrag.current.max = next.max;
-              commitManualDomain(next);
+              if (isDomainSane(next.min, next.max, refLo, refHi)) {
+                priceAxisDrag.current.min = next.min;
+                priceAxisDrag.current.max = next.max;
+                commitManualDomain(next);
+              }
             }
             return;
           }
@@ -910,16 +919,6 @@ function CandleChart({
                 setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
               }
             }
-            if (dragPan.current.vert && !autoScaleRef.current) {
-              const dy = e.clientY - dragPan.current.y0;
-              const next = panPriceDomain(
-                dragPan.current.domain0.min,
-                dragPan.current.domain0.max,
-                dy,
-                PRICE_H - PAD_TOP,
-              );
-              commitManualDomain(next);
-            }
           }
           if (zone === "plot" || zone === "plotPrice") onPointer(e);
         }}
@@ -951,7 +950,9 @@ function CandleChart({
               return;
             }
             const anchor = geo.priceAt(Math.min(Math.max(py, PAD_TOP), VOL_TOP - 1));
-            priceAxisDrag.current = { y: e.clientY, min: geo.min, max: geo.max, anchor };
+            const refLo = Math.min(...view.map((c) => c.l));
+            const refHi = Math.max(...view.map((c) => c.h));
+            priceAxisDrag.current = { y: e.clientY, min: geo.min, max: geo.max, anchor, refLo, refHi };
             return;
           }
           if (zone === "timeAxis" && !rulerMode && e.button === 0) {
@@ -976,9 +977,6 @@ function CandleChart({
           } else if (!rulerMode && e.button === 0 && e.pointerType !== "touch" && zone.startsWith("plot")) {
             dragPan.current = {
               x: e.clientX,
-              y0: e.clientY,
-              vert: zone === "plotPrice" && !autoScale,
-              domain0: { min: geo.min, max: geo.max },
             };
           }
           if (zone === "plot" || zone === "plotPrice") onPointer(e);
@@ -1150,7 +1148,7 @@ function CandleChart({
               fill={TERMINAL.ruler}
               className="tabular-nums"
             >
-              {measurePct}% · {fmtPrice(Math.abs(measurePts))}
+              {measurePct.replace(".", ",")}% · {fmtPrice(Math.abs(measurePts))}
             </text>
           </g>
         )}
@@ -1393,6 +1391,21 @@ function CandleChart({
           {staleHistory && !atLiveEdge ? <span className="text-amber-400/90">Не у live-края</span> : null}
         </div>
         <div className="flex flex-wrap justify-end gap-1">
+          {onAddUserLine ? (
+            <button
+              type="button"
+              onPointerDown={stopTool}
+              onTouchStart={stopTool}
+              onClick={() => {
+                haptic("light");
+                onToggleDraw?.();
+              }}
+              className="rounded px-2.5 py-1 text-[11px]"
+              style={chartChip(drawHLineMode)}
+            >
+              Гор. линия
+            </button>
+          ) : null}
           <button
             type="button"
             onPointerDown={stopTool}

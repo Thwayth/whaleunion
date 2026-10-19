@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { money, signed } from "../../lib/format";
 import { closingConfirmation, haptic, hapticSuccess } from "../../lib/telegram";
@@ -11,6 +11,13 @@ import {
 import { usePaper } from "../../paper/PaperContext";
 import { FUTURES_FEE } from "../../paper/services";
 import { cleanInput, num, stepDecimals, tooManyDecimals } from "../../lib/tradeUtils";
+import {
+  estimateLiquidation,
+  maxLeverageForNotional,
+  mmrForNotional,
+  snapLeverage,
+} from "../../lib/leverageBrackets";
+import { formatQty } from "../../lib/numberFormat";
 import { IconAlert } from "../Icons";
 import { Button, Field, Segmented } from "../ui";
 import { closingSideForPosition, findOpenPosition, positionQty } from "../../lib/perpPosition";
@@ -78,6 +85,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   const [skipConfirmOnce, setSkipConfirmOnce] = useState(false);
   const [highLevModal, setHighLevModal] = useState(false);
   const [pendingLev, setPendingLev] = useState(null);
+  const levBeforeHighRef = useRef(10);
   const [highLevCheck, setHighLevCheck] = useState(false);
   const [tpsl, setTpsl] = useState(false);
   const [tp, setTp] = useState("");
@@ -88,7 +96,22 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   const [reduceOnly, setReduceOnly] = useState(false);
 
   const maxLev = Math.max(1, Math.min(500, Number(pair.maxLeverage) || 50));
-  const lev = Math.min(Math.max(1, leverage), maxLev);
+  const marginPreview = useMemo(() => {
+    const s = num(size);
+    const e = orderType === "market" ? pair.price : orderType === "limit" ? num(limitPrice) || pair.price : num(triggerPrice) || pair.price;
+    if (!(s > 0) || !(e > 0)) return NaN;
+    if (sizeInputMode === "margin") return s;
+    if (sizeInputMode === "notional") return s / Math.max(1, leverage);
+    return (s * e) / Math.max(1, leverage);
+  }, [size, sizeInputMode, orderType, pair.price, limitPrice, triggerPrice, leverage]);
+  const previewNotional = marginPreview > 0 ? marginPreview * leverage : 0;
+  const bracketCap = previewNotional > 0 ? maxLeverageForNotional(previewNotional) : maxLev;
+  const levCap = Math.min(maxLev, bracketCap);
+  const lev = Math.min(Math.max(1, leverage), levCap);
+
+  useEffect(() => {
+    if (levCap > 0 && leverage > levCap) setLeverage(levCap);
+  }, [levCap, leverage]);
 
   useEffect(() => {
     setLeverage((l) => Math.min(Math.max(1, l), maxLev));
@@ -129,16 +152,20 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
     return (s * entry) / lev;
   }, [size, sizeInputMode, entry, lev]);
 
-  const applyLeverage = useCallback((v) => {
-    const next = Math.min(maxLev, Math.max(1, Math.round(v)));
-    if (next > 100 && !hasHighLeverageAck()) {
-      setPendingLev(next);
-      setHighLevModal(true);
-      setHighLevCheck(false);
-      return;
-    }
-    setLeverage(next);
-  }, [maxLev]);
+  const applyLeverage = useCallback(
+    (v) => {
+      const next = snapLeverage(v, maxLev);
+      if (next > 100 && !hasHighLeverageAck()) {
+        levBeforeHighRef.current = lev;
+        setPendingLev(next);
+        setHighLevModal(true);
+        setHighLevCheck(false);
+        return;
+      }
+      setLeverage(next);
+    },
+    [maxLev, lev],
+  );
 
   useEffect(() => {
     closingConfirmation(confirmOpen || highLevModal);
@@ -150,10 +177,17 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
     if (!(m > 0) || !(entry > 0)) return null;
     const notional = m * lev;
     const qty = notional / entry;
-    const mmr = 0.004;
-    const liq = long ? entry * (1 - 1 / lev + mmr) : entry * (1 + 1 / lev - mmr);
+    const mmr = mmrForNotional(notional);
+    const liq = estimateLiquidation({
+      side: long ? "long" : "short",
+      entry,
+      leverage: lev,
+      notional,
+      closeFeeRate: FUTURES_FEE,
+    });
     const pnlAt = (price) => (long ? price - entry : entry - price) * qty;
-    return { notional, qty, liq, pnlAt, fee: notional * FUTURES_FEE, margin: m };
+    const bracketMaxLev = maxLeverageForNotional(notional);
+    return { notional, qty, liq, pnlAt, fee: notional * FUTURES_FEE, margin: m, mmr, bracketMaxLev };
   }, [margin, lev, entry, long]);
 
   const errors = {};
@@ -196,6 +230,16 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
     if (!long && num(limitPrice) <= ref) errors.limitPrice = "Post-only: цена выше рынка";
   }
   if (leverage > maxLev) errors.leverage = `Плечо выше max (${maxLev}×) для ${pair.contractBase}`;
+  if (calc && lev > calc.bracketMaxLev) {
+    errors.leverage = `Для позиции ${money(calc.notional)} USDT максимум ${calc.bracketMaxLev}×`;
+  }
+  if (calc && entry > 0 && Number.isFinite(calc.liq)) {
+    const liqDist = Math.abs(entry - calc.liq);
+    const minDist = Math.max(entry * 0.005, calc.fee * 2 + entry * 0.0001);
+    if (liqDist < minDist) {
+      errors.liq = "Позиция будет ликвидирована сразу после открытия. Уменьшите плечо или размер.";
+    }
+  }
   if (tpsl && entry > 0) {
     const t = num(tp);
     const s = num(sl);
@@ -221,6 +265,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
     if (errors.reduce) return errors.reduce;
     if (errors.tp || errors.sl) return errors.tp || errors.sl;
     if (errors.leverage) return errors.leverage;
+    if (errors.liq) return errors.liq;
     return null;
   }, [busy, size, errors]);
 
@@ -346,18 +391,18 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   );
 
   const submitLabel = busy
-    ? "Отправка…"
+    ? t("sending")
     : reduceOnly
       ? openPos
-        ? `Reduce ${openPos.side === "long" ? "Long" : "Short"}`
-        : "Reduce"
+        ? `${t("reduce")} ${openPos.side === "long" ? t("long") : t("short")}`
+        : t("reduce")
       : long
-        ? `Open Long ${lev}×${calc ? ` · ${money(calc.notional)} USDT` : ""}`
-        : `Open Short ${lev}×${calc ? ` · ${money(calc.notional)} USDT` : ""}`;
+        ? `${t("openLong")} ${lev}×${calc ? ` · ${money(calc.notional)} USDT` : ""}`
+        : `${t("openShort")} ${lev}×${calc ? ` · ${money(calc.notional)} USDT` : ""}`;
 
   return (
     <div
-      className={embedded ? "p-0" : "rounded-md border border-line/50 bg-card p-2.5"}
+      className={embedded ? "pb-28" : "rounded-md border border-line/50 bg-card p-2.5"}
       style={embedded ? undefined : terminalBorderStyle}
     >
       <Segmented
@@ -451,8 +496,9 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         <input
           type="range"
           min={1}
-          max={maxLev}
+          max={levCap}
           value={lev}
+          step={1}
           onChange={(e) => applyLeverage(Number(e.target.value))}
           className="w-full accent-accent"
         />
@@ -516,7 +562,8 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         />
         {calc ? (
           <p className="mt-1 text-[9px] leading-snug tabular-nums text-slate-500">
-            ≈ {calc.qty.toFixed(4)} {pair.contractBase} · Маржа {money(calc.margin)} USDT · Стоимость {money(calc.notional)} USDT
+            ≈ {formatQty(calc.qty, pair.step ?? 0.0001)} {pair.contractBase} · Маржа {money(calc.margin)} USDT · Стоимость{" "}
+            {money(calc.notional)} USDT
           </p>
         ) : null}
         <div className="mt-1 grid grid-cols-4 gap-0.5">
@@ -536,10 +583,11 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="accent-accent" />
           {t("postOnly")}
         </label>
-        <label className="flex items-center gap-1.5">
+        <label className={`flex items-center gap-1.5 ${!openPos ? "opacity-45" : ""}`} title={!openPos ? "Нет позиции для сокращения" : undefined}>
           <input
             type="checkbox"
             checked={reduceOnly}
+            disabled={!openPos}
             onChange={(e) => {
               const v = e.target.checked;
               setReduceOnly(v);
@@ -646,7 +694,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           <div className="w-full max-w-sm rounded-xl border border-amber-500/40 bg-card p-4 shadow-xl">
             <h3 className="text-sm font-semibold text-amber-200">Плечо выше 100×</h3>
             <p className="mt-2 text-[11px] leading-snug text-slate-400">
-              При плече {pendingLev ?? lev}× ликвидация возможна при небольшом движении цены. Подтвердите, что понимаете риск.
+              При плече {pendingLev != null ? pendingLev : lev}× ликвидация возможна при небольшом движении цены. Подтвердите, что понимаете риск.
             </p>
             <label className="mt-3 flex items-center gap-2 text-[10px] text-slate-400">
               <input type="checkbox" checked={highLevCheck} onChange={(e) => setHighLevCheck(e.target.checked)} className="accent-accent" />
@@ -657,6 +705,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 variant="secondary"
                 className="py-2.5 text-xs"
                 onClick={() => {
+                  setLeverage(levBeforeHighRef.current);
                   setHighLevModal(false);
                   setPendingLev(null);
                 }}

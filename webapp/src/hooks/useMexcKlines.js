@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
 import { mergeCandleSeries, mergeKlinePoll, tickLastCandle } from "../lib/chartMath";
+import { sanitizeCandles } from "../lib/chartCandleSanitize";
 import { marketPairKey } from "../lib/chartPair";
 
 export { marketPairKey };
@@ -152,7 +153,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       try {
         const data = await fetchKlines(p, tfId, kind, { limit });
         if (epoch !== bagRef.current.seriesEpoch) return;
-        const list = Array.isArray(data?.candles) ? data.candles : [];
+        const list = sanitizeCandles(Array.isArray(data?.candles) ? data.candles : []);
         const t = data.serverTime || Date.now();
         if (list.length) {
           setCandles((prev) => {
@@ -210,18 +211,22 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     try {
       const endTime = Math.max(0, prev[0].t - 1);
       const data = await fetchKlines(p, tfId, kind, { endTime, limit: HISTORY_PAGE });
-      const older = Array.isArray(data?.candles) ? data.candles : [];
+      const older = sanitizeCandles(Array.isArray(data?.candles) ? data.candles : []);
       if (!older.length) {
         setHasMoreHistory(false);
         return 0;
       }
-      const merged = mergeCandleSeries(older, prev);
+      const merged = sanitizeCandles(mergeCandleSeries(older, prev));
       const added = merged.length - prev.length;
       if (added <= 0) {
         setHasMoreHistory(false);
         return 0;
       }
       commitCandles(setCandles, sid, merged, status, lastAt, bag);
+      const oldest = merged[0];
+      console.warn(
+        `[klines] loaded ${added} bars, oldest = ${oldest ? new Date(oldest.t).toISOString().slice(0, 16).replace("T", " ") : "?"}, total=${merged.length}`,
+      );
       return added;
     } catch (e) {
       console.warn("[useMexcKlines] loadOlder", e);

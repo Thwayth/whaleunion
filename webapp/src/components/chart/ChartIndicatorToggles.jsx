@@ -62,7 +62,7 @@ export default function ChartIndicatorToggles({ ind, onChange, compact = false }
 
   return (
     <div
-      className={`flex gap-1 ${compact ? "flex-wrap" : "overflow-x-auto scrollbar-none"}`}
+      className="flex flex-nowrap gap-1 overflow-x-auto scrollbar-none"
       style={{ WebkitOverflowScrolling: "touch" }}
     >
       {CHIPS.map((c) => (
