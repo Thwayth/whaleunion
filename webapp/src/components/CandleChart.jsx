@@ -682,12 +682,8 @@ function CandleChart({
   const goLive = () => {
     haptic("light");
     dragged.current = false;
-    zoomRef.current = DEFAULT_ZOOM;
     panRef.current = 0;
-    setZoom(DEFAULT_ZOOM);
     setPan(0);
-    enableAutoScale();
-    autoDomainStableRef.current = { key: "", min: 0, max: 1 };
     setHover(null);
     setMeasure(null);
     setCrossPrice(null);
@@ -1317,27 +1313,29 @@ function CandleChart({
           >
             +
           </button>
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-            }}
-            onTouchEnd={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              goLive();
-            }}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              goLive();
-            }}
-            className="rounded px-2.5 py-1 text-[11px] font-semibold"
-            style={{ ...chartChip(staleHistory || pan > 0 || Math.abs(zoom - DEFAULT_ZOOM) > 0.05), touchAction: "manipulation" }}
-          >
-            Сейчас
-          </button>
+          {!atLiveEdge ? (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+              }}
+              onTouchEnd={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                goLive();
+              }}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                goLive();
+              }}
+              className="rounded px-2.5 py-1 text-[11px] font-semibold"
+              style={{ ...chartChip(true), touchAction: "manipulation" }}
+            >
+              Сейчас
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

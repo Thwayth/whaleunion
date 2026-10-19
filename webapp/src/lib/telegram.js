@@ -22,6 +22,22 @@ export function initTelegram() {
   } catch {
     /* Bot API 7.7+ */
   }
+  try {
+    tg.setBottomBarColor?.("#0B1120");
+  } catch {
+    /* Bot API 7.10+ */
+  }
+}
+
+/** Подтверждение закрытия Mini App (Bot API 6.2+). */
+export function closingConfirmation(enabled) {
+  if (!tg) return;
+  try {
+    if (enabled) tg.enableClosingConfirmation?.();
+    else tg.disableClosingConfirmation?.();
+  } catch {
+    /* ignore */
+  }
 }
 
 /** Пользователь из initDataUnsafe — ТОЛЬКО для отображения имени/аватара.
