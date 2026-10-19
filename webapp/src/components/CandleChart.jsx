@@ -7,6 +7,7 @@ import {
   barIndexAtPlotX,
   chartWindow,
   clampPan,
+  globalBarIndex,
   maxPan,
   panShiftFromDrag,
   sma,
@@ -132,18 +133,23 @@ function viewPriceExtents(view) {
   return { lo: wickLo - pad, hi: wickHi + pad };
 }
 
-function pickTimeMarkIndices(view, tfId, slots = 5) {
-  if (view.length < 2) return [0];
+function pickTimeMarkIndices(slots, tfId, marks = 5) {
+  if (slots.length < 2) return [0];
   const out = [];
   const seen = new Set();
-  for (let k = 0; k < slots; k++) {
-    const i = Math.round((k / (slots - 1)) * (view.length - 1));
-    const lab = timeLabel(view[i].t, tfId);
+  for (let k = 0; k < marks; k++) {
+    const i = Math.round((k / (marks - 1)) * (slots.length - 1));
+    const c = slots[i];
+    if (!c) continue;
+    const lab = timeLabel(c.t, tfId);
     if (seen.has(lab)) continue;
     seen.add(lab);
     out.push(i);
   }
-  if (!out.length) out.push(0, view.length - 1);
+  if (!out.length) {
+    out.push(0);
+    if (slots.length > 1) out.push(slots.length - 1);
+  }
   return out;
 }
 
@@ -189,6 +195,7 @@ function CandleChart({
   const manualDomainRef = useRef(null);
   const domainRafRef = useRef(0);
   const domainLiveRef = useRef({ min: 0, max: 1 });
+  const autoDomainStableRef = useRef({ key: "", min: 0, max: 1 });
   autoScaleRef.current = autoScale;
   manualDomainRef.current = manualDomain;
   const priceAxisDrag = useRef(null);
@@ -258,8 +265,8 @@ function CandleChart({
 
     const panByDx = (dx) => {
       if (Math.abs(dx) > 1) dragged.current = true;
-      const { count } = chartWindow(series, zoomRef.current, panRef.current);
-      const shift = panShiftFromDrag(dx, count, plotW());
+      const { slotCount } = chartWindow(series, zoomRef.current, panRef.current);
+      const shift = panShiftFromDrag(dx, slotCount, plotW());
       if (!shift) return;
       setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
     };
@@ -297,8 +304,9 @@ function CandleChart({
             e.touches[0].clientX - e.touches[1].clientX,
             e.touches[0].clientY - e.touches[1].clientY,
           );
-          const { start, count } = chartWindow(series, zoomRef.current, panRef.current);
-          const anchor = barIndexAtPlotX(start, count, plot, Math.max(0, Math.min(plot, cx)));
+          const w0 = chartWindow(series, zoomRef.current, panRef.current);
+          const si = barIndexAtPlotX(w0.windowStart, w0.slotCount, plot, Math.max(0, Math.min(plot, cx)));
+          const anchor = globalBarIndex(w0.windowStart, si);
           pinchRef.current = { d0, z0: zoomRef.current, pan0: panRef.current, anchor };
           pricePinchRef.current = null;
         }
@@ -319,7 +327,13 @@ function CandleChart({
           dragged.current = true;
           panByDx(dx);
         }
-        if (px <= plotW() && py <= priceHRef.current && !autoScaleRef.current && Math.abs(dy) > 2) {
+        if (
+          px <= plotW() &&
+          py <= priceHRef.current &&
+          !autoScaleRef.current &&
+          Math.abs(dy) > Math.abs(dx) * 1.4 &&
+          Math.abs(dy) > 4
+        ) {
           dragged.current = true;
           const base = touchPan.current.domain0;
           const next = panPriceDomain(base.min, base.max, dy, innerPriceH());
@@ -378,10 +392,12 @@ function CandleChart({
     setRulerMode(false);
     setHover(null);
     setCrossPrice(null);
+    autoDomainStableRef.current = { key: "", min: 0, max: 1 };
   }, [pairResetKey, enableAutoScale]);
 
   useEffect(() => {
     enableAutoScale();
+    autoDomainStableRef.current = { key: "", min: 0, max: 1 };
   }, [tfId, enableAutoScale]);
 
   const closesAll = useMemo(() => series.map((c) => c.c), [series]);
@@ -399,7 +415,8 @@ function CandleChart({
   const volMa5 = useMemo(() => sma(volsAll, 5), [volsAll]);
   const volMa10 = useMemo(() => sma(volsAll, 10), [volsAll]);
 
-  const { start, view } = useMemo(() => chartWindow(series, zoom, pan), [series, zoom, pan]);
+  const win = useMemo(() => chartWindow(series, zoom, pan), [series, zoom, pan]);
+  const { start, slots, slotCount, windowStart, view } = win;
 
   useEffect(() => {
     if (!loadOlder || !hasMoreHistory || historyLoading || historyReqRef.current) return;
@@ -415,19 +432,14 @@ function CandleChart({
   }, [series, zoom, pan, loadOlder, hasMoreHistory, historyLoading]);
 
   const geo = useMemo(() => {
-    if (!view.length) {
+    if (!slotCount || !view.length) {
       return null;
     }
     const plotW = width - AXIS_W;
     const { lo, hi } = viewPriceExtents(view);
     let min = lo;
     let max = hi;
-    const live = livePrice > 0 ? livePrice : null;
     const mark = ind.mark && markPrice > 0 ? markPrice : null;
-    if (live != null) {
-      min = Math.min(min, live);
-      max = Math.max(max, live);
-    }
     if (mark != null) {
       min = Math.min(min, mark);
       max = Math.max(max, mark);
@@ -439,8 +451,9 @@ function CandleChart({
       }
     }
     if (ind.boll) {
-      for (let i = 0; i < view.length; i++) {
-        const j = start + i;
+      for (let i = 0; i < slots.length; i++) {
+        if (!slots[i]) continue;
+        const j = globalBarIndex(windowStart, i);
         const u = bollAll.upper[j];
         const loB = bollAll.lower[j];
         if (u != null) max = Math.max(max, u);
@@ -448,32 +461,52 @@ function CandleChart({
       }
     }
     const auto = autoPriceRange(min, max, 0.1);
-    const domain = resolvePriceDomain(autoScale, manualDomain, auto);
+    let domain = resolvePriceDomain(autoScale, manualDomain, auto);
+    if (autoScale) {
+      const stableKey = `${seriesKey}:${Math.floor(windowStart * 10)}:${slotCount}`;
+      const prev = autoDomainStableRef.current;
+      if (prev.key === stableKey) {
+        const breach =
+          domain.min < prev.min - (prev.max - prev.min) * 0.002 ||
+          domain.max > prev.max + (prev.max - prev.min) * 0.002;
+        if (!breach) {
+          domain = { min: prev.min, max: prev.max };
+        } else {
+          domain = {
+            min: Math.min(prev.min, domain.min),
+            max: Math.max(prev.max, domain.max),
+          };
+        }
+      }
+      autoDomainStableRef.current = { key: stableKey, min: domain.min, max: domain.max };
+    } else {
+      autoDomainStableRef.current = { key: "", min: domain.min, max: domain.max };
+    }
     min = domain.min;
     max = domain.max;
     domainLiveRef.current = { min, max };
     const y = (p) => priceToY(p, min, max, PAD_TOP, PRICE_H);
-    const slot = plotW / view.length;
+    const slot = plotW / slotCount;
     const body = Math.max(2, Math.min(10, slot * 0.7));
     const x = (i) => i * slot + slot / 2;
+    const gi = (i) => globalBarIndex(windowStart, i);
     const vmax = Math.max(...view.map((c) => c.v), 1e-9);
     const vy = (v) => CORE - 4 - (v / vmax) * (CORE - 4 - VOL_TOP);
     const priceAt = (py) => yToPrice(py, min, max, PAD_TOP, PRICE_H);
-    const slice = (_, i) => start + i;
-    const ma7 = view.map((_, i) => ma7All[slice(_, i)]);
-    const ma14 = view.map((_, i) => ma14All[slice(_, i)]);
-    const ma28 = view.map((_, i) => ma28All[slice(_, i)]);
-    const ema12 = view.map((_, i) => ema12All[slice(_, i)]);
-    const bollMid = view.map((_, i) => bollAll.mid[slice(_, i)]);
-    const bollUp = view.map((_, i) => bollAll.upper[slice(_, i)]);
-    const bollLo = view.map((_, i) => bollAll.lower[slice(_, i)]);
-    const macdLine = view.map((_, i) => macdAll.line[slice(_, i)]);
-    const macdSig = view.map((_, i) => macdAll.signal[slice(_, i)]);
-    const macdHist = view.map((_, i) => macdAll.hist[slice(_, i)]);
-    const rsiVals = view.map((_, i) => rsiAll[slice(_, i)]);
-    const sarVals = view.map((_, i) => sarAll[slice(_, i)]);
-    const vMa5 = view.map((_, i) => volMa5[slice(_, i)]);
-    const vMa10 = view.map((_, i) => volMa10[slice(_, i)]);
+    const ma7 = slots.map((_, i) => ma7All[gi(i)]);
+    const ma14 = slots.map((_, i) => ma14All[gi(i)]);
+    const ma28 = slots.map((_, i) => ma28All[gi(i)]);
+    const ema12 = slots.map((_, i) => ema12All[gi(i)]);
+    const bollMid = slots.map((_, i) => bollAll.mid[gi(i)]);
+    const bollUp = slots.map((_, i) => bollAll.upper[gi(i)]);
+    const bollLo = slots.map((_, i) => bollAll.lower[gi(i)]);
+    const macdLine = slots.map((_, i) => macdAll.line[gi(i)]);
+    const macdSig = slots.map((_, i) => macdAll.signal[gi(i)]);
+    const macdHist = slots.map((_, i) => macdAll.hist[gi(i)]);
+    const rsiVals = slots.map((_, i) => rsiAll[gi(i)]);
+    const sarVals = slots.map((_, i) => sarAll[gi(i)]);
+    const vMa5 = slots.map((_, i) => volMa5[gi(i)]);
+    const vMa10 = slots.map((_, i) => volMa10[gi(i)]);
     let macdMax = 1e-9;
     if (HAS_MACD) {
       for (const v of macdHist) if (v != null) macdMax = Math.max(macdMax, Math.abs(v));
@@ -491,12 +524,16 @@ function CandleChart({
     };
     return {
       plotW,
+      slotCount,
+      windowStart,
+      slots,
       min,
       max,
       y,
       slot,
       body,
       x,
+      gi,
       vy,
       priceAt,
       ticks: niceTicksByPixels(min, max, PRICE_H, PAD_TOP),
@@ -530,6 +567,9 @@ function CandleChart({
     volMa5,
     volMa10,
     start,
+    slotCount,
+    windowStart,
+    slots,
     H,
     CORE,
     PRICE_H,
@@ -560,14 +600,17 @@ function CandleChart({
     );
   }
 
-  const last = view[view.length - 1];
-  const marketPx = livePrice > 0 ? livePrice : last.c;
-  const marketUp = marketPx >= (last.o ?? marketPx);
-  const atLiveEdge = pan <= 1;
-  const activeIdx = hover != null ? hover : view.length - 1;
-  const shown = view[activeIdx] ?? last;
+  let lastSlotIdx = slots.length - 1;
+  while (lastSlotIdx >= 0 && !slots[lastSlotIdx]) lastSlotIdx--;
+  const last = lastSlotIdx >= 0 ? slots[lastSlotIdx] : view[view.length - 1];
+  const marketPx = livePrice > 0 ? livePrice : last?.c ?? 0;
+  const marketUp = marketPx >= (last?.o ?? marketPx);
+  const atLiveEdge = pan <= 1 && pan >= -2;
+  const activeIdx = hover != null ? hover : Math.max(0, lastSlotIdx);
+  const shown = slots[activeIdx] ?? last;
 
-  const indexAt = (px) => Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot)));
+  const indexAt = (px) => barIndexAtPlotX(geo.windowStart, geo.slotCount, geo.plotW, px);
+  const isLiveSlot = (i) => geo.gi(i) === series.length - 1;
 
   const onPointer = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -579,7 +622,7 @@ function CandleChart({
       return;
     }
     const i = indexAt(px);
-    setHover(i);
+    setHover(slots[i] ? i : null);
     if (py >= PAD_TOP && py <= VOL_TOP - 2) setCrossPrice(geo.priceAt(py));
     else setCrossPrice(null);
     if (rulerMode && measure?.p1 != null && e.buttons === 1) {
@@ -598,7 +641,7 @@ function CandleChart({
   const measureBars =
     measureReady && measure?.i1 != null && measure?.i2 != null ? Math.abs(measure.i2 - measure.i1) : null;
 
-  const timeMarks = pickTimeMarkIndices(view, tfId, 5);
+  const timeMarks = pickTimeMarkIndices(slots, tfId, 5);
   const staleHistory = pan > Math.max(3, Math.floor(maxPan(series, zoom) * 0.02));
 
   const maPath = (arr, mode = "price") => {
@@ -635,7 +678,7 @@ function CandleChart({
     setCrossPrice(null);
   };
 
-  const zoomTime = (delta, anchorGlobal = start + Math.floor(view.length / 2)) => {
+  const zoomTime = (delta, anchorGlobal = globalBarIndex(windowStart, Math.floor(slotCount / 2))) => {
     setZoom((z) => {
       const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z + delta));
       const next = zoomAtBarIndex(series, z, panRef.current, anchorGlobal, nz);
@@ -648,7 +691,7 @@ function CandleChart({
 
   const priceScaleManual = !autoScale;
   const svgH = H + SVG_TIME_PAD;
-  const crossIsLast = hover != null && activeIdx === view.length - 1;
+  const crossIsLast = hover != null && isLiveSlot(activeIdx);
   const crossPx = crossPrice ?? shown.c;
   const markPx = ind.mark && markPrice > 0 ? markPrice : null;
   const markDiffers = markPx != null && Math.abs(markPx - marketPx) > marketPx * 1e-6;
@@ -679,7 +722,7 @@ function CandleChart({
             <span>L {fmtPrice(shown.l)}</span>
             <span style={{ color: TERMINAL.text }}>C {fmtPrice(shown.c)}</span>
             <span>V {fmtVol(shown.v)}</span>
-            {activeIdx === view.length - 1 && pan <= 1 ? (
+            {isLiveSlot(activeIdx) && pan <= 1 ? (
               <span className="text-accent-soft">⏱ {candleCountdown(shown.t, tfId, clock)}</span>
             ) : null}
           </>
@@ -733,7 +776,7 @@ function CandleChart({
             if (Math.abs(dx) > 0) {
               dragged.current = true;
               const nz = zoomFromTimeDrag(zoomRef.current, dx);
-              const anchor = start + Math.floor(view.length / 2);
+              const anchor = globalBarIndex(windowStart, Math.floor(slotCount / 2));
               const next = zoomAtBarIndex(series, zoomRef.current, panRef.current, anchor, nz);
               zoomRef.current = next.zoom;
               panRef.current = next.pan;
@@ -747,8 +790,7 @@ function CandleChart({
             dragPan.current.x = e.clientX;
             if (Math.abs(dx) > 2) {
               dragged.current = true;
-              const { count } = chartWindow(series, zoomRef.current, panRef.current);
-              const shift = panShiftFromDrag(dx, count, geo.plotW);
+              const shift = panShiftFromDrag(dx, geo.slotCount, geo.plotW);
               if (shift) {
                 setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
               }
@@ -847,8 +889,8 @@ function CandleChart({
           const rect = e.currentTarget.getBoundingClientRect();
           const px = e.clientX - rect.left;
           const plotW = geo.plotW;
-          const idxInView = px <= plotW ? Math.min(view.length - 1, Math.max(0, Math.floor(px / geo.slot))) : view.length - 1;
-          const anchor = start + idxInView;
+          const idxInView = px <= plotW ? barIndexAtPlotX(windowStart, slotCount, plotW, px) : Math.floor(slotCount / 2);
+          const anchor = globalBarIndex(windowStart, idxInView);
           setZoom((z) => {
             const step = e.deltaY < 0 ? 0.2 : -0.2;
             const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z + step));
@@ -889,7 +931,8 @@ function CandleChart({
 
         <line x1={0} x2={geo.plotW} y1={VOL_TOP} y2={VOL_TOP} stroke={GRID} strokeOpacity={0.55} />
 
-        {view.map((c, i) => (
+        {slots.map((c, i) =>
+          c ? (
           <rect
             key={`v${c.t}-${i}`}
             x={geo.x(i) - geo.body / 2}
@@ -899,7 +942,8 @@ function CandleChart({
             fill={c.c >= c.o ? TERMINAL.volUp : TERMINAL.volDown}
             opacity={hover === i ? 0.65 : 0.45}
           />
-        ))}
+          ) : null,
+        )}
 
         {ind.boll && (
           <g opacity={0.35} pointerEvents="none">
@@ -916,7 +960,7 @@ function CandleChart({
 
         {ind.lineChart ? (
           <path
-            d={maPath(view.map((c) => c.c))}
+            d={maPath(slots.map((c) => c?.c ?? null))}
             fill="none"
             stroke={TERMINAL.text}
             strokeWidth={1.6}
@@ -924,7 +968,8 @@ function CandleChart({
             pointerEvents="none"
           />
         ) : (
-          view.map((c, i) => {
+          slots.map((c, i) => {
+            if (!c) return null;
             const up = c.c >= c.o;
             const color = up ? UP : DOWN;
             const top = geo.y(Math.max(c.o, c.c));
@@ -940,7 +985,8 @@ function CandleChart({
         )}
 
         {ind.sar &&
-          view.map((c, i) => {
+          slots.map((c, i) => {
+            if (!c) return null;
             const s = geo.sarVals[i];
             if (s == null) return null;
             const below = s < c.c;
@@ -1101,7 +1147,8 @@ function CandleChart({
             <text x={4} y={MACD_TOP + 10} fontSize="9" fill={AXIS}>
               MACD
             </text>
-            {view.map((c, i) => {
+            {slots.map((c, i) => {
+              if (!c) return null;
               const h = geo.macdHist[i];
               if (h == null) return null;
               const y0 = geo.myMacd(0);
@@ -1144,7 +1191,7 @@ function CandleChart({
 
         {timeMarks.map((i) => (
           <text key={`t${i}`} x={geo.x(i)} y={H + 14} textAnchor="middle" fontSize="10" fill={AXIS}>
-            {timeLabel(view[i].t, tfId)}
+            {slots[i] ? timeLabel(slots[i].t, tfId) : ""}
           </text>
         ))}
 

@@ -7,7 +7,7 @@ export { marketPairKey };
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const POLL_MS = 3000;
-const TICK_MS = 800;
+const TICK_MS = 2500;
 const TAIL_LIMIT = 5;
 const PAGE = 120;
 const STALE_MS = 20_000;

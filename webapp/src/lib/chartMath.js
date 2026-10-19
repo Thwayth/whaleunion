@@ -32,6 +32,8 @@ export function depthMark(depth) {
 export function tickLastCandle(candles, price, tfId) {
   if (!candles?.length || !(price > 0)) return candles;
   const last = candles[candles.length - 1];
+  const rel = Math.max(Math.abs(last.c) * 0.00006, 1e-8);
+  if (Math.abs(price - last.c) < rel && price <= last.h + rel && price >= last.l - rel) return candles;
   const h = Math.max(last.h, price);
   const l = Math.min(last.l, price);
   if (h === last.h && l === last.l && last.c === price) return candles;
@@ -88,8 +90,8 @@ export function mergeCandleSeries(existing, incoming) {
 export function atChartLeftEdge(candles, zoom, pan, slack = 1) {
   const n = candles?.length || 0;
   if (n < 2) return false;
-  const { start, count } = chartWindow(candles, zoom, pan);
-  if (start !== 0) return false;
-  const panMax = Math.max(0, n - count);
+  const w = chartWindow(candles, zoom, pan);
+  if (w.start !== 0) return false;
+  const panMax = maxPan(candles, zoom);
   return pan >= panMax - slack;
 }

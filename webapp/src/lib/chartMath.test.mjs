@@ -3,6 +3,7 @@ import {
   chartWindow,
   clampPan,
   maxPan,
+  minPan,
   zoomAtBarIndex,
   ZOOM_MIN,
   visibleBarCount,
@@ -17,20 +18,25 @@ const candles = Array.from({ length: 100 }, (_, i) => ({
   v: 1,
 }));
 
-assert.equal(chartWindow(candles, 2, 0).view.length, 50);
+const w0 = chartWindow(candles, 2, 0);
+assert.equal(w0.slotCount, 50);
+assert.equal(w0.slots.filter(Boolean).length, 50);
+
+const wGap = chartWindow(candles, 2, -10);
+assert.ok(wGap.slots.filter((c) => c == null).length >= 5, "negative pan adds empty slots on the right");
+
 assert.equal(maxPan(candles, 1), 0);
 assert.equal(maxPan(candles, 2), 50);
 assert.equal(clampPan(999, candles, 2), 50);
+assert.ok(minPan(candles, 2) < 0);
 
 const z = zoomAtBarIndex(candles, 1, 0, 90, 2);
 assert.ok(z.zoom === 2);
-assert.ok(z.pan >= 0);
 
 assert.equal(visibleBarCount(100, ZOOM_MIN), 100);
 const anchored = zoomAtBarIndex(candles, 1.5, 10, 55, 3);
-const w1 = chartWindow(candles, 1.5, 10);
 const w2 = chartWindow(candles, anchored.zoom, anchored.pan);
-const stillVisible = 55 >= w2.start && 55 < w2.end;
+const stillVisible = 55 >= w2.start && 55 <= w2.end;
 assert.ok(stillVisible, "anchor bar stays in view after zoom");
 
 import { bollinger, macd, parabolicSar, rsi } from "./chartIndicators.js";
