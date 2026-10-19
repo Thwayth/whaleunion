@@ -9,7 +9,6 @@ export default function TradesTape({ pair, trades = [], live }) {
         <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
           Сделки
         </span>
-        {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}
       </div>
       <div className="max-h-[88px] space-y-px overflow-y-auto">
         {trades.length ? (

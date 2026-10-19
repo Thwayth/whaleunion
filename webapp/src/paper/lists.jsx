@@ -39,7 +39,9 @@ export function PaperPositions({ notify, filterSymbol }) {
   return (
     <ul className="space-y-2">
       {list.map((p) => {
-        const { mark, pnl, roe } = positionPnl(p, now);
+        const { mark, pnl, grossPnl, roe } = positionPnl(p, now);
+        const grossRoe = p.margin > 0 ? (grossPnl / Number(p.margin)) * 100 : 0;
+        const showGross = Math.abs(grossPnl - pnl) >= 0.05;
         const long = p.side === "long";
         const confirming = confirmId === p.id;
         return (
@@ -55,6 +57,12 @@ export function PaperPositions({ notify, filterSymbol }) {
               <div className={`text-right text-sm font-semibold tabular-nums transition-colors ${toneOf(pnl)}`}>
                 {signedUsd(pnl)}
                 <span className="ml-1 text-[11px] font-medium opacity-80">({roe > 0 ? "+" : ""}{roe.toFixed(2).replace(".", ",")}%)</span>
+                <div className="text-[9px] font-normal text-slate-500">с комис.</div>
+                {showGross ? (
+                  <div className={`text-[10px] font-medium ${toneOf(grossPnl)} opacity-85`}>
+                    {signedUsd(grossPnl)} ({grossRoe > 0 ? "+" : ""}{grossRoe.toFixed(2).replace(".", ",")}%) без комис.
+                  </div>
+                ) : null}
               </div>
             </div>
             <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">

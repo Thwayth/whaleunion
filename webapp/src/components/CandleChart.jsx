@@ -133,6 +133,23 @@ function viewPriceExtents(view) {
   return { lo: wickLo - pad, hi: wickHi + pad };
 }
 
+/** TP/SL далеко от рынка не должны сжимать свечи к краю шкалы. */
+function expandDomainWithNearbyPrices(min, max, prices, marginFactor = 0.42) {
+  const span = max - min || Math.max(max * 0.001, 1);
+  const margin = span * marginFactor;
+  let lo = min;
+  let hi = max;
+  for (const raw of prices) {
+    const p = Number(raw);
+    if (!(p > 0)) continue;
+    if (p >= min - margin && p <= max + margin) {
+      lo = Math.min(lo, p);
+      hi = Math.max(hi, p);
+    }
+  }
+  return { lo, hi };
+}
+
 function pickTimeMarkIndices(slots, tfId, marks = 5) {
   if (slots.length < 2) return [0];
   const out = [];
@@ -233,6 +250,7 @@ function CandleChart({
 
   const enableAutoScale = useCallback(() => {
     autoScaleRef.current = true;
+    autoDomainStableRef.current = { key: "", min: 0, max: 1 };
     setAutoScale(true);
     setManualDomain(null);
     manualDomainRef.current = null;
@@ -440,16 +458,12 @@ function CandleChart({
     let min = lo;
     let max = hi;
     const mark = ind.mark && markPrice > 0 ? markPrice : null;
-    if (mark != null) {
-      min = Math.min(min, mark);
-      max = Math.max(max, mark);
-    }
-    for (const l of levels) {
-      if (l?.price > 0) {
-        min = Math.min(min, l.price);
-        max = Math.max(max, l.price);
-      }
-    }
+    const near = expandDomainWithNearbyPrices(min, max, [
+      mark,
+      ...levels.map((l) => l?.price),
+    ]);
+    min = near.lo;
+    max = near.hi;
     if (ind.boll) {
       for (let i = 0; i < slots.length; i++) {
         if (!slots[i]) continue;
@@ -673,6 +687,7 @@ function CandleChart({
     setZoom(DEFAULT_ZOOM);
     setPan(0);
     enableAutoScale();
+    autoDomainStableRef.current = { key: "", min: 0, max: 1 };
     setHover(null);
     setMeasure(null);
     setCrossPrice(null);
@@ -826,7 +841,7 @@ function CandleChart({
             haptic("light");
             return;
           }
-          if (zone === "priceAxis" && !rulerMode && e.button === 0) {
+          if ((zone === "priceAxis" || zone === "priceAxisTail") && !rulerMode && e.button === 0) {
             if (
               tryScaleDoubleAction("price", () => {
                 enableAutoScale();
@@ -1199,16 +1214,16 @@ function CandleChart({
           x={geo.plotW}
           y={0}
           width={AXIS_W}
-          height={CORE}
+          height={svgH}
           fill={TERMINAL.card}
           fillOpacity={0.35}
         />
-        <line x1={geo.plotW} x2={geo.plotW} y1={0} y2={CORE} stroke={TERMINAL.borderSolid} strokeWidth={1} />
+        <line x1={geo.plotW} x2={geo.plotW} y1={0} y2={svgH} stroke={TERMINAL.borderSolid} strokeWidth={1} />
         <rect
           x={geo.plotW}
           y={0}
           width={AXIS_W}
-          height={VOL_TOP - AXIS_BTN_H}
+          height={timeAxisY0 - AXIS_BTN_H}
           fill="transparent"
           style={{ cursor: "ns-resize" }}
         />
@@ -1321,7 +1336,7 @@ function CandleChart({
             className="rounded px-2.5 py-1 text-[11px] font-semibold"
             style={{ ...chartChip(staleHistory || pan > 0 || Math.abs(zoom - DEFAULT_ZOOM) > 0.05), touchAction: "manipulation" }}
           >
-            К live
+            Сейчас
           </button>
         </div>
       </div>

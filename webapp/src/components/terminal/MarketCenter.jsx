@@ -38,11 +38,7 @@ function DepthPanel({ pair, depth, live }) {
   );
   return (
     <div className="px-3 py-2">
-      {live ? (
-        <p className="mb-1 text-[10px] font-semibold text-up">Стакан · LIVE</p>
-      ) : (
-        <p className="mb-1 text-[10px] text-amber-400/90">Стакан · демо</p>
-      )}
+      <p className="mb-1 text-[10px] font-semibold text-slate-400">Стакан</p>
       <div className="grid grid-cols-2 gap-4 text-[10px] uppercase text-slate-600">
         <span>Цена</span>
         <span className="text-right">Объём</span>

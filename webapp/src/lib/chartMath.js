@@ -6,6 +6,7 @@ export {
   zoomAtBarIndex,
   panShiftFromDrag,
   barIndexAtPlotX,
+  globalBarIndex,
   ZOOM_MIN,
   ZOOM_MAX,
 } from "./chartViewport";

@@ -33,6 +33,11 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }
   const isFull = !qtyMode && pct >= 100;
   const valid = closeQty > 0 && closeQty <= maxQty * (1 + 1e-9);
   const estPnl = closeQty > 0 ? estimateClosePnl(position, mark, closeQty) : 0;
+  const estGross =
+    closeQty > 0
+      ? (mark - Number(position.entry)) * closeQty * (position.side === "long" ? 1 : -1)
+      : 0;
+  const showEstGross = closeQty > 0 && Math.abs(estGross - estPnl) >= 0.05;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
@@ -103,6 +108,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }
             Оценка PnL: {signed(estPnl)} USDT · mark {fmtPrice(mark)}
             <span className="mt-0.5 block text-[9px] font-normal text-slate-500">
               Комиссия закрытия ≈ {(closeQty * mark * FUTURES_FEE).toFixed(2)} USDT
+              {showEstGross ? ` · без комис. ${signed(estGross)} USDT` : ""}
             </span>
           </p>
         ) : null}
@@ -138,7 +144,10 @@ const TABS = [
 ];
 
 function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, markOverride }) {
-  const { mark, pnl, roe } = positionPnl(p, now, markOverride);
+  const { mark, pnl, grossPnl, roe } = positionPnl(p, now, markOverride);
+  const margin = Number(p.margin) || 0;
+  const grossRoe = margin > 0 ? (grossPnl / margin) * 100 : 0;
+  const showGross = Math.abs(grossPnl - pnl) >= 0.05;
   const long = p.side === "long";
   const [edit, setEdit] = useState(false);
   const [tp, setTp] = useState(p.tp ? String(p.tp) : "");
@@ -154,9 +163,17 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
             {long ? "Long" : "Short"} {p.leverage}×
           </span>
         </div>
-        <span className={`font-semibold tabular-nums ${pnl >= 0 ? "text-up" : "text-down"}`}>
-          {signed(pnl)} ({roe > 0 ? "+" : ""}{roe.toFixed(2)}%)
-        </span>
+        <div className="text-right">
+          <div className={`font-semibold tabular-nums ${pnl >= 0 ? "text-up" : "text-down"}`}>
+            {signed(pnl)} ({roe > 0 ? "+" : ""}{roe.toFixed(2)}%)
+          </div>
+          <div className="text-[8px] text-slate-500">uPnL с комис.</div>
+          {showGross ? (
+            <div className={`mt-0.5 text-[9px] tabular-nums ${grossPnl >= 0 ? "text-up/80" : "text-down/80"}`}>
+              {signed(grossPnl)} ({grossRoe > 0 ? "+" : ""}{grossRoe.toFixed(2)}%) без комис.
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 tabular-nums text-slate-400">
         <div>
@@ -177,6 +194,12 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
             {signed(pnl)} · {roe > 0 ? "+" : ""}
             {roe.toFixed(2)}%
           </span>
+          {showGross ? (
+            <div className="text-[8px] tabular-nums text-slate-500">
+              {signed(grossPnl)} · {grossRoe > 0 ? "+" : ""}
+              {grossRoe.toFixed(2)}% без комис.
+            </div>
+          ) : null}
         </div>
         <div>
           <div className="text-[9px] uppercase text-slate-600">Liq</div>

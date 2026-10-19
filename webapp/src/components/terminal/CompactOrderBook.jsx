@@ -81,7 +81,6 @@ function CompactOrderBook({ pair, levels = 12, depth, live, onPickPrice }) {
         </span>
         <span className="flex items-center gap-1.5">
           {onPickPrice && <span className="text-[8px] text-slate-600">тап → limit</span>}
-          {live && <span className="text-[8px] font-semibold text-up">LIVE</span>}
         </span>
       </div>
       <div className="mb-1 flex h-1 overflow-hidden rounded-full" style={{ background: TERMINAL.chip }}>
