@@ -3,6 +3,8 @@ import { TIMEFRAMES, demoOrderBook, fmtPrice } from "../../data/markets";
 import { tone } from "../../lib/format";
 import { useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
+import ChartIndicatorToggles, { loadChartInd } from "../chart/ChartIndicatorToggles";
+import DepthChartStrip from "../chart/DepthChartStrip";
 import FeedStatusBadge from "./FeedStatusBadge";
 import { Segmented } from "../ui";
 import { TERMINAL, CHART_HEIGHT_VH, terminalBorderStyle } from "./terminalTheme";
@@ -127,6 +129,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   depthLive,
 }) {
   const [tf, setTf] = useState("15m");
+  const [chartInd, setChartInd] = useState(loadChartInd);
   const kind = isFutures ? "futures" : "spot";
   const liveMarkRef = useRef(liveMark);
   liveMarkRef.current = liveMark;
@@ -183,10 +186,16 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           Depth
         </button>
       </div>
+      <div className="px-3 pb-1.5 pt-0.5">
+        <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} />
+      </div>
       {chartSplitDepth && pair ? (
-        <div className="mx-3 mb-1 max-h-[120px] overflow-y-auto rounded-md border border-line/50 bg-card/80">
-          <DepthPanel pair={pair} depth={depth} live={depthLive} />
-        </div>
+        <>
+          <DepthChartStrip pair={pair} depth={depth} />
+          <div className="mx-3 mb-1 max-h-[100px] overflow-y-auto rounded-md border border-line/50 bg-card/80">
+            <DepthPanel pair={pair} depth={depth} live={depthLive} />
+          </div>
+        </>
       ) : null}
       <div className="relative min-h-[280px]" style={{ minHeight: `${CHART_HEIGHT_VH}vh` }}>
         {showEmpty ? (
@@ -207,6 +216,10 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             historyLoading={historyLoading}
             hasMoreHistory={hasMoreHistory}
             livePrice={liveMark > 0 ? liveMark : lastClose > 0 ? lastClose : undefined}
+            markPrice={liveMark > 0 ? liveMark : undefined}
+            chartInd={chartInd}
+            onChartIndChange={setChartInd}
+            hideIndToggles
           />
         </div>
       </div>

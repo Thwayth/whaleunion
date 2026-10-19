@@ -84,3 +84,74 @@ export function macd(values, fast = 12, slow = 26, signalPeriod = 9) {
 export function sliceSeries(arr, start, len) {
   return arr.slice(start, start + len);
 }
+
+/** Parabolic SAR (упрощённый классический алгоритм). */
+export function parabolicSar(highs, lows, step = 0.02, maxStep = 0.2) {
+  const n = highs.length;
+  const out = new Array(n).fill(null);
+  if (n < 2) return out;
+
+  let bull = lows[1] + lows[0] > highs[1] + highs[0] ? false : true;
+  let af = step;
+  let ep = bull ? highs[0] : lows[0];
+  let sar = bull ? lows[0] : highs[0];
+
+  out[0] = sar;
+  for (let i = 1; i < n; i++) {
+    sar = sar + af * (ep - sar);
+    if (bull) {
+      if (lows[i] < sar) {
+        bull = false;
+        sar = ep;
+        ep = lows[i];
+        af = step;
+      } else {
+        if (highs[i] > ep) {
+          ep = highs[i];
+          af = Math.min(maxStep, af + step);
+        }
+        if (i >= 2) sar = Math.min(sar, lows[i - 1], lows[i - 2] ?? lows[i - 1]);
+      }
+    } else {
+      if (highs[i] > sar) {
+        bull = true;
+        sar = ep;
+        ep = highs[i];
+        af = step;
+      } else {
+        if (lows[i] < ep) {
+          ep = lows[i];
+          af = Math.min(maxStep, af + step);
+        }
+        if (i >= 2) sar = Math.max(sar, highs[i - 1], highs[i - 2] ?? highs[i - 1]);
+      }
+    }
+    out[i] = sar;
+  }
+  return out;
+}
+
+/** RSI (Wilder). */
+export function rsi(values, period = 14) {
+  const out = new Array(values.length).fill(null);
+  if (values.length <= period) return out;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = values[i] - values[i - 1];
+    if (d >= 0) gain += d;
+    else loss -= d;
+  }
+  let avgG = gain / period;
+  let avgL = loss / period;
+  out[period] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+  for (let i = period + 1; i < values.length; i++) {
+    const d = values[i] - values[i - 1];
+    const g = d > 0 ? d : 0;
+    const l = d < 0 ? -d : 0;
+    avgG = (avgG * (period - 1) + g) / period;
+    avgL = (avgL * (period - 1) + l) / period;
+    out[i] = avgL === 0 ? 100 : 100 - 100 / (1 + avgG / avgL);
+  }
+  return out;
+}

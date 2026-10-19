@@ -1,6 +1,6 @@
 // График в стиле Bybit: свечи, MA, объём, зум и линейка измерения.
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../data/markets";
 import {
   atChartLeftEdge,
@@ -15,12 +15,34 @@ import {
   ZOOM_MIN,
   zoomAtBarIndex,
 } from "../lib/chartMath";
-import { bollinger, ema, macd as macdSeries } from "../lib/chartIndicators";
+import { bollinger, ema, macd as macdSeries, parabolicSar, rsi as rsiSeries } from "../lib/chartIndicators";
+import {
+  autoPriceRange,
+  formatAxisPrice,
+  niceTicksByPixels,
+  panPriceDomain,
+  priceToY,
+  resolvePriceDomain,
+  scaleDomainByDrag,
+  yToPrice,
+} from "../lib/chartPriceScale";
+import { DEFAULT_TIME_ZOOM, zoomFromTimeDrag } from "../lib/chartTimeScale";
 import { haptic } from "../lib/telegram";
 import ChartIndicatorToggles, { loadChartInd } from "./chart/ChartIndicatorToggles";
 import { TERMINAL } from "./terminal/terminalTheme";
 
-const DEFAULT_ZOOM = 1;
+const DEFAULT_ZOOM = DEFAULT_TIME_ZOOM;
+const AXIS_BTN_H = 22;
+const SVG_TIME_PAD = 18;
+
+function chartHitZone(px, py, plotW, priceH, timeY0, svgH) {
+  if (px >= plotW && py < priceH - AXIS_BTN_H) return "priceAxis";
+  if (px >= plotW && py >= priceH - AXIS_BTN_H && py < priceH) return "priceAuto";
+  if (py >= timeY0 && py <= svgH) return "timeAxis";
+  if (px <= plotW && py <= priceH) return "plotPrice";
+  if (px <= plotW) return "plot";
+  return "other";
+}
 
 const UP = TERMINAL.up;
 const DOWN = TERMINAL.down;
@@ -34,15 +56,29 @@ const EMA12 = "#A78BFA";
 
 const DEFAULT_H = 240;
 
-function layout(height = DEFAULT_H, hasMacd = false) {
+function layout(height = DEFAULT_H, ind = {}) {
   const h = height || DEFAULT_H;
-  const macdH = hasMacd ? Math.max(50, Math.round(h * 0.15)) : 0;
-  const core = h - macdH;
+  const macdH = ind.macd ? Math.max(50, Math.round(h * 0.14)) : 0;
+  const rsiH = ind.rsi ? Math.max(46, Math.round(h * 0.12)) : 0;
+  const core = h - macdH - rsiH;
   const priceH = Math.round(core * 0.66);
   const volTop = Math.round(core * 0.72);
-  const macdTop = core + 4;
-  const macdBottom = h - 16;
-  return { H: h, CORE: core, PRICE_H: priceH, VOL_TOP: volTop, MACD_TOP: macdTop, MACD_BOTTOM: macdBottom, HAS_MACD: hasMacd };
+  const macdTop = ind.macd ? core + 4 : 0;
+  const macdBottom = ind.macd ? core + macdH - 4 : core;
+  const rsiTop = ind.rsi ? (ind.macd ? macdBottom + 4 : core + 4) : 0;
+  const rsiBottom = ind.rsi ? h - 16 : core;
+  return {
+    H: h,
+    CORE: core,
+    PRICE_H: priceH,
+    VOL_TOP: volTop,
+    MACD_TOP: macdTop,
+    MACD_BOTTOM: macdBottom,
+    HAS_MACD: !!ind.macd,
+    RSI_TOP: rsiTop,
+    RSI_BOTTOM: rsiBottom,
+    HAS_RSI: !!ind.rsi,
+  };
 }
 
 function candleCountdown(candleOpenTime, tfId, nowMs) {
@@ -75,16 +111,6 @@ function chartChip(active) {
     background: active ? "rgba(59, 130, 246, 0.22)" : TERMINAL.chip,
     color: active ? TERMINAL.text : TERMINAL.muted,
   };
-}
-
-function niceTicks(min, max, count = 6) {
-  const span = max - min || max * 0.01;
-  const raw = span / count;
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
-  const ticks = [];
-  for (let v = Math.ceil(min / step) * step; v <= max; v += step) ticks.push(v);
-  return ticks;
 }
 
 /** Диапазон цены по видимым свечам: без «хвостов» flash-crash, если они раздувают шкалу. */
@@ -130,32 +156,50 @@ function CandleChart({
   historyLoading = false,
   hasMoreHistory = true,
   livePrice,
+  markPrice,
+  chartInd,
+  onChartIndChange,
+  hideIndToggles = false,
 }) {
-  const [ind, setInd] = useState(loadChartInd);
+  const [indInternal, setIndInternal] = useState(loadChartInd);
+  const ind = chartInd ?? indInternal;
+  const setInd = onChartIndChange ?? setIndInternal;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const { H, PRICE_H, VOL_TOP, CORE, MACD_TOP, MACD_BOTTOM, HAS_MACD } = layout(height, ind.macd);
+  const { H, PRICE_H, VOL_TOP, CORE, MACD_TOP, MACD_BOTTOM, HAS_MACD, RSI_TOP, RSI_BOTTOM, HAS_RSI } = layout(height, ind);
+  const priceHRef = useRef(PRICE_H);
+  priceHRef.current = PRICE_H;
+  const timeAxisY0 = H;
   const wrapRef = useRef(null);
   const chartAreaRef = useRef(null);
   const pinchRef = useRef(null);
   const [width, setWidth] = useState(360);
   const [hover, setHover] = useState(null);
+  const [crossPrice, setCrossPrice] = useState(null);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [pan, setPan] = useState(0);
-  const [priceZoom, setPriceZoom] = useState(1);
-  const priceZoomRef = useRef(1);
+  const [autoScale, setAutoScale] = useState(true);
+  const [manualDomain, setManualDomain] = useState(null);
+  const autoScaleRef = useRef(true);
+  const manualDomainRef = useRef(null);
+  const domainRafRef = useRef(0);
+  const domainLiveRef = useRef({ min: 0, max: 1 });
+  autoScaleRef.current = autoScale;
+  manualDomainRef.current = manualDomain;
   const priceAxisDrag = useRef(null);
-  priceZoomRef.current = priceZoom;
+  const timeAxisDrag = useRef(null);
+  const pricePinchRef = useRef(null);
+  const dblTapRef = useRef({ zone: null, at: 0 });
+  const [chartCursor, setChartCursor] = useState("default");
   const [rulerMode, setRulerMode] = useState(false);
   const [measure, setMeasure] = useState(null);
   const dragPan = useRef(null);
   const touchPan = useRef(null);
   const dragged = useRef(false);
   const historyReqRef = useRef(false);
-  const yDomainRef = useRef({ key: "", min: 0, max: 1 });
   const panRef = useRef(pan);
   const zoomRef = useRef(zoom);
   const widthRef = useRef(width);
@@ -164,6 +208,37 @@ function CandleChart({
   widthRef.current = width;
 
   const series = useMemo(() => (Array.isArray(candles) ? candles : []), [candles]);
+
+  const commitManualDomain = useCallback((next) => {
+    manualDomainRef.current = next;
+    autoScaleRef.current = false;
+    setAutoScale(false);
+    domainLiveRef.current = next;
+    if (!domainRafRef.current) {
+      domainRafRef.current = requestAnimationFrame(() => {
+        setManualDomain(manualDomainRef.current);
+        domainRafRef.current = 0;
+      });
+    }
+  }, []);
+
+  const enableAutoScale = useCallback(() => {
+    autoScaleRef.current = true;
+    setAutoScale(true);
+    setManualDomain(null);
+    manualDomainRef.current = null;
+  }, []);
+
+  const tryScaleDoubleAction = (zone, fn) => {
+    const now = Date.now();
+    if (dblTapRef.current.zone === zone && now - dblTapRef.current.at < 360) {
+      fn();
+      dblTapRef.current = { zone: null, at: 0 };
+      return true;
+    }
+    dblTapRef.current = { zone, at: now };
+    return false;
+  };
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -177,6 +252,7 @@ function CandleChart({
     const el = chartAreaRef.current;
     if (!el) return;
     const plotW = () => Math.max(1, widthRef.current - AXIS_W);
+    const innerPriceH = () => Math.max(1, priceHRef.current - PAD_TOP);
 
     const panByDx = (dx) => {
       if (Math.abs(dx) > 1) dragged.current = true;
@@ -185,21 +261,45 @@ function CandleChart({
       if (!shift) return;
       setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
     };
+
     const onTouchStart = (e) => {
+      const rect = el.getBoundingClientRect();
+      const plot = plotW();
       if (e.touches.length === 1 && !rulerMode) {
-        touchPan.current = { x: e.touches[0].clientX };
+        const px = e.touches[0].clientX - rect.left;
+        const py = e.touches[0].clientY - rect.top;
+        touchPan.current = {
+          xPrev: e.touches[0].clientX,
+          y0: e.touches[0].clientY,
+          domain0: { ...domainLiveRef.current },
+        };
         e.preventDefault();
       }
       if (e.touches.length === 2) {
-        const rect = el.getBoundingClientRect();
-        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
-        const d0 = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY,
-        );
-        const { start, count } = chartWindow(series, zoomRef.current, panRef.current);
-        const anchor = barIndexAtPlotX(start, count, plotW(), Math.max(0, Math.min(plotW(), cx)));
-        pinchRef.current = { d0, z0: zoomRef.current, pan0: panRef.current, anchor };
+        const x0 = e.touches[0].clientX - rect.left;
+        const x1 = e.touches[1].clientX - rect.left;
+        const onPriceAxis = x0 > plot && x1 > plot;
+        if (onPriceAxis) {
+          const dy0 = Math.abs(e.touches[0].clientY - e.touches[1].clientY) || 1;
+          const { min, max } = domainLiveRef.current;
+          pricePinchRef.current = {
+            dy0,
+            min,
+            max,
+            anchor: (min + max) / 2,
+          };
+          pinchRef.current = null;
+        } else {
+          const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+          const d0 = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY,
+          );
+          const { start, count } = chartWindow(series, zoomRef.current, panRef.current);
+          const anchor = barIndexAtPlotX(start, count, plot, Math.max(0, Math.min(plot, cx)));
+          pinchRef.current = { d0, z0: zoomRef.current, pan0: panRef.current, anchor };
+          pricePinchRef.current = null;
+        }
         e.preventDefault();
       }
     };
@@ -207,9 +307,32 @@ function CandleChart({
       if (e.touches.length === 1 && touchPan.current && !rulerMode) {
         e.preventDefault();
         const x = e.touches[0].clientX;
-        const dx = x - touchPan.current.x;
-        touchPan.current.x = x;
-        panByDx(dx);
+        const y = e.touches[0].clientY;
+        const dx = x - touchPan.current.xPrev;
+        touchPan.current.xPrev = x;
+        const dy = y - touchPan.current.y0;
+        const px = e.touches[0].clientX - el.getBoundingClientRect().left;
+        const py = e.touches[0].clientY - el.getBoundingClientRect().top;
+        if (Math.abs(dx) > 1) {
+          dragged.current = true;
+          panByDx(dx);
+        }
+        if (px <= plotW() && py <= priceHRef.current && !autoScaleRef.current && Math.abs(dy) > 2) {
+          dragged.current = true;
+          const base = touchPan.current.domain0;
+          const next = panPriceDomain(base.min, base.max, dy, innerPriceH());
+          commitManualDomain(next);
+        }
+      }
+      if (e.touches.length === 2 && pricePinchRef.current) {
+        e.preventDefault();
+        const dy = Math.abs(e.touches[0].clientY - e.touches[1].clientY) || 1;
+        const ratio = dy / pricePinchRef.current.dy0;
+        const span0 = pricePinchRef.current.max - pricePinchRef.current.min;
+        const span = span0 * ratio;
+        const center = pricePinchRef.current.anchor;
+        commitManualDomain({ min: center - span / 2, max: center + span / 2 });
+        dragged.current = true;
       }
       if (e.touches.length === 2 && pinchRef.current) {
         e.preventDefault();
@@ -229,6 +352,7 @@ function CandleChart({
     const onTouchEnd = () => {
       touchPan.current = null;
       pinchRef.current = null;
+      pricePinchRef.current = null;
     };
     el.addEventListener("touchstart", onTouchStart, { passive: false });
     el.addEventListener("touchmove", onTouchMove, { passive: false });
@@ -240,23 +364,23 @@ function CandleChart({
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchEnd);
     };
-  }, [series, rulerMode, width]);
+  }, [series, rulerMode, width, commitManualDomain]);
 
   const pairResetKey = resetKey ?? seriesKey?.split(":")[0] ?? seriesKey;
 
   useEffect(() => {
     setZoom(DEFAULT_ZOOM);
     setPan(0);
-    setPriceZoom(1);
+    enableAutoScale();
     setMeasure(null);
     setRulerMode(false);
     setHover(null);
-    yDomainRef.current = { key: "", min: 0, max: 1 };
-  }, [pairResetKey]);
+    setCrossPrice(null);
+  }, [pairResetKey, enableAutoScale]);
 
   useEffect(() => {
-    yDomainRef.current = { key: "", min: 0, max: 1 };
-  }, [tfId]);
+    enableAutoScale();
+  }, [tfId, enableAutoScale]);
 
   const closesAll = useMemo(() => series.map((c) => c.c), [series]);
   const volsAll = useMemo(() => series.map((c) => c.v), [series]);
@@ -266,6 +390,10 @@ function CandleChart({
   const ema12All = useMemo(() => ema(closesAll, 12), [closesAll]);
   const bollAll = useMemo(() => bollinger(closesAll, 20, 2), [closesAll]);
   const macdAll = useMemo(() => macdSeries(closesAll), [closesAll]);
+  const rsiAll = useMemo(() => rsiSeries(closesAll, 14), [closesAll]);
+  const highsAll = useMemo(() => series.map((c) => c.h), [series]);
+  const lowsAll = useMemo(() => series.map((c) => c.l), [series]);
+  const sarAll = useMemo(() => parabolicSar(highsAll, lowsAll), [highsAll, lowsAll]);
   const volMa5 = useMemo(() => sma(volsAll, 5), [volsAll]);
   const volMa10 = useMemo(() => sma(volsAll, 10), [volsAll]);
 
@@ -293,9 +421,14 @@ function CandleChart({
     let min = lo;
     let max = hi;
     const live = livePrice > 0 ? livePrice : null;
+    const mark = ind.mark && markPrice > 0 ? markPrice : null;
     if (live != null) {
       min = Math.min(min, live);
       max = Math.max(max, live);
+    }
+    if (mark != null) {
+      min = Math.min(min, mark);
+      max = Math.max(max, mark);
     }
     for (const l of levels) {
       if (l?.price > 0) {
@@ -312,30 +445,18 @@ function CandleChart({
         if (loB != null) min = Math.min(min, loB);
       }
     }
-    const pad = (max - min) * 0.06 || max * 0.0002;
-    min -= pad;
-    max += pad;
-    const pz = Math.max(0.35, Math.min(8, priceZoom));
-    const domainKey = `${seriesKey}:${start}:${view.length}:${priceZoom.toFixed(3)}`;
-    if (pz > 1.001) {
-      const center = (min + max) / 2;
-      const half = (max - min) / 2 / pz;
-      min = center - half;
-      max = center + half;
-    } else if (yDomainRef.current.key.startsWith(`${seriesKey}:${start}:${view.length}:`)) {
-      min = Math.min(yDomainRef.current.min, min);
-      max = Math.max(yDomainRef.current.max, max);
-    }
-    yDomainRef.current = { key: domainKey, min, max };
-    min = yDomainRef.current.min;
-    max = yDomainRef.current.max;
-    const y = (p) => PAD_TOP + (1 - (p - min) / (max - min)) * (PRICE_H - PAD_TOP);
+    const auto = autoPriceRange(min, max, 0.1);
+    const domain = resolvePriceDomain(autoScale, manualDomain, auto);
+    min = domain.min;
+    max = domain.max;
+    domainLiveRef.current = { min, max };
+    const y = (p) => priceToY(p, min, max, PAD_TOP, PRICE_H);
     const slot = plotW / view.length;
     const body = Math.max(2, Math.min(10, slot * 0.7));
     const x = (i) => i * slot + slot / 2;
     const vmax = Math.max(...view.map((c) => c.v), 1e-9);
     const vy = (v) => CORE - 4 - (v / vmax) * (CORE - 4 - VOL_TOP);
-    const priceAt = (py) => max - ((py - PAD_TOP) / (PRICE_H - PAD_TOP)) * (max - min);
+    const priceAt = (py) => yToPrice(py, min, max, PAD_TOP, PRICE_H);
     const slice = (_, i) => start + i;
     const ma7 = view.map((_, i) => ma7All[slice(_, i)]);
     const ma14 = view.map((_, i) => ma14All[slice(_, i)]);
@@ -347,6 +468,8 @@ function CandleChart({
     const macdLine = view.map((_, i) => macdAll.line[slice(_, i)]);
     const macdSig = view.map((_, i) => macdAll.signal[slice(_, i)]);
     const macdHist = view.map((_, i) => macdAll.hist[slice(_, i)]);
+    const rsiVals = view.map((_, i) => rsiAll[slice(_, i)]);
+    const sarVals = view.map((_, i) => sarAll[slice(_, i)]);
     const vMa5 = view.map((_, i) => volMa5[slice(_, i)]);
     const vMa10 = view.map((_, i) => volMa10[slice(_, i)]);
     let macdMax = 1e-9;
@@ -359,6 +482,11 @@ function CandleChart({
       const half = (MACD_BOTTOM - MACD_TOP) * 0.44;
       return mid - (v / macdMax) * half;
     };
+    const myRsi = (v) => {
+      const top = RSI_TOP + 8;
+      const bot = RSI_BOTTOM - 6;
+      return bot - (v / 100) * (bot - top);
+    };
     return {
       plotW,
       min,
@@ -369,7 +497,7 @@ function CandleChart({
       x,
       vy,
       priceAt,
-      ticks: niceTicks(min, max),
+      ticks: niceTicksByPixels(min, max, PRICE_H, PAD_TOP),
       ma7,
       ma14,
       ma28,
@@ -382,6 +510,9 @@ function CandleChart({
       macdHist,
       myMacd,
       macdMax,
+      rsiVals,
+      sarVals,
+      myRsi,
       vMa5,
       vMa10,
     };
@@ -404,11 +535,19 @@ function CandleChart({
     MACD_TOP,
     MACD_BOTTOM,
     HAS_MACD,
+    RSI_TOP,
+    RSI_BOTTOM,
+    HAS_RSI,
     seriesKey,
-    priceZoom,
+    autoScale,
+    manualDomain,
     livePrice,
+    markPrice,
     levels,
     ind.boll,
+    ind.mark,
+    rsiAll,
+    sarAll,
   ]);
 
   if (!geo || !view.length) {
@@ -432,11 +571,17 @@ function CandleChart({
     const rect = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
-    if (px > geo.plotW) return setHover(null);
+    if (px > geo.plotW) {
+      setHover(null);
+      setCrossPrice(null);
+      return;
+    }
     const i = indexAt(px);
     setHover(i);
+    if (py >= PAD_TOP && py <= VOL_TOP - 2) setCrossPrice(geo.priceAt(py));
+    else setCrossPrice(null);
     if (rulerMode && measure?.p1 != null && e.buttons === 1) {
-      const p2 = geo.priceAt(py);
+      const p2 = geo.priceAt(Math.min(Math.max(py, PAD_TOP), VOL_TOP - 2));
       setMeasure((m) => ({ ...m, p2, i2: i }));
     }
   };
@@ -458,7 +603,8 @@ function CandleChart({
     let d = "";
     arr.forEach((v, i) => {
       if (v == null) return;
-      const py = mode === "macd" ? geo.myMacd(v) : mode === "vol" ? geo.vy(v) : geo.y(v);
+      const py =
+        mode === "macd" ? geo.myMacd(v) : mode === "rsi" ? geo.myRsi(v) : mode === "vol" ? geo.vy(v) : geo.y(v);
       d += `${d ? " L" : "M"} ${geo.x(i)} ${py}`;
     });
     return d.trim();
@@ -466,19 +612,25 @@ function CandleChart({
 
   const stopTool = (e) => e.stopPropagation();
 
+  const resetTimeScale = () => {
+    haptic("light");
+    zoomRef.current = DEFAULT_ZOOM;
+    panRef.current = 0;
+    setZoom(DEFAULT_ZOOM);
+    setPan(0);
+  };
+
   const goLive = () => {
     haptic("light");
     dragged.current = false;
-    const z = DEFAULT_ZOOM;
-    zoomRef.current = z;
+    zoomRef.current = DEFAULT_ZOOM;
     panRef.current = 0;
-    setZoom(z);
+    setZoom(DEFAULT_ZOOM);
     setPan(0);
-    setPriceZoom(1);
-    priceZoomRef.current = 1;
+    enableAutoScale();
     setHover(null);
     setMeasure(null);
-    yDomainRef.current = { key: "", min: 0, max: 1 };
+    setCrossPrice(null);
   };
 
   const zoomTime = (delta, anchorGlobal = start + Math.floor(view.length / 2)) => {
@@ -492,8 +644,13 @@ function CandleChart({
     });
   };
 
-  const priceScaleManual = Math.abs(priceZoom - 1) > 0.02;
+  const priceScaleManual = !autoScale;
+  const svgH = H + SVG_TIME_PAD;
   const crossIsLast = hover != null && activeIdx === view.length - 1;
+  const crossPx = crossPrice ?? shown.c;
+  const markPx = ind.mark && markPrice > 0 ? markPrice : null;
+  const markDiffers = markPx != null && Math.abs(markPx - marketPx) > marketPx * 1e-6;
+  const chartBottom = HAS_RSI ? H : HAS_MACD ? MACD_BOTTOM : CORE;
 
   return (
     <div
@@ -537,31 +694,73 @@ function CandleChart({
       >
       <svg
         width={width}
-        height={H + 18}
+        height={svgH}
         className="block"
-        style={{ touchAction: "none" }}
+        style={{ touchAction: "none", cursor: chartCursor }}
         onPointerMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          const zone = chartHitZone(px, py, geo.plotW, PRICE_H, timeAxisY0, svgH);
+          if (zone === "priceAxis") setChartCursor("ns-resize");
+          else if (zone === "timeAxis") setChartCursor("ew-resize");
+          else setChartCursor("crosshair");
+
           if (priceAxisDrag.current && !rulerMode) {
             const dy = e.clientY - priceAxisDrag.current.y;
             priceAxisDrag.current.y = e.clientY;
             if (Math.abs(dy) > 0) {
               dragged.current = true;
-              const next = priceAxisDrag.current.z * (1 - dy * 0.006);
-              setPriceZoom(Math.min(8, Math.max(0.35, next)));
+              const next = scaleDomainByDrag(
+                priceAxisDrag.current.min,
+                priceAxisDrag.current.max,
+                dy,
+                priceAxisDrag.current.anchor,
+              );
+              priceAxisDrag.current.min = next.min;
+              priceAxisDrag.current.max = next.max;
+              commitManualDomain(next);
+            }
+            return;
+          }
+          if (timeAxisDrag.current && !rulerMode) {
+            const dx = e.clientX - timeAxisDrag.current.x;
+            timeAxisDrag.current.x = e.clientX;
+            if (Math.abs(dx) > 0) {
+              dragged.current = true;
+              const nz = zoomFromTimeDrag(zoomRef.current, dx);
+              const anchor = start + Math.floor(view.length / 2);
+              const next = zoomAtBarIndex(series, zoomRef.current, panRef.current, anchor, nz);
+              zoomRef.current = next.zoom;
+              panRef.current = next.pan;
+              setZoom(next.zoom);
+              setPan(next.pan);
             }
             return;
           }
           if (dragPan.current && !rulerMode && e.pointerType !== "touch") {
             const dx = e.clientX - dragPan.current.x;
             dragPan.current.x = e.clientX;
-            if (Math.abs(dx) > 2) dragged.current = true;
-            const { count } = chartWindow(series, zoomRef.current, panRef.current);
-            const shift = panShiftFromDrag(dx, count, geo.plotW);
-            if (shift) {
-              setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
+            if (Math.abs(dx) > 2) {
+              dragged.current = true;
+              const { count } = chartWindow(series, zoomRef.current, panRef.current);
+              const shift = panShiftFromDrag(dx, count, geo.plotW);
+              if (shift) {
+                setPan((basePan) => clampPan(basePan + shift, series, zoomRef.current));
+              }
+            }
+            if (dragPan.current.vert && !autoScaleRef.current) {
+              const dy = e.clientY - dragPan.current.y0;
+              const next = panPriceDomain(
+                dragPan.current.domain0.min,
+                dragPan.current.domain0.max,
+                dy,
+                PRICE_H - PAD_TOP,
+              );
+              commitManualDomain(next);
             }
           }
-          onPointer(e);
+          if (zone === "plot" || zone === "plotPrice") onPointer(e);
         }}
         onPointerDown={(e) => {
           e.preventDefault();
@@ -574,22 +773,55 @@ function CandleChart({
           const rect = e.currentTarget.getBoundingClientRect();
           const px = e.clientX - rect.left;
           const py = e.clientY - rect.top;
-          if (px > geo.plotW && !rulerMode && e.button === 0) {
-            priceAxisDrag.current = { y: e.clientY, z: priceZoomRef.current };
+          const zone = chartHitZone(px, py, geo.plotW, PRICE_H, timeAxisY0, svgH);
+
+          if (zone === "priceAuto" && e.button === 0) {
+            enableAutoScale();
+            haptic("light");
             return;
           }
-          if (rulerMode && e.button === 0) {
+          if (zone === "priceAxis" && !rulerMode && e.button === 0) {
+            if (
+              tryScaleDoubleAction("price", () => {
+                enableAutoScale();
+                haptic("light");
+              })
+            ) {
+              return;
+            }
+            const anchor = geo.priceAt(Math.min(Math.max(py, PAD_TOP), PRICE_H - 1));
+            priceAxisDrag.current = { y: e.clientY, min: geo.min, max: geo.max, anchor };
+            return;
+          }
+          if (zone === "timeAxis" && !rulerMode && e.button === 0) {
+            if (
+              tryScaleDoubleAction("time", () => {
+                resetTimeScale();
+              })
+            ) {
+              return;
+            }
+            timeAxisDrag.current = { x: e.clientX };
+            return;
+          }
+          if (rulerMode && e.button === 0 && zone.startsWith("plot")) {
             const p1 = geo.priceAt(py);
             const i1 = indexAt(px);
             setMeasure({ p1, p2: p1, i1, i2: i1 });
-          } else if (!rulerMode && e.button === 0 && e.pointerType !== "touch") {
-            dragPan.current = { x: e.clientX };
+          } else if (!rulerMode && e.button === 0 && e.pointerType !== "touch" && zone.startsWith("plot")) {
+            dragPan.current = {
+              x: e.clientX,
+              y0: e.clientY,
+              vert: zone === "plotPrice" && !autoScale,
+              domain0: { min: geo.min, max: geo.max },
+            };
           }
-          onPointer(e);
+          if (zone === "plot" || zone === "plotPrice") onPointer(e);
         }}
         onPointerUp={(e) => {
           dragPan.current = null;
           priceAxisDrag.current = null;
+          timeAxisDrag.current = null;
           try {
             e.currentTarget.releasePointerCapture(e.pointerId);
           } catch {
@@ -623,7 +855,10 @@ function CandleChart({
             return next.zoom;
           });
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => {
+          setHover(null);
+          setCrossPrice(null);
+        }}
         role="img"
         aria-label="Свечной график"
       >
@@ -631,10 +866,24 @@ function CandleChart({
           <g key={t}>
             <line x1={0} x2={geo.plotW} y1={geo.y(t)} y2={geo.y(t)} stroke={GRID} />
             <text x={width - 2} y={geo.y(t) + 3} textAnchor="end" fontSize="10" fill={AXIS} className="tabular-nums">
-              {fmtPrice(t)}
+              {formatAxisPrice(t)}
             </text>
           </g>
         ))}
+
+        {timeMarks.map((i) => (
+          <line
+            key={`vg${i}`}
+            x1={geo.x(i)}
+            x2={geo.x(i)}
+            y1={PAD_TOP}
+            y2={CORE}
+            stroke={GRID}
+            strokeOpacity={0.35}
+          />
+        ))}
+
+        <line x1={0} x2={geo.plotW} y1={VOL_TOP} y2={VOL_TOP} stroke={GRID} strokeOpacity={0.55} />
 
         {view.map((c, i) => (
           <rect
@@ -661,19 +910,47 @@ function CandleChart({
         {ind.ma28 && <path d={maPath(geo.ma28)} fill="none" stroke={MA28} strokeWidth={1.2} opacity={0.9} />}
         {ind.ema12 && <path d={maPath(geo.ema12)} fill="none" stroke={EMA12} strokeWidth={1.2} opacity={0.9} />}
 
-        {view.map((c, i) => {
-          const up = c.c >= c.o;
-          const color = up ? UP : DOWN;
-          const top = geo.y(Math.max(c.o, c.c));
-          const bottom = geo.y(Math.min(c.o, c.c));
-          const bh = Math.max(1.5, bottom - top);
-          return (
-            <g key={`c${c.t}-${i}`} opacity={hover == null || hover === i ? 1 : 0.55}>
-              <line x1={geo.x(i)} x2={geo.x(i)} y1={geo.y(c.h)} y2={geo.y(c.l)} stroke={color} strokeWidth={1.2} />
-              <rect x={geo.x(i) - geo.body / 2} y={top} width={geo.body} height={bh} fill={color} rx={0.5} />
-            </g>
-          );
-        })}
+        {ind.lineChart ? (
+          <path
+            d={maPath(view.map((c) => c.c))}
+            fill="none"
+            stroke={TERMINAL.text}
+            strokeWidth={1.6}
+            opacity={0.95}
+            pointerEvents="none"
+          />
+        ) : (
+          view.map((c, i) => {
+            const up = c.c >= c.o;
+            const color = up ? UP : DOWN;
+            const top = geo.y(Math.max(c.o, c.c));
+            const bottom = geo.y(Math.min(c.o, c.c));
+            const bh = Math.max(1.5, bottom - top);
+            return (
+              <g key={`c${c.t}-${i}`} opacity={hover == null || hover === i ? 1 : 0.55}>
+                <line x1={geo.x(i)} x2={geo.x(i)} y1={geo.y(c.h)} y2={geo.y(c.l)} stroke={color} strokeWidth={1.2} />
+                <rect x={geo.x(i) - geo.body / 2} y={top} width={geo.body} height={bh} fill={color} rx={0.5} />
+              </g>
+            );
+          })
+        )}
+
+        {ind.sar &&
+          view.map((c, i) => {
+            const s = geo.sarVals[i];
+            if (s == null) return null;
+            const below = s < c.c;
+            return (
+              <circle
+                key={`sar${c.t}`}
+                cx={geo.x(i)}
+                cy={geo.y(s)}
+                r={2}
+                fill={below ? UP : DOWN}
+                opacity={0.9}
+              />
+            );
+          })}
 
         {measureReady && (
           <g pointerEvents="none">
@@ -702,6 +979,34 @@ function CandleChart({
             </text>
           </g>
         ))}
+
+        {markPx != null && markDiffers && markPx >= geo.min && markPx <= geo.max && (
+          <g pointerEvents="none">
+            <line
+              x1={0}
+              x2={geo.plotW}
+              y1={geo.y(markPx)}
+              y2={geo.y(markPx)}
+              stroke="#60A5FA"
+              strokeDasharray="4 3"
+              strokeOpacity={0.85}
+            />
+            <>
+              <rect x={geo.plotW + 2} y={geo.y(markPx) - 9} width={AXIS_W - 4} height={18} rx={3} fill="#2563EB" />
+              <text
+                x={geo.plotW + AXIS_W / 2}
+                y={geo.y(markPx) + 3.5}
+                textAnchor="middle"
+                fontSize="9"
+                fontWeight="700"
+                fill={TERMINAL.bg}
+                className="tabular-nums"
+              >
+                M {fmtPrice(markPx)}
+              </text>
+            </>
+          </g>
+        )}
 
         {marketPx >= geo.min && marketPx <= geo.max && (
           <g pointerEvents="none">
@@ -741,9 +1046,25 @@ function CandleChart({
 
         {hover != null && shown && (
           <g pointerEvents="none">
-            <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={HAS_MACD ? H : CORE} stroke={CROSS} strokeOpacity={0.65} strokeDasharray="2 2" />
-            <line x1={0} x2={geo.plotW} y1={geo.y(shown.c)} y2={geo.y(shown.c)} stroke={CROSS} strokeOpacity={0.45} strokeDasharray="2 2" />
-            {!crossIsLast && (
+            <line x1={geo.x(activeIdx)} x2={geo.x(activeIdx)} y1={0} y2={chartBottom} stroke={CROSS} strokeOpacity={0.65} strokeDasharray="2 2" />
+            <line x1={0} x2={geo.plotW} y1={geo.y(crossPx)} y2={geo.y(crossPx)} stroke={CROSS} strokeOpacity={0.55} strokeDasharray="2 2" />
+            {crossPrice != null && (
+              <>
+                <rect x={geo.plotW + 2} y={geo.y(crossPx) - 9} width={AXIS_W - 4} height={18} rx={3} fill={TERMINAL.chip} stroke={CROSS} strokeWidth={0.75} />
+                <text
+                  x={geo.plotW + AXIS_W / 2}
+                  y={geo.y(crossPx) + 3.5}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fontWeight="600"
+                  fill={TERMINAL.text}
+                  className="tabular-nums"
+                >
+                  {fmtPrice(crossPx)}
+                </text>
+              </>
+            )}
+            {!crossIsLast && crossPrice == null && (
               <>
                 <rect x={geo.plotW + 2} y={geo.y(shown.c) - 9} width={AXIS_W - 4} height={18} rx={3} fill={TERMINAL.chip} stroke={CROSS} strokeWidth={0.75} />
                 <text
@@ -764,7 +1085,7 @@ function CandleChart({
 
         {ind.volMa && (
           <g pointerEvents="none" opacity={0.85}>
-            <path d={maPath(geo.vMa5)} fill="none" stroke={MA7} strokeWidth={1} />
+            <path d={maPath(geo.vMa5, "vol")} fill="none" stroke={MA7} strokeWidth={1} />
             <path d={maPath(geo.vMa10, "vol")} fill="none" stroke={MA14} strokeWidth={1} />
           </g>
         )}
@@ -800,14 +1121,81 @@ function CandleChart({
           </g>
         )}
 
+        {HAS_RSI && (
+          <g pointerEvents="none">
+            <line x1={0} x2={geo.plotW} y1={RSI_TOP} y2={RSI_TOP} stroke={GRID} />
+            <line x1={0} x2={geo.plotW} y1={geo.myRsi(70)} y2={geo.myRsi(70)} stroke={GRID} strokeDasharray="2 3" />
+            <line x1={0} x2={geo.plotW} y1={geo.myRsi(30)} y2={geo.myRsi(30)} stroke={GRID} strokeDasharray="2 3" />
+            <text x={4} y={RSI_TOP + 10} fontSize="9" fill={AXIS}>
+              RSI
+            </text>
+            <path
+              d={maPath(geo.rsiVals, "rsi")}
+              fill="none"
+              stroke="#34D399"
+              strokeWidth={1.2}
+            />
+          </g>
+        )}
+
         {timeMarks.map((i) => (
           <text key={`t${i}`} x={geo.x(i)} y={H + 14} textAnchor="middle" fontSize="10" fill={AXIS}>
             {timeLabel(view[i].t, tfId)}
           </text>
         ))}
+
+        <rect
+          x={geo.plotW}
+          y={0}
+          width={AXIS_W}
+          height={PRICE_H - AXIS_BTN_H}
+          fill={TERMINAL.chartBg}
+          fillOpacity={0.01}
+          style={{ cursor: "ns-resize" }}
+        />
+        <rect
+          x={0}
+          y={timeAxisY0}
+          width={geo.plotW}
+          height={SVG_TIME_PAD}
+          fill={TERMINAL.chartBg}
+          fillOpacity={0.01}
+          style={{ cursor: "ew-resize" }}
+        />
+        <g
+          style={{ cursor: "pointer" }}
+          onPointerDown={stopTool}
+          onClick={(e) => {
+            stopTool(e);
+            if (dragged.current) return;
+            enableAutoScale();
+            haptic("light");
+          }}
+        >
+          <rect
+            x={geo.plotW + 4}
+            y={PRICE_H - AXIS_BTN_H + 3}
+            width={AXIS_W - 8}
+            height={AXIS_BTN_H - 6}
+            rx={4}
+            fill={autoScale ? "rgba(59, 130, 246, 0.35)" : TERMINAL.chip}
+            stroke={autoScale ? TERMINAL.ma14 : TERMINAL.borderSolid}
+            strokeWidth={0.75}
+          />
+          <text
+            x={geo.plotW + AXIS_W / 2}
+            y={PRICE_H - 7}
+            textAnchor="middle"
+            fontSize="11"
+            fontWeight="700"
+            fill={autoScale ? TERMINAL.text : TERMINAL.muted}
+          >
+            A
+          </text>
+        </g>
       </svg>
       </div>
-      <ChartIndicatorToggles ind={ind} onChange={setInd} />
+      {!hideIndToggles && !chartInd ? <ChartIndicatorToggles ind={ind} onChange={setInd} /> : null}
       <div className="mt-1 flex flex-wrap items-center justify-between gap-1 px-1 pb-1" style={{ touchAction: "manipulation" }}>
         <div className="flex items-center gap-2 text-[9px]" style={{ color: TERMINAL.muted }}>
           {historyLoading && <span className="text-accent-soft">История…</span>}
@@ -815,22 +1203,6 @@ function CandleChart({
           {staleHistory && !atLiveEdge && <span className="text-amber-400/90">История · не live</span>}
         </div>
         <div className="flex flex-wrap justify-end gap-1">
-          {priceScaleManual && (
-            <button
-              type="button"
-              onPointerDown={stopTool}
-              onTouchStart={stopTool}
-              onClick={() => {
-                haptic("light");
-                setPriceZoom(1);
-                yDomainRef.current = { key: "", min: 0, max: 1 };
-              }}
-              className="rounded px-2.5 py-1 text-[11px] font-semibold"
-              style={chartChip(true)}
-            >
-              Авто
-            </button>
-          )}
           <button
             type="button"
             onPointerDown={stopTool}
@@ -914,6 +1286,9 @@ export default memo(CandleChart, (a, b) =>
   a.historyLoading === b.historyLoading &&
   a.hasMoreHistory === b.hasMoreHistory &&
   a.livePrice === b.livePrice &&
+  a.markPrice === b.markPrice &&
+  a.chartInd === b.chartInd &&
+  a.hideIndToggles === b.hideIndToggles &&
   a.candles?.length === b.candles?.length &&
   a.candles?.[0]?.t === b.candles?.[0]?.t &&
   candleTailEqual(a.candles, b.candles),

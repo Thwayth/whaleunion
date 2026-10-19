@@ -33,12 +33,41 @@ const w2 = chartWindow(candles, anchored.zoom, anchored.pan);
 const stillVisible = 55 >= w2.start && 55 < w2.end;
 assert.ok(stillVisible, "anchor bar stays in view after zoom");
 
-import { bollinger, macd } from "./chartIndicators.js";
+import { bollinger, macd, parabolicSar, rsi } from "./chartIndicators.js";
 
 const closes = Array.from({ length: 40 }, (_, i) => 100 + Math.sin(i / 4) * 2);
 const b = bollinger(closes, 20, 2);
 assert.ok(b.mid[39] != null);
 const m = macd(closes);
 assert.ok(m.line[39] != null);
+
+const highs = closes.map((c) => c + 1);
+const lows = closes.map((c) => c - 1);
+const sar = parabolicSar(highs, lows);
+assert.ok(sar[39] != null);
+const r = rsi(closes, 14);
+assert.ok(r[39] != null);
+
+import {
+  autoPriceRange,
+  formatAxisPrice,
+  panPriceDomain,
+  resolvePriceDomain,
+  scaleDomainByDrag,
+  yToPrice,
+  priceToY,
+} from "./chartPriceScale.js";
+
+const auto = autoPriceRange(100, 110, 0.1);
+assert.ok(auto.min < 100 && auto.max > 110);
+const manual = resolvePriceDomain(false, { min: 90, max: 120 }, auto);
+assert.equal(manual.min, 90);
+const scaled = scaleDomainByDrag(100, 110, 10, 105);
+assert.ok(scaled.max - scaled.min > 10);
+const panned = panPriceDomain(100, 110, 20, 200);
+assert.ok(panned.min > 100);
+const yMid = priceToY(105, 100, 110, 8, 200);
+assert.ok(Math.abs(yToPrice(yMid, 100, 110, 8, 200) - 105) < 0.001);
+assert.ok(formatAxisPrice(82594.3).includes("82"));
 
 console.log("chartMath.test.mjs OK");
