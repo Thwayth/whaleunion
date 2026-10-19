@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { fmtPrice } from "../../data/markets";
-import { money, pct, tone } from "../../lib/format";
+import { formatCompact, formatPercent, money, tone } from "../../lib/format";
 import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
 import { haptic } from "../../lib/telegram";
+import { t } from "../../i18n";
 import { IconChevron } from "../Icons";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 function Stat({ label, value, valueClass = "text-slate-200" }) {
   return (
-    <div className="shrink-0 px-2.5 py-1">
-      <div className="text-[10px] uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={`mt-0.5 text-xs font-semibold tabular-nums ${valueClass}`}>{value}</div>
+    <div className="min-w-0 px-1 py-1">
+      <div className="truncate text-[9px] uppercase tracking-wide text-slate-500">{label}</div>
+      <div className={`mt-0.5 truncate text-[11px] font-semibold tabular-nums ${valueClass}`}>{value}</div>
     </div>
   );
 }
@@ -37,7 +38,9 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice
   }, [targetLast]);
 
   if (!pair) return null;
-  const vol = pair.quoteVolume != null ? money(pair.quoteVolume) : "—";
+  const volUsdt = pair.quoteVolume != null ? formatCompact(pair.quoteVolume) : "—";
+  const volBase =
+    pair.quoteVolume != null && pair.price > 0 ? formatCompact(pair.quoteVolume / pair.price) : "—";
   const fr = Number(pair.fundingRate ?? 0) * 100;
   const mark = markPrice ?? pair.markPrice ?? pair.price;
   const last = smoothLast > 0 ? smoothLast : targetLast;
@@ -62,26 +65,26 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, lastPrice
         <div className="text-right">
           <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last)}</div>
           <div className="text-[10px] text-slate-500">
-            Last · <span className={`text-xs font-semibold tabular-nums ${tone(pair.change)}`}>{pct(pair.change)}</span>
+            {t("last")} · <span className={`text-xs font-semibold tabular-nums ${tone(pair.change)}`}>{formatPercent(pair.change)}</span>
           </div>
         </div>
       </div>
       <div
-        className="flex gap-0 overflow-x-auto border-t pb-2 pt-1 scrollbar-none"
-        style={{ ...terminalBorderStyle, borderTopWidth: 1, opacity: 0.85 }}
+        className="grid grid-cols-3 gap-x-1 border-t px-2 pb-2 pt-1"
+        style={{ ...terminalBorderStyle, borderTopWidth: 1 }}
       >
-        <Stat label="24h High" value={fmtPrice(pair.high24 ?? pair.price)} />
-        <Stat label="24h Low" value={fmtPrice(pair.low24 ?? pair.price)} />
-        <Stat label="Vol 24h" value={`${vol} USDT`} />
+        <Stat label={t("high24")} value={fmtPrice(pair.high24 ?? pair.price)} />
+        <Stat label={t("low24")} value={fmtPrice(pair.low24 ?? pair.price)} />
+        <Stat label={`${t("vol24")} USDT`} value={volUsdt} />
+        <Stat label={`Vol ${pair.contractBase}`} value={volBase} />
         {isFutures && (
           <>
-            <Stat label="Mark" value={fmtPrice(mark)} valueClass="text-accent-soft" />
+            <Stat label={t("mark")} value={fmtPrice(mark)} valueClass="text-accent-soft" />
             <Stat
-              label="Funding"
-              value={`${fr >= 0 ? "+" : ""}${fr.toFixed(4)}%`}
+              label={`${t("funding")} · ${fmtFundingTimer(fundLeft)}`}
+              value={formatPercent(fr)}
               valueClass={fr >= 0 ? "text-up" : "text-down"}
             />
-            <Stat label="До funding" value={fmtFundingTimer(fundLeft)} valueClass="text-slate-300" />
           </>
         )}
       </div>

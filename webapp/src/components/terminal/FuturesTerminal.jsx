@@ -3,33 +3,12 @@ import { initTelegram } from "../../lib/telegram";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 import { useMexcBook } from "../../hooks/useMexcBook";
 import { useChartPair } from "../../lib/chartPair";
-import { money } from "../../lib/format";
 import InstrumentBar from "./InstrumentBar";
 import MarketCenter from "./MarketCenter";
-import CompactOrderBook from "./CompactOrderBook";
-import TradesTape from "./TradesTape";
+import MarketBookColumn from "./MarketBookColumn";
 import FuturesOrderPanel from "./FuturesOrderPanel";
 import BottomDock from "./BottomDock";
-import { usePaper } from "../../paper/PaperContext";
 import { setLiveMark } from "../../lib/liveMarks";
-
-function FuturesBalanceStrip() {
-  const bal = Number(usePaper().holdings?.USDT) || 0;
-  return (
-    <div
-      className="border-b px-3 py-1.5 text-center text-[10px] tabular-nums"
-      style={{ ...terminalBorderStyle, borderBottomWidth: 1, color: TERMINAL.muted }}
-    >
-      Доступно для фьючерсов:{" "}
-      <span className="font-semibold" style={{ color: TERMINAL.text }}>
-        {money(bal)} USDT
-      </span>
-      {bal < 0.01 ? (
-        <span className="mt-0.5 block text-[9px] text-amber-400/90">Недостаточно USDT — пополните счёт в кошельке</span>
-      ) : null}
-    </div>
-  );
-}
 
 /** Bybit Pro–раскладка (mobile-first): шапка → график → стакан+лента | ордер → dock позиций. */
 export default function FuturesTerminal({ pair, positions, onOpenPicker, notify }) {
@@ -87,8 +66,6 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
         lastPrice={lastPrice ?? bookMark ?? pair.price}
         markPrice={bookMark ?? pair.markPrice ?? pair.price}
       />
-      <FuturesBalanceStrip />
-
       <section className="border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
         <MarketCenter
           pair={pairLive}
@@ -107,18 +84,17 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, notify 
         className="grid min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2"
         style={{ ...terminalBorderStyle, borderBottomWidth: 1, background: TERMINAL.bg }}
       >
-        <div className="col-span-5 flex min-w-0 flex-col gap-1.5">
-          <CompactOrderBook
+        <div className="col-span-5 flex min-h-[280px] min-w-0 flex-col">
+          <MarketBookColumn
             pair={pairLive}
             depth={depth}
+            trades={trades}
             live={bookLive}
-            levels={12}
+            notify={notify}
             onPickPrice={(pick) => {
               setBookPick({ ...pick, at: Date.now() });
-              notify?.(`Limit ${pick.side === "long" ? "Long" : "Short"} @ ${pick.price}`);
             }}
           />
-          <TradesTape pair={pairLive} trades={trades} live={bookLive} />
         </div>
         <div className="col-span-7 min-w-0">
           <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} />

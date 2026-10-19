@@ -613,7 +613,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     <>
       <ScreenHeader
         title="Торговля"
-        subtitle="Торговля · USDT"
       />
 
       <main className="mt-3 space-y-0">

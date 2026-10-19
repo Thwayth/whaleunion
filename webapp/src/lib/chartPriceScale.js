@@ -1,5 +1,7 @@
 /** Ценовая шкала (TradingView-like): домен, метки, жесты. */
 
+import { formatPrice } from "./numberFormat.js";
+
 function axisDecimals(p) {
   const a = Math.abs(p);
   if (a >= 10000) return 1;
@@ -73,9 +75,5 @@ export function niceTicksByPixels(min, max, pricePaneHeight, padTop = 8, targetP
 }
 
 export function formatAxisPrice(price) {
-  const d = axisDecimals(price);
-  return price.toLocaleString("ru-RU", {
-    minimumFractionDigits: d,
-    maximumFractionDigits: d,
-  });
+  return formatPrice(price);
 }

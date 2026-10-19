@@ -14,6 +14,7 @@ import { cleanInput, num, stepDecimals, tooManyDecimals } from "../../lib/tradeU
 import { IconAlert } from "../Icons";
 import { Button, Field, Segmented } from "../ui";
 import { closingSideForPosition, findOpenPosition, positionQty } from "../../lib/perpPosition";
+import { t } from "../../i18n";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const SIZE_MODES = [
@@ -360,16 +361,16 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
           setSide(v);
         }}
         options={[
-          { id: "long", label: "Long", tone: "up" },
-          { id: "short", label: "Short", tone: "down" },
+          { id: "long", label: t("long"), tone: "up" },
+          { id: "short", label: t("short"), tone: "down" },
         ]}
       />
 
       <div className="mt-2 grid grid-cols-3 gap-0.5 rounded-lg bg-ink p-0.5 text-[10px]">
         {[
-          { id: "market", label: "Market" },
-          { id: "limit", label: "Limit" },
-          { id: "conditional", label: "Cond." },
+          { id: "market", label: t("market") },
+          { id: "limit", label: t("limit") },
+          { id: "conditional", label: t("conditional") },
         ].map((t) => (
           <button
             key={t.id}
@@ -397,7 +398,7 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
               marginMode === mode ? "border-accent/50 bg-accent/10 text-accent-soft" : "border-line/60 text-slate-500"
             }`}
           >
-            {mode === "cross" ? "Cross" : "Isolated"}
+            {mode === "cross" ? t("cross") : t("isolated")}
           </button>
         ))}
       </div>
@@ -526,7 +527,7 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
       <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-slate-400">
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="accent-accent" />
-          Post-Only
+          {t("postOnly")}
         </label>
         <label className="flex items-center gap-1.5">
           <input
@@ -544,7 +545,7 @@ function FuturesOrderPanel({ pair, notify, bookPick }) {
             }}
             className="accent-accent"
           />
-          Reduce-Only
+          {t("reduceOnly")}
         </label>
       </div>
 

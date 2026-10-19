@@ -1,4 +1,5 @@
 import { spikePrice } from "../lib/admin";
+import { formatPrice as formatPriceUnified } from "../lib/numberFormat.js";
 
 const NAMES = {
   BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana", BNB: "BNB", XRP: "XRP",
@@ -145,7 +146,7 @@ export function priceDecimals(p) {
   return Math.min(10, Math.max(4, -Math.floor(Math.log10(p)) + 3));
 }
 
-export const fmtPrice = (p) => p.toLocaleString("ru-RU", { minimumFractionDigits: priceDecimals(p), maximumFractionDigits: priceDecimals(p) });
+export const fmtPrice = (p) => formatPriceUnified(p);
 
 export function makePair(base, kind) {
   const quote = QUOTES[base] || [0.001, 0];

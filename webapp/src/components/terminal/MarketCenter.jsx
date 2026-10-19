@@ -167,18 +167,6 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             {t.label}
           </button>
         ))}
-        <button
-          type="button"
-          onClick={() => onOpenDepth?.()}
-          className="ml-1 rounded-md px-2 py-0.5 text-[10px] font-semibold"
-          style={{
-            background: chartSplitDepth ? "rgba(59, 130, 246, 0.2)" : "transparent",
-            color: chartSplitDepth ? TERMINAL.text : TERMINAL.muted,
-            border: `1px solid ${chartSplitDepth ? TERMINAL.ma14 : "transparent"}`,
-          }}
-        >
-          Depth
-        </button>
       </div>
       <div className="px-3 pb-1.5 pt-0.5">
         <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} />

@@ -1,18 +1,17 @@
 // Форматирование чисел и дат для интерфейса.
 
-const nf = new Intl.NumberFormat("ru-RU", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+import { formatCompact, formatPercent, formatUsd } from "./numberFormat.js";
+
+export { formatCompact, formatPercent, formatPrice, formatQty, formatUsd } from "./numberFormat.js";
 
 /** 12345.6 -> "12 345,60" */
-export const money = (v) => nf.format(v);
+export const money = (v) => formatUsd(v);
 
 /** PNL со знаком: "+124,50" / "−32,10" (настоящий минус, а не дефис). */
-export const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + nf.format(Math.abs(v));
+export const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + formatUsd(Math.abs(v));
 
 /** Процент со знаком. */
-export const pct = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + "%";
+export const pct = (v) => formatPercent(v);
 
 /** Цвет текста по знаку. */
 export const tone = (v) => (v > 0 ? "text-up" : v < 0 ? "text-down" : "text-slate-400");

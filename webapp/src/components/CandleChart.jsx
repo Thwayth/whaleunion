@@ -28,6 +28,7 @@ import {
   yToPrice,
 } from "../lib/chartPriceScale";
 import { DEFAULT_TIME_ZOOM, zoomFromTimeDrag } from "../lib/chartTimeScale";
+import { duration as fmtDuration } from "../lib/format";
 import { haptic } from "../lib/telegram";
 import ChartIndicatorToggles, { loadChartInd } from "./chart/ChartIndicatorToggles";
 import { TERMINAL } from "./terminal/terminalTheme";
@@ -653,7 +654,11 @@ function CandleChart({
   const measurePct = measureReady ? (((measure.p2 - measure.p1) / measure.p1) * 100).toFixed(2) : null;
   const measurePts = measureReady ? measure.p2 - measure.p1 : null;
   const measureBars =
-    measureReady && measure?.i1 != null && measure?.i2 != null ? Math.abs(measure.i2 - measure.i1) : null;
+    measureReady && measure?.i1 != null && measure?.i2 != null ? Math.abs(measure.i2 - measure.i1) + 1 : null;
+  const measureDurationLabel =
+    measureReady && measure?.i1 != null && measure?.i2 != null && slots[measure.i1]?.t && slots[measure.i2]?.t
+      ? fmtDuration(Math.round(Math.abs(slots[measure.i2].t - slots[measure.i1].t) / 1000))
+      : null;
 
   const timeMarks = pickTimeMarkIndices(slots, tfId, 5);
   const staleHistory = pan > Math.max(3, Math.floor(maxPan(series, zoom) * 0.02));
@@ -714,28 +719,23 @@ function CandleChart({
       className="relative select-none"
       style={{ overscrollBehavior: "contain", background: TERMINAL.chartBg }}
     >
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 w-full overflow-x-auto scrollbar-none"
-        style={{ color: TERMINAL.muted }}
-      >
-        <div className="flex min-h-[22px] w-max min-w-full items-center gap-x-2.5 whitespace-nowrap px-2 py-0.5 text-[10px] font-medium tabular-nums">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 py-0.5" style={{ color: TERMINAL.muted }}>
+        <div className="flex min-h-[22px] w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium tabular-nums">
         {rulerMode && measureReady ? (
           <span className="text-accent-soft">
             Δ {measurePct.replace(".", ",")}% · {fmtPrice(Math.abs(measurePts))} USDT
             {measureBars != null ? ` · ${measureBars} св.` : ""}
+            {measureDurationLabel ? ` · ${measureDurationLabel}` : ""}
           </span>
         ) : shown ? (
           <>
             <span className={shown.c >= shown.o ? "text-up" : "text-down"}>{shown.c >= shown.o ? "▲" : "▼"}</span>
             <span>{timeLabel(shown.t, tfId)}</span>
-            <span>O {fmtPrice(shown.o)}</span>
-            <span>H {fmtPrice(shown.h)}</span>
-            <span>L {fmtPrice(shown.l)}</span>
-            <span style={{ color: TERMINAL.text }}>C {fmtPrice(shown.c)}</span>
-            <span>V {fmtVol(shown.v)}</span>
-            {isLiveSlot(activeIdx) && pan <= 1 ? (
-              <span className="text-accent-soft">⏱ {candleCountdown(shown.t, tfId, clock)}</span>
-            ) : null}
+            <span>{fmtPrice(shown.o)}</span>
+            <span>{fmtPrice(shown.h)}</span>
+            <span>{fmtPrice(shown.l)}</span>
+            <span style={{ color: TERMINAL.text }}>{fmtPrice(shown.c)}</span>
+            <span>{fmtVol(shown.v)}</span>
           </>
         ) : (
           <span style={{ color: TERMINAL.dim }}>
@@ -743,6 +743,19 @@ function CandleChart({
           </span>
         )}
         </div>
+        {geo && (ind.ma7 || ind.ma14 || ind.ma28) ? (
+          <div className="flex flex-wrap gap-x-2 text-[9px] tabular-nums">
+            {ind.ma7 && geo.ma7[activeIdx] != null ? (
+              <span style={{ color: MA7 }}>MA7 {fmtPrice(geo.ma7[activeIdx])}</span>
+            ) : null}
+            {ind.ma14 && geo.ma14[activeIdx] != null ? (
+              <span style={{ color: MA14 }}>MA14 {fmtPrice(geo.ma14[activeIdx])}</span>
+            ) : null}
+            {ind.ma28 && geo.ma28[activeIdx] != null ? (
+              <span style={{ color: MA28 }}>MA28 {fmtPrice(geo.ma28[activeIdx])}</span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div
@@ -919,14 +932,21 @@ function CandleChart({
         role="img"
         aria-label="Свечной график"
       >
-        {geo.ticks.map((t) => (
-          <g key={t}>
-            <line x1={0} x2={geo.plotW} y1={geo.y(t)} y2={geo.y(t)} stroke={GRID} />
-            <text x={width - 2} y={geo.y(t) + 3} textAnchor="end" fontSize="10" fill={AXIS} className="tabular-nums">
-              {formatAxisPrice(t)}
-            </text>
-          </g>
-        ))}
+        {geo.ticks.map((t) => {
+          const ty = geo.y(t);
+          const hide =
+            (marketPx >= geo.min && marketPx <= geo.max && Math.abs(ty - geo.y(marketPx)) < 13) ||
+            (crossPrice != null && Math.abs(ty - geo.y(crossPx)) < 13);
+          if (hide) return null;
+          return (
+            <g key={t}>
+              <line x1={0} x2={geo.plotW} y1={ty} y2={ty} stroke={GRID} />
+              <text x={width - 2} y={ty + 3} textAnchor="end" fontSize="10" fill={AXIS} className="tabular-nums">
+                {formatAxisPrice(t)}
+              </text>
+            </g>
+          );
+        })}
 
         {timeMarks.map((i) => (
           <line
@@ -1091,6 +1111,7 @@ function CandleChart({
               className="tabular-nums"
             >
               {fmtPrice(marketPx)}
+              {crossIsLast && pan <= 1 && shown ? ` · ${candleCountdown(shown.t, tfId, clock)}` : ""}
             </text>
           </g>
         )}
@@ -1252,6 +1273,7 @@ function CandleChart({
             stroke={autoScale ? TERMINAL.ma14 : TERMINAL.borderSolid}
             strokeWidth={0.75}
           />
+          <title>Автомасштаб цены</title>
           <text
             x={geo.plotW + AXIS_W / 2}
             y={VOL_TOP - 7}

@@ -139,7 +139,7 @@ const TABS = [
   { id: "positions", label: "Позиции" },
   { id: "orders", label: "Ордера" },
   { id: "orderHist", label: "Ист. ордеров" },
-  { id: "trades", label: "Сделки" },
+  { id: "trades", label: "История PnL" },
   { id: "assets", label: "Активы" },
 ];
 
@@ -482,14 +482,31 @@ export default function BottomDock({ notify, filterSymbol }) {
 
         {tab === "trades" &&
           (tradeHist.length ? (
-            tradeHist.slice(0, 40).map((h) => (
-              <div key={h.id} className="flex justify-between border-b border-line/30 px-3 py-2 text-[11px]">
-                <span className="text-slate-300">
-                  {h.symbol} {h.side}
-                </span>
-                <span className={h.pnl >= 0 ? "text-up" : "text-down"}>{h.pnl != null ? signed(h.pnl) : "—"}</span>
-              </div>
-            ))
+            tradeHist.slice(0, 40).map((h) => {
+              const pnl = sanitizeClosePnl(h);
+              const margin = h.margin > 0 ? h.margin : null;
+              const roe = margin && pnl != null ? (pnl / margin) * 100 : null;
+              const sideLabel = h.side === "long" ? "Лонг" : "Шорт";
+              return (
+                <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px]">
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium text-slate-200">
+                      {h.symbol} {sideLabel} {h.leverage ? `${h.leverage}×` : ""}
+                    </span>
+                    <span className={pnl >= 0 ? "text-up" : "text-down"}>
+                      {pnl != null ? signed(pnl) : "—"}
+                      {roe != null ? ` (${roe > 0 ? "+" : ""}${roe.toFixed(2)}%)` : ""}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 tabular-nums text-[10px] text-slate-500">
+                    {h.entry != null ? fmtPrice(h.entry) : "—"} → {h.exit != null ? fmtPrice(h.exit) : "—"}
+                    {h.qty ? ` · ${Number(h.qty).toFixed(4)}` : ""}
+                    {h.fee != null ? ` · комис. ${signed(-Math.abs(h.fee))}` : ""}
+                  </div>
+                  <div className="text-[9px] text-slate-600">{new Date(h.timestamp).toLocaleString("ru-RU")}</div>
+                </div>
+              );
+            })
           ) : (
             <p className="px-3 py-8 text-center text-sm text-slate-500">Сделок пока нет</p>
           ))}

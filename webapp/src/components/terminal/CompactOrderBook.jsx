@@ -1,38 +1,80 @@
 import { memo, useMemo, useState } from "react";
-import { demoOrderBook, fmtPrice } from "../../data/markets";
+import { demoOrderBook, fmtPrice, priceDecimals } from "../../data/markets";
 import { depthMark } from "../../lib/chartMath";
+import { formatPercent, formatQty } from "../../lib/format";
 import { aggregateSide, bookImbalance } from "../../lib/orderBookAgg";
 import { haptic } from "../../lib/telegram";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const STEPS = [0.1, 1, 10, 50];
+const HINT_KEY = "wu:bookLimitHintShown";
 
-function CompactOrderBook({ pair, levels = 12, depth, live, onPickPrice }) {
+function withCum(levels) {
+  let cum = 0;
+  return levels.map((l) => {
+    cum += l.size;
+    return { ...l, cum };
+  });
+}
+
+function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }) {
   const [step, setStep] = useState(1);
+  const [bookView, setBookView] = useState("both");
+  const [qtyUnit, setQtyUnit] = useState("coin");
 
-  const { asks, bids, mid, imb } = useMemo(() => {
+  const { asks, bids, mid, mark, imb, spread, spreadPct } = useMemo(() => {
     if (depth?.asks?.length || depth?.bids?.length) {
       const rawAsks = [...depth.asks].sort((a, b) => a.price - b.price);
       const rawBids = [...depth.bids].sort((a, b) => b.price - a.price);
-      const asksAgg = aggregateSide(rawAsks, step, "ask").slice(0, levels);
-      const bidsAgg = aggregateSide(rawBids, step, "bid").slice(0, levels);
+      const asksAgg = withCum(aggregateSide(rawAsks, step, "ask").slice(0, levels));
+      const bidsAgg = withCum(aggregateSide(rawBids, step, "bid").slice(0, levels));
+      const bestAsk = asksAgg[0]?.price ?? 0;
+      const bestBid = bidsAgg[0]?.price ?? 0;
+      const midPx = depthMark(depth) ?? pair.price;
+      const spr = bestAsk > 0 && bestBid > 0 ? bestAsk - bestBid : 0;
+      const sprPct = midPx > 0 ? (spr / midPx) * 100 : 0;
       return {
         asks: asksAgg,
         bids: bidsAgg,
-        mid: depthMark(depth) ?? pair.price,
+        mid: midPx,
+        mark: midPx,
         imb: bookImbalance(rawBids, rawAsks),
+        spread: spr,
+        spreadPct: sprPct,
       };
     }
     const demo = demoOrderBook(pair, levels);
-    return { asks: demo.asks, bids: demo.bids, mid: pair.price, imb: { buyPct: 50, sellPct: 50 } };
+    return {
+      asks: withCum(demo.asks),
+      bids: withCum(demo.bids),
+      mid: pair.price,
+      mark: pair.price,
+      imb: { buyPct: 50, sellPct: 50 },
+      spread: 0,
+      spreadPct: 0,
+    };
   }, [depth, pair, levels, step]);
 
-  const maxSize = Math.max(...asks.map((a) => a.size), ...bids.map((b) => b.size), 1);
+  const maxCum = Math.max(...asks.map((a) => a.cum), ...bids.map((b) => b.cum), 1);
+  const tick = pair?.step ? 10 ** -priceDecimals(pair.price) : null;
 
   const pick = (l, side) => {
     if (!onPickPrice) return;
     haptic("light");
+    try {
+      if (localStorage.getItem(HINT_KEY) !== "1") {
+        localStorage.setItem(HINT_KEY, "1");
+        notify?.("Нажмите на цену в стакане — подставится в лимитный ордер");
+      }
+    } catch {
+      /* ignore */
+    }
     onPickPrice({ price: l.price, side: side === "bid" ? "long" : "short" });
+  };
+
+  const fmtSize = (size, price) => {
+    if (qtyUnit === "usdt") return formatQty(size * price, 0.01);
+    return formatQty(size, pair?.step ?? 0.0001);
   };
 
   const line = (l, side) => {
@@ -41,21 +83,24 @@ function CompactOrderBook({ pair, levels = 12, depth, live, onPickPrice }) {
         <span
           className="absolute inset-y-0 right-0"
           style={{
-            width: `${(l.size / maxSize) * 100}%`,
+            width: `${(l.cum / maxCum) * 100}%`,
             background: side === "ask" ? TERMINAL.downDim : TERMINAL.upDim,
           }}
         />
-        <span className="relative" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
+        <span className="relative w-[38%] truncate" style={{ color: side === "ask" ? TERMINAL.down : TERMINAL.up }}>
           {fmtPrice(l.price)}
         </span>
-        <span className="relative" style={{ color: TERMINAL.muted }}>
-          {l.size.toFixed(2)}
+        <span className="relative w-[28%] text-right" style={{ color: TERMINAL.muted }}>
+          {fmtSize(l.size, l.price)}
+        </span>
+        <span className="relative w-[34%] text-right" style={{ color: TERMINAL.dim }}>
+          {fmtSize(l.cum, l.price)}
         </span>
       </>
     );
     if (!onPickPrice) {
       return (
-        <div key={`${side}-${l.price}`} className="relative flex justify-between py-[1px] text-[9px] tabular-nums">
+        <div key={`${side}-${l.price}`} className="relative grid grid-cols-[38%_28%_34%] py-[2px] text-[9px] tabular-nums">
           {inner}
         </div>
       );
@@ -65,23 +110,44 @@ function CompactOrderBook({ pair, levels = 12, depth, live, onPickPrice }) {
         key={`${side}-${l.price}`}
         type="button"
         onClick={() => pick(l, side)}
-        className="relative flex w-full justify-between rounded py-[1px] text-left text-[9px] tabular-nums active:bg-white/5"
-        style={{ touchAction: "manipulation" }}
+        className="relative grid w-full grid-cols-[38%_28%_34%] rounded py-[2px] text-left text-[9px] tabular-nums active:bg-white/5"
+        style={{ touchAction: "manipulation", minHeight: 22 }}
       >
         {inner}
       </button>
     );
   };
 
+  const showAsks = bookView === "both" || bookView === "asks";
+  const showBids = bookView === "both" || bookView === "bids";
+
   return (
-    <div className="rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
+    <div className="flex min-h-0 flex-1 flex-col rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
       <div className="mb-1 flex items-center justify-between gap-1">
         <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: TERMINAL.muted }}>
           Стакан
         </span>
-        <span className="flex items-center gap-1.5">
-          {onPickPrice && <span className="text-[8px] text-slate-600">тап → limit</span>}
-        </span>
+        <div className="flex gap-0.5">
+          {[
+            { id: "both", label: "⇅" },
+            { id: "bids", label: "B" },
+            { id: "asks", label: "S" },
+          ].map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              title={v.id}
+              onClick={() => setBookView(v.id)}
+              className="min-h-[28px] min-w-[28px] rounded px-1 text-[9px] font-bold"
+              style={{
+                background: bookView === v.id ? TERMINAL.chip : "transparent",
+                color: bookView === v.id ? TERMINAL.text : TERMINAL.muted,
+              }}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="mb-1 flex h-1 overflow-hidden rounded-full" style={{ background: TERMINAL.chip }}>
         <span className="bg-up/80 transition-all duration-300" style={{ width: `${imb.buyPct}%` }} />
@@ -89,6 +155,9 @@ function CompactOrderBook({ pair, levels = 12, depth, live, onPickPrice }) {
       </div>
       <div className="mb-1 flex justify-between text-[8px] tabular-nums" style={{ color: TERMINAL.muted }}>
         <span>B {imb.buyPct.toFixed(0)}%</span>
+        <button type="button" className="text-[8px] underline-offset-2" onClick={() => setQtyUnit((u) => (u === "coin" ? "usdt" : "coin"))}>
+          {qtyUnit === "coin" ? pair.contractBase : "USDT"}
+        </button>
         <span>S {imb.sellPct.toFixed(0)}%</span>
       </div>
       <div className="mb-1 flex gap-0.5">
@@ -107,16 +176,36 @@ function CompactOrderBook({ pair, levels = 12, depth, live, onPickPrice }) {
           </button>
         ))}
       </div>
-      {asks.slice().reverse().map((l) => line(l, "ask"))}
-      <div className="my-0.5 text-center text-[10px] font-bold tabular-nums" style={{ color: TERMINAL.text }}>
-        {fmtPrice(mid)}
+      <div className="mb-0.5 grid grid-cols-[38%_28%_34%] text-[7px] uppercase text-slate-600">
+        <span>Цена (USDT)</span>
+        <span className="text-right">Кол-во ({qtyUnit === "coin" ? pair.contractBase : "USDT"})</span>
+        <span className="text-right">Сумма</span>
       </div>
-      {bids.map((l) => line(l, "bid"))}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {showAsks && asks.slice().reverse().map((l) => line(l, "ask"))}
+        <div className="my-1 border-y border-line/40 py-1 text-center text-[9px] leading-snug tabular-nums">
+          <span className="font-bold" style={{ color: TERMINAL.text }}>
+            {fmtPrice(mid)}
+          </span>
+          {spread > 0 ? (
+            <span className="block text-[8px] text-slate-500">
+              спред {fmtPrice(spread)} ({formatPercent(spreadPct)})
+            </span>
+          ) : null}
+          <span className="block text-[8px] text-slate-600">Mark {fmtPrice(mark)}</span>
+        </div>
+        {showBids && bids.map((l) => line(l, "bid"))}
+      </div>
     </div>
   );
 }
 
 export default memo(
   CompactOrderBook,
-  (a, b) => a.depth === b.depth && a.pair?.key === b.pair?.key && a.live === b.live && a.onPickPrice === b.onPickPrice,
+  (a, b) =>
+    a.depth === b.depth &&
+    a.pair?.key === b.pair?.key &&
+    a.live === b.live &&
+    a.levels === b.levels &&
+    a.onPickPrice === b.onPickPrice,
 );
