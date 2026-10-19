@@ -9,6 +9,7 @@ import CandleChart from "../CandleChart";
 import ChartIndicatorToggles, { loadChartInd } from "../chart/ChartIndicatorToggles";
 import DepthChartStrip from "../chart/DepthChartStrip";
 import { Segmented } from "../ui";
+import { BUILD_LABEL } from "../../lib/buildInfo.js";
 import { TERMINAL, CHART_HEIGHT_VH, terminalBorderStyle } from "./terminalTheme";
 
 function DepthPanel({ pair, depth, live }) {
@@ -122,6 +123,7 @@ function InfoPanel({ pair, isFutures }) {
         </a>
         , © TradingView
       </p>
+      <p className="text-[10px] tabular-nums text-slate-600">Сборка: {BUILD_LABEL}</p>
     </div>
   );
 }

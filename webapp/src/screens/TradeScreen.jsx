@@ -19,6 +19,7 @@ import { PaperBanner, PaperStatusNotice, PaperTag, fmtAmount } from "../paper/ui
 import { AddFundsSheet } from "../paper/sheets";
 import { useConnections } from "../state/connection";
 import { useTradeChrome } from "../context/TradeChromeContext.jsx";
+import { BUILD_LABEL } from "../lib/buildInfo.js";
 
 // ---------- Вспомогательное ----------
 
@@ -642,7 +643,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         right={
           <button
             type="button"
-            title={prefHide ? "Показывать нижнее меню на торговле" : "Скрывать нижнее меню на торговле"}
+            title={`${prefHide ? "Показывать" : "Скрывать"} нижнее меню · ${BUILD_LABEL}`}
             aria-label="Настройка нижнего меню"
             className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
             onClick={() => {

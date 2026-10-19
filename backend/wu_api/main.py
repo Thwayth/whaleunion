@@ -1372,11 +1372,15 @@ if _WEBAPP_DIST.is_dir():
     from fastapi.staticfiles import StaticFiles
     from starlette.responses import FileResponse
 
+    _NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"}
+    _ASSET_CACHE = {"Cache-Control": "public, max-age=31536000, immutable"}
+
     @app.get("/app/{rest:path}")
     async def webapp_spa(rest: str):
         fpath = _WEBAPP_DIST / rest
         if fpath.is_file() and ".." not in rest:
-            return FileResponse(fpath)
-        return FileResponse(_WEBAPP_DIST / "index.html")
+            headers = _ASSET_CACHE if rest.startswith("assets/") or "/assets/" in rest else _NO_CACHE
+            return FileResponse(fpath, headers=headers)
+        return FileResponse(_WEBAPP_DIST / "index.html", headers=_NO_CACHE)
 
     app.mount("/assets", StaticFiles(directory=str(_WEBAPP_DIST / "assets")), name="webapp-assets")

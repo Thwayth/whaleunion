@@ -1,7 +1,21 @@
+# Blueprint: API+bot (whaleunion) + Mini App static (whaleunion-app).
+# Если сервисы уже созданы вручную в Dashboard, сверьте buildCommand/rootDir с этим файлом.
+
 services:
   - type: web
     name: whaleunion
     runtime: python
-    buildCommand: pip install -r requirements.txt
+    buildCommand: >-
+      cd webapp && npm ci &&
+      VITE_API_URL=https://whaleunion.onrender.com npm run build &&
+      cd .. && pip install -r requirements.txt
     startCommand: python bot.py
     healthCheckPath: /health
+
+  - type: web
+    name: whaleunion-app
+    runtime: static
+    rootDir: webapp
+    buildCommand: npm ci && VITE_API_URL=https://whaleunion.onrender.com npm run build
+    staticPublishPath: dist
+    # Cache-Control: webapp/public/_headers (копируется в dist при build)
