@@ -3,7 +3,7 @@ import { fmtPrice } from "../../data/markets";
 import { formatPercent, formatQty, signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
 import { cleanInput, num } from "../../lib/tradeUtils";
-import { ORDER_HIST_LABEL, sanitizeClosePnl } from "../../lib/tradeHistory";
+import { sanitizeClosePnl } from "../../lib/tradeHistory";
 import { usePaper } from "../../paper/PaperContext";
 import { estimateClosePnl, FUTURES_FEE, positionPnl } from "../../paper/services";
 import { positionQty } from "../../lib/perpPosition";
@@ -294,9 +294,50 @@ function OrderRow({ o, onCancel, busy }) {
   );
 }
 
-export default function BottomDock({ notify, filterSymbol }) {
+function formatOrderHistLine(h) {
+  const side =
+    h.side === "long" ? "Лонг" : h.side === "short" ? "Шорт" : h.side === "buy" ? "Покупка" : h.side === "sell" ? "Продажа" : "";
+  const typeMap = {
+    fut_open: "Рыночный",
+    fut_limit_place: "Лимитный",
+    fut_limit_fill: "Лимитный",
+    fut_conditional_place: "Stop",
+    fut_conditional_fill: "Stop",
+    spot_buy: "Спот",
+    spot_sell: "Спот",
+  };
+  const kind = typeMap[h.type] || "Ордер";
+  const status =
+    h.status === "open"
+      ? "Открыт"
+      : h.status === "filled" || h.type?.includes("fill") || h.type === "fut_open"
+        ? "Исполнен"
+        : h.status === "cancelled" || h.type?.includes("cancel")
+          ? "Отменён"
+          : "Исполнен";
+  const sym = (h.symbol || h.asset || "").replace(/-USDT-PERP$/i, "").replace(/USDT$/i, "") || "BTC";
+  const qty = h.qty != null ? `${formatQty(h.qty, 0.0001)} ${sym}` : "";
+  const px =
+    h.limitPrice != null
+      ? fmtPrice(h.limitPrice)
+      : h.triggerPrice != null
+        ? fmtPrice(h.triggerPrice)
+        : h.entry != null
+          ? fmtPrice(h.entry)
+          : h.price != null
+            ? fmtPrice(h.price)
+            : "";
+  const dt = new Date(h.timestamp);
+  const when = `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+  const parts = [side, kind, qty && px ? `${qty} @ ${px}` : px, status, when].filter(Boolean);
+  return parts.join(" · ");
+}
+
+export default function BottomDock({ notify, filterSymbol, activeTab, onTabChange }) {
   const { positions, orders, history, holdings, now, run, busy } = usePaper();
-  const [tab, setTab] = useState("positions");
+  const [tabInternal, setTabInternal] = useState("positions");
+  const tab = activeTab ?? tabInternal;
+  const setTab = onTabChange ?? setTabInternal;
   const [closeTarget, setCloseTarget] = useState(null);
   const tabBtnRefs = useRef({});
 
@@ -480,15 +521,7 @@ export default function BottomDock({ notify, filterSymbol }) {
           (orderHist.length ? (
             orderHist.slice(0, 40).map((h) => (
               <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px] text-slate-400">
-                <span className="text-slate-200">{ORDER_HIST_LABEL[h.type] || "Ордер"}</span> · {h.symbol || h.asset}
-                {h.triggerPrice != null
-                  ? ` · trigger ${fmtPrice(h.triggerPrice)}`
-                  : h.limitPrice != null
-                    ? ` · ${fmtPrice(h.limitPrice)}`
-                    : h.entry != null
-                      ? ` · ${fmtPrice(h.entry)}`
-                      : ""}
-                · {new Date(h.timestamp).toLocaleString("ru-RU")}
+                {formatOrderHistLine(h)}
               </div>
             ))
           ) : (
@@ -503,12 +536,14 @@ export default function BottomDock({ notify, filterSymbol }) {
               const roe = margin && pnl != null ? (pnl / margin) * 100 : null;
               const sideLabel = h.side === "long" ? "Лонг" : "Шорт";
               const base = h.symbol?.replace(/USDT$/i, "") || "BTC";
+              const estOpen =
+                h.qty > 0 && h.entry > 0 ? Math.abs(h.qty * h.entry * FUTURES_FEE) : 0;
+              const feeClose = h.feeClose ?? h.fee ?? 0;
+              const feeOpen = h.feeOpen ?? estOpen;
               const feeTotal =
-                h.fee != null
-                  ? h.fee
-                  : h.feeOpen != null || h.feeClose != null
-                    ? (h.feeOpen ?? 0) + (h.feeClose ?? 0)
-                    : null;
+                h.feeOpen != null || h.feeClose != null || h.fee != null
+                  ? feeOpen + feeClose
+                  : null;
               const gross =
                 h.grossPnl ??
                 (h.entry != null && h.exit != null && h.qty
@@ -528,11 +563,7 @@ export default function BottomDock({ notify, filterSymbol }) {
                   <div className="mt-0.5 tabular-nums text-[10px] text-slate-500">
                     {h.entry != null ? fmtPrice(h.entry) : "—"} → {h.exit != null ? fmtPrice(h.exit) : "—"}
                     {h.qty ? ` · ${formatQty(h.qty, 0.0001)} ${base}` : ""}
-                    {feeTotal != null
-                      ? h.feeOpen != null && h.feeClose != null
-                        ? ` · комис. откр. ${signed(-Math.abs(h.feeOpen))} · закр. ${signed(-Math.abs(h.feeClose))}`
-                        : ` · комис. ${signed(-Math.abs(feeTotal))}`
-                      : ""}
+                    {feeTotal != null ? ` · комис. ${signed(-Math.abs(feeTotal))}` : ""}
                     {gross != null && feeTotal != null && pnl != null ? (
                       <span className="text-slate-600"> · вал. {signed(gross)}</span>
                     ) : null}
@@ -550,7 +581,11 @@ export default function BottomDock({ notify, filterSymbol }) {
             assets.map(([asset, bal]) => (
               <div key={asset} className="flex justify-between border-b border-line/30 px-3 py-2 text-[11px] tabular-nums">
                 <span className="font-medium text-slate-200">{asset}</span>
-                <span>{bal.toLocaleString("ru-RU", { maximumFractionDigits: 8 })}</span>
+                <span>
+                  {asset === "USDT"
+                    ? bal.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                    : bal.toLocaleString("ru-RU", { maximumFractionDigits: 8 })}
+                </span>
               </div>
             ))
           ) : (

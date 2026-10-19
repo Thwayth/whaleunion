@@ -93,7 +93,7 @@ export function Field({ label, suffix, hint, error, className = "", inputClassNa
         }`}
       >
         <input
-          className={`h-12 min-w-0 flex-1 bg-transparent text-[15px] text-white placeholder:text-slate-600 focus:outline-none ${inputClassName}`}
+          className={`h-12 min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-slate-600 focus:outline-none ${inputClassName}`}
           {...input}
         />
         {suffix && <span className="shrink-0 text-xs font-medium text-slate-500">{suffix}</span>}
