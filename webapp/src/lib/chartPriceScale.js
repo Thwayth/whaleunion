@@ -11,8 +11,13 @@ function axisDecimals(p) {
   return 6;
 }
 
-export const PRICE_SCALE_K = 0.005;
-export const AUTO_PAD_RATIO = 0.1;
+export const AUTO_PAD_RATIO = 0.15;
+
+/** k так, что протяжка на всю высоту графика ≈ ×3 диапазона. */
+export function priceScaleK(innerPlotHeight) {
+  const h = Math.max(120, innerPlotHeight || 200);
+  return Math.log(3) / h;
+}
 
 export function autoPriceRange(rawMin, rawMax, paddingRatio = AUTO_PAD_RATIO) {
   if (!(rawMax > rawMin)) {
@@ -33,25 +38,30 @@ export function resolvePriceDomain(autoScale, manual, auto) {
   return { min: auto.min, max: auto.max };
 }
 
-/** deltaY > 0 (вниз) → диапазон шире. Ограничено ref-диапазоном видимых свечей. */
-export function scaleDomainByDrag(min, max, deltaY, anchorPrice, refMin, refMax) {
+function clampSpan(span, autoSpan, minTickSpan) {
+  const minSpan = Math.max(minTickSpan, autoSpan * 0.02);
+  const maxSpan = autoSpan * 5;
+  return Math.min(maxSpan, Math.max(minSpan, span));
+}
+
+/** deltaY > 0 (вниз) → диапазон шире. Центр — середина текущего диапазона. */
+export function scaleDomainByDrag(min, max, deltaY, _anchorPrice, refMin, refMax, innerPlotHeight = 200) {
   const refLo = Number.isFinite(refMin) ? refMin : min;
   const refHi = Number.isFinite(refMax) ? refMax : max;
-  const refSpan = Math.max(refHi - refLo, refHi * 0.0005, 1e-9);
-  const scale = Math.exp(Math.max(-120, Math.min(120, deltaY)) * PRICE_SCALE_K);
-  const span0 = Math.max(max - min, refSpan * 0.02);
-  const span = Math.min(refSpan * 35, Math.max(refSpan * 0.02, span0 * scale));
-  const center = anchorPrice != null && anchorPrice > 0 ? anchorPrice : (min + max) / 2;
+  const autoSpan = Math.max(refHi - refLo, refHi * 0.0005, 1e-9);
+  const minTick = Math.max(20, refHi * 0.00025);
+  const k = priceScaleK(innerPlotHeight);
+  const scale = Math.exp(Math.max(-80, Math.min(80, deltaY)) * k);
+  const span0 = Math.max(max - min, autoSpan * 0.05);
+  const span = clampSpan(span0 * scale, autoSpan, minTick);
+  const center = (min + max) / 2;
   let nmin = center - span / 2;
   let nmax = center + span / 2;
   if (refLo > 0) nmin = Math.max(0, nmin);
-  nmax = Math.min(refHi * 2.5, nmax);
-  nmin = Math.max(refLo * 0.5, nmin);
-  if (nmax <= nmin) nmax = nmin + refSpan * 0.1;
   return { min: nmin, max: nmax };
 }
 
-/** Сдвиг домена при вертикальном пане (py растёт вниз → контент вверх → цены ниже). */
+/** Сдвиг домена по вертикали (ширина сохраняется). */
 export function panPriceDomain(min, max, deltaY, innerPlotHeight, refMin, refMax) {
   const span = max - min;
   const pricePerPx = span / Math.max(1, innerPlotHeight);
@@ -60,37 +70,30 @@ export function panPriceDomain(min, max, deltaY, innerPlotHeight, refMin, refMax
   let nmax = max + shift;
   const refLo = Number.isFinite(refMin) ? refMin : nmin;
   const refHi = Number.isFinite(refMax) ? refMax : nmax;
-  if (refLo > 0 && nmin < refLo * 0.5) {
-    nmax += refLo * 0.5 - nmin;
-    nmin = refLo * 0.5;
+  const autoSpan = Math.max(refHi - refLo, 1e-9);
+  if (refLo > 0 && nmin < refLo - autoSpan * 2) {
+    const d = refLo - autoSpan * 2 - nmin;
+    nmin += d;
+    nmax += d;
   }
-  if (nmax > refHi * 2) {
-    nmin -= nmax - refHi * 2;
-    nmax = refHi * 2;
+  if (nmax > refHi + autoSpan * 2) {
+    const d = nmax - (refHi + autoSpan * 2);
+    nmin -= d;
+    nmax -= d;
   }
   return { min: nmin, max: nmax };
 }
 
-/** Предохранитель: домен в разумных пределах относительно видимых свечей. */
-export function isDomainSane(min, max, refMin, refMax) {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return false;
-  if (refMin > 0 && min < 0) return false;
-  const refSpan = Math.max(refMax - refMin, refMax * 0.0003, 1e-9);
-  const span = max - min;
-  if (span > refSpan * 50 || span < refSpan * 0.0005) return false;
-  if (refMin > 0 && min < refMin * 0.5) return false;
-  if (max > refMax * 2.5) return false;
-  return true;
-}
-
 export function priceToY(price, min, max, padTop, pricePaneHeight) {
   const inner = Math.max(1, pricePaneHeight - padTop);
-  return padTop + (1 - (price - min) / (max - min)) * inner;
+  const denom = max - min || 1e-9;
+  return padTop + (1 - (price - min) / denom) * inner;
 }
 
 export function yToPrice(y, min, max, padTop, pricePaneHeight) {
   const inner = Math.max(1, pricePaneHeight - padTop);
-  return max - ((y - padTop) / inner) * (max - min);
+  const denom = max - min || 1e-9;
+  return max - ((y - padTop) / inner) * denom;
 }
 
 /** «Красивый» шаг: ~50–80 px между метками. */
@@ -110,4 +113,26 @@ export function niceTicksByPixels(min, max, pricePaneHeight, padTop = 8, targetP
 
 export function formatAxisPrice(price) {
   return formatPrice(price);
+}
+
+/** Предохранитель: домен в разумных пределах относительно видимых свечей. */
+export function isDomainSane(min, max, refMin, refMax) {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return false;
+  if (refMin > 0 && min < 0) return false;
+  const refSpan = Math.max(refMax - refMin, refMax * 0.0003, 1e-9);
+  const span = max - min;
+  if (span > refSpan * 50 || span < refSpan * 0.0005) return false;
+  if (refMin > 0 && min < refMin * 0.5) return false;
+  if (max > refMax * 2.5) return false;
+  return true;
+}
+
+/** Видимые свечи полностью вне диапазона? */
+export function candlesOffScreen(view, min, max) {
+  if (!view?.length) return null;
+  const lo = Math.min(...view.map((c) => c.l));
+  const hi = Math.max(...view.map((c) => c.h));
+  if (hi < min) return "below";
+  if (lo > max) return "above";
+  return null;
 }

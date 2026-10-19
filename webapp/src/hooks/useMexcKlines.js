@@ -225,7 +225,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       commitCandles(setCandles, sid, merged, status, lastAt, bag);
       const oldest = merged[0];
       console.warn(
-        `[klines] loaded ${added} bars, oldest = ${oldest ? new Date(oldest.t).toISOString().slice(0, 16).replace("T", " ") : "?"}, total=${merged.length}`,
+        `[history] +${added} bars, oldest ${oldest ? new Date(oldest.t).toISOString().slice(0, 16).replace("T", " ") : "?"}, total=${merged.length}`,
       );
       return added;
     } catch (e) {

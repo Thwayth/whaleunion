@@ -226,7 +226,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           style={{ color: TERMINAL.muted }}
           onClick={() => setTfExtraOpen((v) => !v)}
         >
-          ▾
+          Ещё ▾
         </button>
         {tfExtraOpen
           ? TIMEFRAMES.filter((t) => TIMEFRAMES_EXTRA.includes(t.id)).map((t) => (
@@ -258,8 +258,8 @@ export const MarketChartPanel = memo(function MarketChartPanel({
       <div
         className="relative px-3 pb-1.5 pt-0.5"
         style={{
-          maskImage: "linear-gradient(to right, black 85%, transparent 100%)",
-          WebkitMaskImage: "linear-gradient(to right, black 85%, transparent 100%)",
+          maskImage: "linear-gradient(to right, black calc(100% - 32px), transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to right, black calc(100% - 32px), transparent 100%)",
         }}
       >
         <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} compact />

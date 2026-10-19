@@ -18,8 +18,21 @@ function Stat({ label, value, valueClass = "text-slate-200" }) {
 
 export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts, onCyclePair, lastPrice, markPrice }) {
   const touchStart = useRef(null);
+  const statsRef = useRef(null);
+  const [compact, setCompact] = useState(false);
   const [fundLeft, setFundLeft] = useState(() => fundingCountdownMs());
   const [smoothLast, setSmoothLast] = useState(() => lastPrice ?? pair?.price ?? 0);
+
+  useEffect(() => {
+    const el = statsRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => setCompact(!entry.isIntersecting), {
+      threshold: 0,
+      rootMargin: "-72px 0px 0px 0px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setFundLeft(fundingCountdownMs()), 1000);
@@ -62,6 +75,17 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
   };
 
   return (
+    <>
+    {compact ? (
+      <div
+        className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b px-3 py-2 text-[11px] tabular-nums"
+        style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
+      >
+        <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
+        <span className="font-bold text-white">{fmtPrice(last)}</span>
+        <span className={`font-semibold ${tone(pair.change)}`}>{formatPercent(pair.change)}</span>
+      </div>
+    ) : null}
     <header
       className="border-b"
       style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
@@ -98,6 +122,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         </div>
       </div>
       <div
+        ref={statsRef}
         className="grid grid-cols-3 gap-x-1 border-t px-2 pb-2 pt-1"
         style={{ ...terminalBorderStyle, borderTopWidth: 1 }}
       >
@@ -117,5 +142,6 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         )}
       </div>
     </header>
+    </>
   );
 }

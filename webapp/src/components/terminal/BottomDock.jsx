@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
-import { signed } from "../../lib/format";
+import { formatPercent, formatQty, signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
 import { cleanInput, num } from "../../lib/tradeUtils";
 import { ORDER_HIST_LABEL, sanitizeClosePnl } from "../../lib/tradeHistory";
@@ -298,6 +298,11 @@ export default function BottomDock({ notify, filterSymbol }) {
   const { positions, orders, history, holdings, now, run, busy } = usePaper();
   const [tab, setTab] = useState("positions");
   const [closeTarget, setCloseTarget] = useState(null);
+  const tabBtnRefs = useRef({});
+
+  useEffect(() => {
+    tabBtnRefs.current[tab]?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+  }, [tab]);
 
   const posList = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
   const orderList = filterSymbol ? orders.filter((o) => o.symbol === filterSymbol) : orders;
@@ -399,10 +404,14 @@ export default function BottomDock({ notify, filterSymbol }) {
 
   return (
     <section className="mt-3 border-t border-line/50 bg-card/30" style={{ ...terminalBorderStyle, borderTopWidth: 1 }}>
-      <div className="flex overflow-x-auto border-b scrollbar-none" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
+      <div className="relative border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
+        <div className="flex overflow-x-auto scrollbar-none">
         {TABS.map((t) => (
           <button
             key={t.id}
+            ref={(el) => {
+              if (el) tabBtnRefs.current[t.id] = el;
+            }}
             type="button"
             onClick={() => {
               haptic("light");
@@ -419,6 +428,12 @@ export default function BottomDock({ notify, filterSymbol }) {
             {t.id === "trades" && tradeHist.length > 0 ? ` (${tradeHist.length})` : ""}
           </button>
         ))}
+        </div>
+        <div
+          className="pointer-events-none absolute right-0 top-0 h-full w-8"
+          style={{ background: "linear-gradient(to left, rgba(15,23,42,0.95), transparent)" }}
+          aria-hidden
+        />
       </div>
 
       <div className="max-h-[280px] min-h-[120px] overflow-y-auto">
@@ -487,6 +502,18 @@ export default function BottomDock({ notify, filterSymbol }) {
               const margin = h.margin > 0 ? h.margin : null;
               const roe = margin && pnl != null ? (pnl / margin) * 100 : null;
               const sideLabel = h.side === "long" ? "Лонг" : "Шорт";
+              const base = h.symbol?.replace(/USDT$/i, "") || "BTC";
+              const feeTotal =
+                h.fee != null
+                  ? h.fee
+                  : h.feeOpen != null || h.feeClose != null
+                    ? (h.feeOpen ?? 0) + (h.feeClose ?? 0)
+                    : null;
+              const gross =
+                h.grossPnl ??
+                (h.entry != null && h.exit != null && h.qty
+                  ? (h.exit - h.entry) * h.qty * (h.side === "long" ? 1 : -1)
+                  : null);
               return (
                 <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px]">
                   <div className="flex justify-between gap-2">
@@ -495,13 +522,20 @@ export default function BottomDock({ notify, filterSymbol }) {
                     </span>
                     <span className={pnl >= 0 ? "text-up" : "text-down"}>
                       {pnl != null ? signed(pnl) : "—"}
-                      {roe != null ? ` (${roe > 0 ? "+" : ""}${roe.toFixed(2)}%)` : ""}
+                      {roe != null ? ` (${formatPercent(roe)})` : ""}
                     </span>
                   </div>
                   <div className="mt-0.5 tabular-nums text-[10px] text-slate-500">
                     {h.entry != null ? fmtPrice(h.entry) : "—"} → {h.exit != null ? fmtPrice(h.exit) : "—"}
-                    {h.qty ? ` · ${Number(h.qty).toFixed(4)}` : ""}
-                    {h.fee != null ? ` · комис. ${signed(-Math.abs(h.fee))}` : ""}
+                    {h.qty ? ` · ${formatQty(h.qty, 0.0001)} ${base}` : ""}
+                    {feeTotal != null
+                      ? h.feeOpen != null && h.feeClose != null
+                        ? ` · комис. откр. ${signed(-Math.abs(h.feeOpen))} · закр. ${signed(-Math.abs(h.feeClose))}`
+                        : ` · комис. ${signed(-Math.abs(feeTotal))}`
+                      : ""}
+                    {gross != null && feeTotal != null && pnl != null ? (
+                      <span className="text-slate-600"> · вал. {signed(gross)}</span>
+                    ) : null}
                   </div>
                   <div className="text-[9px] text-slate-600">{new Date(h.timestamp).toLocaleString("ru-RU")}</div>
                 </div>

@@ -29,6 +29,19 @@ export function tradeTime(date) {
   return `${day}, ${time}`;
 }
 
+/** Длительность для линейки графика: «15 мин», «1 ч 30 мин», «2 д 4 ч». */
+export function chartSpanDuration(totalSec) {
+  const sec = Math.max(0, Math.round(totalSec));
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const parts = [];
+  if (d > 0) parts.push(`${d} д`);
+  if (h > 0) parts.push(`${h} ч`);
+  if (m > 0 || parts.length === 0) parts.push(`${m} мин`);
+  return parts.join(" ");
+}
+
 /** Секунды -> "04:12" или "1:04:12" */
 export function duration(totalSec) {
   const h = Math.floor(totalSec / 3600);

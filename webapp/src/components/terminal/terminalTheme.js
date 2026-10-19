@@ -23,6 +23,6 @@ export const TERMINAL = {
   ruler: "#A78BFA",
 };
 
-export const CHART_HEIGHT_VH = 48;
+export const CHART_HEIGHT_VH = 50;
 
 export const terminalBorderStyle = { borderColor: TERMINAL.borderSolid };

@@ -4,7 +4,9 @@ export const ZOOM_MIN = 0.08;
 export const ZOOM_MAX = 40;
 export const MIN_VISIBLE_BARS = 4;
 /** Доля окна — пустые «будущие» бары справа от последней свечи (pan < 0). */
-export const MAX_RIGHT_GAP_RATIO = 0.85;
+/** Пустое «будущее» справа — не больше ~30% окна (Binance-like). */
+export const MAX_RIGHT_GAP_RATIO = 0.3;
+export const RIGHT_OFFSET_BARS = 5;
 
 export function clampZoom(zoom) {
   return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom));
@@ -55,7 +57,7 @@ export function maxPan(candles, zoom) {
 
 export function minPan(candles, zoom) {
   const slotCount = visibleBarCount(candles?.length ?? 0, zoom);
-  return -Math.max(4, Math.floor(slotCount * MAX_RIGHT_GAP_RATIO));
+  return -Math.max(RIGHT_OFFSET_BARS, Math.floor(slotCount * MAX_RIGHT_GAP_RATIO));
 }
 
 export function clampPan(pan, candles, zoom) {

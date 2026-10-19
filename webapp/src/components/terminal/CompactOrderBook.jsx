@@ -1,4 +1,5 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { chartStoreGet, chartStoreSet } from "../../lib/chartStorage";
 import { demoOrderBook, fmtPrice, priceDecimals } from "../../data/markets";
 import { depthMark } from "../../lib/chartMath";
 import { formatQty } from "../../lib/format";
@@ -7,7 +8,7 @@ import { haptic } from "../../lib/telegram";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const STEPS = [0.1, 1, 10, 50];
-const HINT_KEY = "wu:bookLimitHintShown";
+const HINT_KEY = "bookLimitHintShown";
 
 function withCum(levels) {
   let cum = 0;
@@ -17,10 +18,24 @@ function withCum(levels) {
   });
 }
 
-function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }) {
+function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
   const [step, setStep] = useState(1);
   const [bookView, setBookView] = useState("both");
   const [qtyUnit, setQtyUnit] = useState("coin");
+  const [hintOpen, setHintOpen] = useState(false);
+
+  useEffect(() => {
+    let dismissTimer;
+    chartStoreGet(HINT_KEY).then((v) => {
+      if (v === "1") return;
+      setHintOpen(true);
+      chartStoreSet(HINT_KEY, "1");
+      dismissTimer = setTimeout(() => setHintOpen(false), 3000);
+    });
+    return () => {
+      if (dismissTimer) clearTimeout(dismissTimer);
+    };
+  }, []);
 
   const spreadFmt = (spr, midPx) => {
     if (!(spr > 0) || !(midPx > 0)) return { abs: "—", pct: "—" };
@@ -69,14 +84,6 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }
   const pick = (l, side) => {
     if (!onPickPrice) return;
     haptic("light");
-    try {
-      if (localStorage.getItem(HINT_KEY) !== "1") {
-        localStorage.setItem(HINT_KEY, "1");
-        notify?.("Нажмите на цену в стакане — подставится в лимитный ордер");
-      }
-    } catch {
-      /* ignore */
-    }
     onPickPrice({ price: l.price, side: side === "bid" ? "long" : "short" });
   };
 
@@ -133,6 +140,15 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, notify }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
+      {hintOpen && onPickPrice ? (
+        <button
+          type="button"
+          className="mb-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 py-1.5 text-left text-[9px] leading-snug text-slate-200"
+          onClick={() => setHintOpen(false)}
+        >
+          Нажмите на цену в стакане — подставится в лимитный ордер
+        </button>
+      ) : null}
       <div className="mb-1 flex items-center justify-end gap-1">
         <div className="flex gap-0.5">
           {[
