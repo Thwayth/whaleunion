@@ -80,30 +80,37 @@ export function openExternal(url) {
   else window.open(url, "_blank", "noopener");
 }
 
-let _backHandler = null;
+let _backDepth = 0;
+const _backHandlers = new Set();
 
-/** Нативная кнопка «Назад» — один обработчик, без накопления onClick. */
+/** Нативная кнопка «Назад» — ref-count, show/hide без мигания. */
 export function bindTelegramBackButton(onBack) {
   if (!tg?.BackButton) return () => {};
-  if (_backHandler) {
+  tg.BackButton.onClick(onBack);
+  _backHandlers.add(onBack);
+  if (_backDepth === 0) {
     try {
-      tg.BackButton.offClick(_backHandler);
+      tg.BackButton.show();
     } catch {
       /* ignore */
     }
   }
-  _backHandler = onBack;
-  tg.BackButton.onClick(onBack);
-  tg.BackButton.show();
+  _backDepth += 1;
   return () => {
-    if (_backHandler === onBack) {
+    if (!_backHandlers.has(onBack)) return;
+    try {
+      tg.BackButton.offClick(onBack);
+    } catch {
+      /* ignore */
+    }
+    _backHandlers.delete(onBack);
+    _backDepth = Math.max(0, _backDepth - 1);
+    if (_backDepth === 0) {
       try {
-        tg.BackButton.offClick(onBack);
         tg.BackButton.hide();
       } catch {
         /* ignore */
       }
-      _backHandler = null;
     }
   };
 }

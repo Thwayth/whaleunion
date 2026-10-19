@@ -16,6 +16,8 @@ import TradeScreen from "./screens/TradeScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
+import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
+import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
 
 class ScreenGuard extends Component {
   state = { error: null, detail: null };
@@ -84,6 +86,7 @@ function Shell() {
   };
   const [screen, setScreen] = useState(null);
   const [tab, setTab] = useState("home");
+  const tradeChrome = useTradeTabBar(tab);
 
   const [toast, setToast] = useState(null);
   const timer = useRef();
@@ -134,22 +137,26 @@ function Shell() {
 
   const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
 
-  return (
-    <div
-      className={`mx-auto min-h-screen w-full max-w-md px-4 pt-4 ${
-        screen ? "pb-[calc(env(safe-area-inset-bottom)+28px)]" : "pb-[calc(env(safe-area-inset-bottom)+96px)]"
-      }`}
-    >
-      <div key={screen || tab}>
-        <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
-      </div>
+  const mainPb = screen
+    ? "pb-[calc(env(safe-area-inset-bottom)+28px)]"
+    : tab === "trade"
+      ? `pb-[calc(env(safe-area-inset-bottom)+${tradeChrome.tabBarVisible ? TAB_NAV_HEIGHT : 0}px)]`
+      : "pb-[calc(env(safe-area-inset-bottom)+96px)]";
 
-      {splash && <Splash />}
-      {guide && <Onboarding onDone={finishGuide} />}
-      {tabGuideId && <TabGuide id={tabGuideId} />}
-      {!screen && <BottomNav active={tab} onChange={goTab} />}
-      <Toast message={toast} raised={!screen} />
-    </div>
+  return (
+    <TradeChromeContext.Provider value={tradeChrome}>
+      <div className={`mx-auto min-h-screen w-full max-w-md overflow-x-hidden px-4 pt-4 ${mainPb}`}>
+        <div key={screen || tab}>
+          <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
+        </div>
+
+        {splash && <Splash />}
+        {guide && <Onboarding onDone={finishGuide} />}
+        {tabGuideId && <TabGuide id={tabGuideId} />}
+        {!screen && <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />}
+        <Toast message={toast} raised={!screen} />
+      </div>
+    </TradeChromeContext.Provider>
   );
 }
 

@@ -20,6 +20,7 @@ import { setLiveMark } from "../../lib/liveMarks";
 import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
 import { isDemoMode } from "../../lib/demoMode";
+import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
 
 export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, demo: demoProp }) {
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
@@ -31,7 +32,22 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const [orderSheet, setOrderSheet] = useState(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [levelConfirm, setLevelConfirm] = useState(null);
+  const [dockTab, setDockTab] = useState("positions");
+  const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
   const demo = demoProp ?? isDemoMode();
+  const markPxEarly = bookMark ?? lastPrice ?? pair?.price ?? 0;
+
+  const bestAsk = useMemo(() => {
+    const rows = depth?.asks;
+    if (!rows?.length) return markPxEarly;
+    return Math.min(...rows.map((r) => Number(r.price)).filter((p) => p > 0));
+  }, [depth?.asks, markPxEarly]);
+
+  const bestBid = useMemo(() => {
+    const rows = depth?.bids;
+    if (!rows?.length) return markPxEarly;
+    return Math.max(...rows.map((r) => Number(r.price)).filter((p) => p > 0));
+  }, [depth?.bids, markPxEarly]);
 
   const pairLive = useMemo(() => {
     if (!pair) return pair;
@@ -159,8 +175,13 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
 
   return (
     <div
-      className="-mx-4 flex flex-col overscroll-contain pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-0"
-      style={{ background: TERMINAL.bg, color: TERMINAL.text, touchAction: "pan-y" }}
+      className="-mx-4 flex flex-col overscroll-contain md:pb-0"
+      style={{
+        background: TERMINAL.bg,
+        color: TERMINAL.text,
+        touchAction: "pan-y",
+        paddingBottom: `calc(${bottomInsetPx}px + env(safe-area-inset-bottom))`,
+      }}
     >
       {demo ? (
         <div className="bg-amber-500/90 py-1 text-center text-[10px] font-bold uppercase tracking-wide text-ink">ДЕМО</div>
@@ -234,10 +255,16 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         </div>
       </section>
 
-      <BottomDock notify={notify} filterSymbol={null} />
+      <BottomDock notify={notify} filterSymbol={null} activeTab={dockTab} onTabChange={setDockTab} />
 
       <StickyTradeBar
-        price={markPx}
+        bestAsk={bestAsk}
+        bestBid={bestBid}
+        step={pair.step}
+        bottomOffset={tradeBarBottom}
+        hidden={!!orderSheet}
+        openPosition={openPos}
+        onOpenPositions={() => setDockTab("positions")}
         onLong={() => {
           setAlertsOpen(false);
           setOrderSheet("long");
@@ -250,10 +277,13 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
       <OrderSheet
         open={!!orderSheet}
         side={orderSheet || "long"}
+        onSideChange={setOrderSheet}
         onClose={() => setOrderSheet(null)}
         pair={pairLive}
         notify={notify}
         bookPick={bookPick}
+        bestAsk={bestAsk}
+        bestBid={bestBid}
       />
       <PriceAlertSheet
         open={alertsOpen}

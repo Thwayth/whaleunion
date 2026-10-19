@@ -18,6 +18,7 @@ import { FUTURES_FEE, SPOT_FEE } from "../paper/services";
 import { PaperBanner, PaperStatusNotice, PaperTag, fmtAmount } from "../paper/ui";
 import { AddFundsSheet } from "../paper/sheets";
 import { useConnections } from "../state/connection";
+import { useTradeChrome } from "../context/TradeChromeContext.jsx";
 
 // ---------- Вспомогательное ----------
 
@@ -581,6 +582,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
 
 export default function TradeScreen({ openScreen, notify, goTab }) {
   const { exchange } = useConnections();
+  const { prefHide, setHideTradeTabBar } = useTradeChrome();
   const { now, positions, status, statusMessage, refresh, holdings } = usePaper();
   const { futures: mexcFutures, spot: mexcSpot, source: mexcSource } = useMexcMarkets();
   const [addOpen, setAddOpen] = useState(false);
@@ -637,6 +639,20 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     <>
       <ScreenHeader
         title="Торговля"
+        right={
+          <button
+            type="button"
+            title={prefHide ? "Показывать нижнее меню на торговле" : "Скрывать нижнее меню на торговле"}
+            aria-label="Настройка нижнего меню"
+            className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
+            onClick={() => {
+              haptic("light");
+              setHideTradeTabBar(!prefHide);
+            }}
+          >
+            {prefHide ? "⤒" : "⤓"}
+          </button>
+        }
       />
 
       <main className="mt-3 space-y-0">
@@ -709,7 +725,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         )}
 
         {pair && useLedger && !isFutures && (
-          <div className="-mx-4 bg-[#0B0E11]">
+          <div className="-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
             <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
             <MarketCenter
               pair={pair}

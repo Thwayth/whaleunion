@@ -9,9 +9,13 @@ export const TABS = [
 ];
 
 /** Нижняя навигация: тёмный фон, активный пункт — синий с индикатором. */
-export default function BottomNav({ active, onChange }) {
+export default function BottomNav({ active, onChange, hidden = false }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-[#0B1120]/90 backdrop-blur-xl">
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-[#0B1120]/90 backdrop-blur-xl transition-transform duration-200 ease-out"
+      style={{ transform: hidden ? "translateY(100%)" : "translateY(0)" }}
+      aria-hidden={hidden}
+    >
       <div className="relative mx-auto grid max-w-md grid-cols-4 px-2 pb-[env(safe-area-inset-bottom)]">
         {TABS.map((t) => {
           const isActive = t.id === active;
