@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
+import { pairPriceTick } from "../../lib/pairPriceTick.js";
+import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
 import { money, signed } from "../../lib/format";
 import { closingConfirmation, haptic, hapticSuccess } from "../../lib/telegram";
 import {
@@ -81,7 +83,9 @@ function selectAllOnFocus(e) {
 
 function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = false, sheetSide, bestAsk, bestBid }) {
   const paperCtx = usePaper();
+  const { bottomInsetPx } = useTradeChrome();
   if (!pair?.base) return null;
+  const pxTick = pairPriceTick(pair);
   const available = Math.max(paperCtx.holdings.USDT ?? 0, 0);
   const positions = paperCtx.positions ?? [];
   const run = paperCtx.run;
@@ -141,13 +145,13 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
 
   useEffect(() => {
     if (orderType !== "limit" || limitPrice) return;
-    if (markRef > 0) setLimitPrice(formatLimitPriceInput(markRef, pair.step));
+    if (markRef > 0) setLimitPrice(formatLimitPriceInput(markRef, pxTick));
   }, [orderType, markRef, pair.step, limitPrice]);
 
   useEffect(() => {
     if (!bookPick?.price) return;
     setOrderType("limit");
-    setLimitPrice(formatLimitPriceInput(bookPick.price, pair.step));
+    setLimitPrice(formatLimitPriceInput(bookPick.price, pxTick));
     if (bookPick.side === "long" || bookPick.side === "short") setSide(bookPick.side);
     setServerError(null);
     setTouched(false);
@@ -421,8 +425,12 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
 
   return (
     <div
-      className={embedded ? "min-w-0 pb-4" : "rounded-md border border-line/50 bg-card p-2.5"}
-      style={embedded ? undefined : terminalBorderStyle}
+      className={embedded ? "min-w-0 pb-6" : "rounded-md border border-line/50 bg-card p-2.5"}
+      style={
+        embedded
+          ? undefined
+          : { ...terminalBorderStyle, paddingBottom: Math.max(12, bottomInsetPx) }
+      }
     >
       {!embedded ? (
         <Segmented
@@ -470,14 +478,14 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
             className="min-w-0"
             label="Цена лимита"
             inputMode="decimal"
-            placeholder={fmtPrice(markRef)}
+            placeholder={fmtPrice(markRef, pxTick)}
             suffix="USDT"
             value={limitPrice}
             onChange={(e) => setLimitPrice(cleanInput(e.target.value))}
             onFocus={selectAllOnFocus}
             onBlur={() => {
               const n = num(limitPrice);
-              if (n > 0) setLimitPrice(formatLimitPriceInput(n, pair.step));
+              if (n > 0) setLimitPrice(formatLimitPriceInput(n, pxTick));
             }}
             error={show("limitPrice")}
             hint={takerWarn || undefined}
@@ -496,7 +504,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 key={b.id}
                 type="button"
                 className="rounded bg-ink px-2 py-0.5 text-[9px] font-semibold text-slate-400"
-                onClick={() => setLimitPrice(formatLimitPriceInput(b.v, pair.step))}
+                onClick={() => setLimitPrice(formatLimitPriceInput(b.v, pxTick))}
               >
                 {b.label}
               </button>
@@ -509,14 +517,14 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           className="mt-2 min-w-0"
           label="Цена срабатывания"
           inputMode="decimal"
-          placeholder={fmtPrice(pair.price)}
+          placeholder={fmtPrice(pair.price, pxTick)}
           suffix="USDT"
           value={triggerPrice}
           onChange={(e) => setTriggerPrice(cleanInput(e.target.value))}
           onFocus={selectAllOnFocus}
           onBlur={() => {
             const n = num(triggerPrice);
-            if (n > 0) setTriggerPrice(formatLimitPriceInput(n, pair.step));
+            if (n > 0) setTriggerPrice(formatLimitPriceInput(n, pxTick));
           }}
           error={show("triggerPrice")}
           hint="Ордер по рынку, когда цена дойдёт до этого уровня"
@@ -650,8 +658,8 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         <Switch checked={tpsl} onChange={(v) => { setTpsl(v); if (!v) { setTp(""); setSl(""); } }} label="TP / SL" />
         {tpsl && (
           <div className="mt-2 grid grid-cols-2 gap-1.5">
-            <Field label="TP" inputMode="decimal" value={tp} onChange={(e) => setTp(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(tp); if (n > 0) setTp(formatLimitPriceInput(n, pair.step)); }} error={show("tp")} />
-            <Field label="SL" inputMode="decimal" value={sl} onChange={(e) => setSl(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(sl); if (n > 0) setSl(formatLimitPriceInput(n, pair.step)); }} error={show("sl")} />
+            <Field label="TP" inputMode="decimal" value={tp} onChange={(e) => setTp(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(tp); if (n > 0) setTp(formatLimitPriceInput(n, pxTick)); }} error={show("tp")} />
+            <Field label="SL" inputMode="decimal" value={sl} onChange={(e) => setSl(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(sl); if (n > 0) setSl(formatLimitPriceInput(n, pxTick)); }} error={show("sl")} />
           </div>
         )}
       </div>
@@ -659,7 +667,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
       <div className="mt-2 space-y-0.5 rounded-md bg-ink/70 px-2 py-1.5">
         <Row label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
         <Row label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
-        <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq) : "—"} valueClass="text-amber-300/90" />
+        <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-300/90" />
         <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />
       </div>
 
@@ -704,7 +712,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 label="Вход ≈"
                 value={orderType === "market" ? fmtPrice(pair.price) : orderType === "limit" ? fmtPrice(num(limitPrice)) : fmtPrice(num(triggerPrice))}
               />
-              <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq) : "—"} valueClass="text-amber-300/90" />
+              <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-300/90" />
               <Row
                 label="TP / SL"
                 value={tpsl ? `${tp || "—"} / ${sl || "—"}` : "—"}

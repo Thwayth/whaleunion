@@ -95,11 +95,11 @@ function applyLiveDefaults(chart) {
   chart.timeScale().scrollToRealTime();
 }
 
-function applyMainLastPriceLabel(series) {
+function applyMainSeriesPriceLabelOff(series) {
   if (!series) return;
   series.applyOptions({
-    lastValueVisible: true,
-    priceLineVisible: true,
+    lastValueVisible: false,
+    priceLineVisible: false,
     priceLineSource: PriceLineSource.LastBar,
   });
 }
@@ -142,6 +142,7 @@ function LightweightCandleChart({
   const paneRefs = useRef({ macd: null, rsi: null });
   const paneSeriesRef = useRef({ macd: [], rsi: [] });
   const priceLineRefs = useRef([]);
+  const lastBarPriceLineRef = useRef(null);
   const crosshairHandlerRef = useRef(null);
   const rangeHandlerRef = useRef(null);
   const loadOlderRef = useRef(loadOlder);
@@ -240,6 +241,30 @@ function LightweightCandleChart({
     }
   }, [levels, userLines]);
 
+  const syncLastBarPriceLine = useCallback((series) => {
+    if (!series) return;
+    const data = series.data?.() ?? [];
+    if (!data.length) return;
+    const pt = data[data.length - 1];
+    const price = Number(pt?.close ?? pt?.value);
+    if (!(price > 0)) return;
+    const prev = data.length > 1 ? data[data.length - 2] : pt;
+    const prevC = Number(prev?.close ?? prev?.value ?? price);
+    const up = price >= prevC;
+    if (lastBarPriceLineRef.current) {
+      lastBarPriceLineRef.current.applyOptions({ price, color: up ? UP : DOWN });
+      return;
+    }
+    lastBarPriceLineRef.current = series.createPriceLine({
+      price,
+      color: up ? UP : DOWN,
+      lineWidth: 1,
+      lineStyle: LineStyle.Solid,
+      axisLabelVisible: true,
+      title: "",
+    });
+  }, []);
+
   const syncIndicators = useCallback(
     (chart) => {
       clearOverlays(chart);
@@ -325,8 +350,8 @@ function LightweightCandleChart({
         return {
           color: UP,
           lineWidth: 2,
-          priceLineVisible: true,
-          lastValueVisible: true,
+          priceLineVisible: false,
+          lastValueVisible: false,
           priceLineSource: PriceLineSource.LastBar,
           priceFormat: pf,
         };
@@ -337,8 +362,8 @@ function LightweightCandleChart({
         borderVisible: false,
         wickUpColor: UP,
         wickDownColor: DOWN,
-        priceLineVisible: true,
-        lastValueVisible: true,
+        priceLineVisible: false,
+        lastValueVisible: false,
         priceLineSource: PriceLineSource.LastBar,
         priceFormat: pf,
       };
@@ -350,6 +375,7 @@ function LightweightCandleChart({
     (chart, kind) => {
       if (!chart) return;
       if (mainSeriesRef.current) {
+        lastBarPriceLineRef.current = null;
         try {
           chart.removeSeries(mainSeriesRef.current);
         } catch {
@@ -365,10 +391,11 @@ function LightweightCandleChart({
       mainKindRef.current = kind;
       lastDataLenRef.current = 0;
       lastTailTimeRef.current = null;
-      applyMainLastPriceLabel(s);
+      applyMainSeriesPriceLabelOff(s);
       syncPriceLines(s);
+      syncLastBarPriceLine(s);
     },
-    [mainSeriesOptions, syncPriceLines],
+    [mainSeriesOptions, syncPriceLines, syncLastBarPriceLine],
   );
 
   const pushMainData = useCallback(
@@ -400,11 +427,12 @@ function LightweightCandleChart({
         } else applyLiveDefaults(chart);
       }
 
-      applyMainLastPriceLabel(main);
+      applyMainSeriesPriceLabelOff(main);
+      syncLastBarPriceLine(main);
       lastDataLenRef.current = lwcBars.length;
       lastTailTimeRef.current = tailTime;
     },
-    [lwcBars, candles, chartType, tfId],
+    [lwcBars, candles, chartType, tfId, syncLastBarPriceLine],
   );
 
   useEffect(() => {
@@ -563,7 +591,8 @@ function LightweightCandleChart({
 
   useEffect(() => {
     syncPriceLines(mainSeriesRef.current);
-  }, [levels, userLines, syncPriceLines]);
+    syncLastBarPriceLine(mainSeriesRef.current);
+  }, [levels, userLines, syncPriceLines, syncLastBarPriceLine]);
 
   useEffect(() => {
     const chart = chartRef.current;

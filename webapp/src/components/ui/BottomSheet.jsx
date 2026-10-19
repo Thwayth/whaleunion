@@ -3,8 +3,21 @@ import { isTelegram } from "../../lib/telegram";
 import { useTelegramBackButton } from "../../hooks/useTelegramBackButton.js";
 import { SheetKeyboardContext } from "../../context/SheetKeyboardContext.jsx";
 
+function readVisualViewport() {
+  const vv = typeof window !== "undefined" ? window.visualViewport : null;
+  if (!vv) {
+    return { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight };
+  }
+  return {
+    top: vv.offsetTop,
+    left: vv.offsetLeft,
+    width: vv.width,
+    height: vv.height,
+  };
+}
+
 /**
- * Нижняя шторка: visualViewport, блокировка body без горизонтального сдвига, анимация translateY.
+ * Нижняя шторка: привязка к visualViewport (клавиатура iOS), блокировка body.
  */
 export default function BottomSheet({
   open,
@@ -19,6 +32,7 @@ export default function BottomSheet({
   const [dragY, setDragY] = useState(0);
   const [kbInset, setKbInset] = useState(0);
   const [entered, setEntered] = useState(false);
+  const [vp, setVp] = useState(() => readVisualViewport());
   const dragRef = useRef(null);
   const scrollRef = useRef(null);
   const scrollYRef = useRef(0);
@@ -53,27 +67,26 @@ export default function BottomSheet({
 
   useEffect(() => {
     if (!open) return undefined;
-    const vv = window.visualViewport;
-    if (!vv) return undefined;
     const sync = () => {
-      const inset = Math.max(0, window.innerHeight - vv.height - (vv.offsetTop || 0));
-      setKbInset(inset);
+      const box = readVisualViewport();
+      setVp(box);
+      setKbInset(Math.max(0, window.innerHeight - box.height - box.top));
     };
-    vv.addEventListener("resize", sync);
-    vv.addEventListener("scroll", sync);
+    const vv = window.visualViewport;
     sync();
+    vv?.addEventListener("resize", sync);
+    vv?.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
     return () => {
-      vv.removeEventListener("resize", sync);
-      vv.removeEventListener("scroll", sync);
+      vv?.removeEventListener("resize", sync);
+      vv?.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
     };
   }, [open]);
 
   if (!open) return null;
 
-  const sheetMaxH =
-    kbInset > 0 && window.visualViewport
-      ? `${Math.max(240, window.visualViewport.height - 12)}px`
-      : maxHeight;
+  const sheetH = kbInset > 40 ? vp.height : Math.min(vp.height * 0.92, vp.height);
 
   const onTouchStart = (e) => {
     if (e.touches.length !== 1) return;
@@ -108,28 +121,35 @@ export default function BottomSheet({
       ? "translateY(0)"
       : "translateY(100%)";
 
+  const hideFooter = kbInset > 40;
+
   return (
     <SheetKeyboardContext.Provider value={kbInset}>
       <div
-        className="fixed inset-0 flex max-w-[100vw] items-end justify-center overflow-x-hidden overscroll-x-none"
-        style={{ zIndex, touchAction: "pan-y" }}
+        className="fixed flex max-w-[100vw] items-end justify-center overflow-hidden overscroll-x-none"
+        style={{
+          zIndex,
+          top: vp.top,
+          left: vp.left,
+          width: vp.width,
+          height: vp.height,
+          touchAction: "pan-y",
+        }}
         role="dialog"
         aria-modal="true"
       >
         <button
           type="button"
           aria-label="Закрыть"
-          className="absolute inset-0 bg-black/60 backdrop-blur-[1px]"
+          className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
           onClick={onClose}
         />
         <div
-          className="relative flex w-full min-w-0 max-w-md flex-col overflow-x-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[#0F172A] shadow-2xl transition-transform duration-200 ease-out"
+          className="relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[#0F172A] shadow-2xl transition-transform duration-200 ease-out"
           style={{
-            maxHeight: sheetMaxH,
-            height: sheetMaxH,
+            height: sheetH,
+            maxHeight: sheetH,
             transform: sheetTransform,
-            marginBottom: kbInset > 0 ? kbInset : 0,
-            paddingBottom: kbInset > 0 ? 0 : "env(safe-area-inset-bottom)",
             touchAction: "pan-y",
           }}
           onTouchStart={onTouchStart}
@@ -168,19 +188,16 @@ export default function BottomSheet({
           >
             {children}
           </div>
-          {footer ? (
+          {footer && !hideFooter ? (
             <div
               className="min-w-0 shrink-0 border-t border-line/60 bg-[#0F172A] px-4 py-3"
-              style={{ paddingBottom: kbInset > 0 ? 12 : "max(12px, env(safe-area-inset-bottom))" }}
+              style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
             >
               {footer}
             </div>
           ) : null}
-          {kbInset > 40 ? (
-            <div
-              className="fixed inset-x-0 z-[80] mx-auto flex max-w-md justify-end border-t border-line/50 bg-[#0F172A]/95 px-4 py-2 backdrop-blur-md"
-              style={{ bottom: kbInset }}
-            >
+          {hideFooter ? (
+            <div className="flex shrink-0 justify-end border-t border-line/50 bg-[#0F172A] px-4 py-2.5">
               <button type="button" className="text-sm font-semibold text-accent-soft" onClick={dismissKeyboard}>
                 Готово
               </button>

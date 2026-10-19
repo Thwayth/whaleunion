@@ -1,4 +1,4 @@
-import { fmtPrice } from "../data/markets.js";
+import { formatPrice } from "./numberFormat.js";
 
 /** ±10% от mark (price band для лимитных ордеров). */
 export function priceBand(mark, pct = 0.1) {
@@ -14,9 +14,9 @@ export function snapToStep(price, step) {
   return Math.round(p / s) * s;
 }
 
-export function formatLimitPriceInput(price, step) {
-  const snapped = snapToStep(price, step);
-  return fmtPrice(snapped).replace(/\s/g, "");
+export function formatLimitPriceInput(price, tick) {
+  const snapped = snapToStep(price, tick);
+  return formatPrice(snapped, tick);
 }
 
 export function limitPriceBandError(limit, mark, step) {
@@ -24,7 +24,7 @@ export function limitPriceBandError(limit, mark, step) {
   const { min, max } = priceBand(mark);
   if (!(lp > 0)) return "Укажите цену";
   if (lp < min || lp > max) {
-    return `Цена должна быть в пределах ${fmtPrice(snapToStep(min, step))} – ${fmtPrice(snapToStep(max, step))}`;
+    return `Цена должна быть в пределах ${formatPrice(snapToStep(min, step), step)} – ${formatPrice(snapToStep(max, step), step)}`;
   }
   return null;
 }

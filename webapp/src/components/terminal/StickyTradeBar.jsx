@@ -1,5 +1,5 @@
-import { fmtPrice } from "../../data/markets";
 import { formatPrice, signed, formatPercent } from "../../lib/format";
+import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { positionPnl } from "../../paper/services";
 import { haptic } from "../../lib/telegram";
 import { t } from "../../i18n";

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
+import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { formatCompact, formatPercent, money, tone } from "../../lib/format";
 import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
 import { haptic } from "../../lib/telegram";
@@ -52,7 +53,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
   }, [targetLast]);
 
   if (!pair) return null;
-  const pxTick = pair.priceTick ?? pair.step;
+  const pxTick = pairPriceTick(pair);
   const volUsdt = pair.quoteVolume != null ? formatCompact(pair.quoteVolume) : "—";
   const volBase =
     pair.quoteVolume != null && pair.price > 0 ? formatCompact(pair.quoteVolume / pair.price) : "—";

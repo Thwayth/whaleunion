@@ -1,6 +1,8 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { chartStoreGet, chartStoreSet } from "../../lib/chartStorage";
 import { fmtPrice, priceDecimals } from "../../data/markets";
+import { pairPriceTick } from "../../lib/pairPriceTick.js";
+import { snapToStep } from "../../lib/priceBand.js";
 import { depthMark } from "../../lib/chartMath";
 import { formatQty } from "../../lib/format";
 import { aggregateSide, bookImbalance } from "../../lib/orderBookAgg";
@@ -46,11 +48,13 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
   };
 
   const hasDepth = Boolean(depth?.asks?.length || depth?.bids?.length);
+  const pxTick = pairPriceTick(pair);
 
   const { asks, bids, mid, mark, imb, spread, spreadPct } = useMemo(() => {
     if (hasDepth) {
-      const rawAsks = [...depth.asks].filter((l) => Number(l.size) > 0).sort((a, b) => a.price - b.price);
-      const rawBids = [...depth.bids].filter((l) => Number(l.size) > 0).sort((a, b) => b.price - a.price);
+      const okQty = (l) => Number(l.size) > 1e-8;
+      const rawAsks = [...depth.asks].filter(okQty).sort((a, b) => a.price - b.price);
+      const rawBids = [...depth.bids].filter(okQty).sort((a, b) => b.price - a.price);
       const asksAgg = withCum(aggregateSide(rawAsks, step, "ask").slice(0, levels));
       const bidsAgg = withCum(aggregateSide(rawBids, step, "bid").slice(0, levels));
       const bestAsk = asksAgg[0]?.price ?? 0;
@@ -61,8 +65,8 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
       return {
         asks: asksAgg,
         bids: bidsAgg,
-        mid: midPx,
-        mark: midPx,
+        mid: snapToStep(midPx, pxTick),
+        mark: snapToStep(midPx, pxTick),
         imb: bookImbalance(rawBids, rawAsks),
         spread: spr,
         spreadPct: sprPct,
@@ -77,10 +81,9 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
       spread: 0,
       spreadPct: 0,
     };
-  }, [depth, hasDepth, pair, levels, step]);
+  }, [depth, hasDepth, pair, levels, step, pxTick]);
 
   const maxCum = Math.max(...asks.map((a) => a.cum), ...bids.map((b) => b.cum), 1);
-  const pxTick = pair?.priceTick ?? pair?.step;
 
   const pick = (l, side) => {
     if (!onPickPrice) return;
@@ -216,7 +219,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
             ))}
           </div>
         ) : null}
-        {hasDepth && showAsks && asks.slice().reverse().map((l) => line(l, "ask"))}
+        {hasDepth && showAsks && asks.slice().reverse().filter((l) => Number(l.size) > 1e-8).map((l) => line(l, "ask"))}
         <div className="my-1 border-y border-line/40 py-1 text-center text-[9px] leading-snug tabular-nums">
           <span className="font-bold" style={{ color: TERMINAL.text }}>
             {fmtPrice(mid, pxTick)}
@@ -228,7 +231,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
           ) : null}
           <span className="block text-[8px] text-slate-600">Mark {fmtPrice(mark, pxTick)}</span>
         </div>
-        {hasDepth && showBids && bids.map((l) => line(l, "bid"))}
+        {hasDepth && showBids && bids.filter((l) => Number(l.size) > 1e-8).map((l) => line(l, "bid"))}
       </div>
     </div>
   );

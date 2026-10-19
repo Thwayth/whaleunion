@@ -10,6 +10,7 @@ import ChartIndicatorToggles, { loadChartInd } from "../chart/ChartIndicatorTogg
 import DepthChartStrip from "../chart/DepthChartStrip";
 import { Segmented } from "../ui";
 import { BUILD_LABEL } from "../../lib/buildInfo.js";
+import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { TERMINAL, CHART_HEIGHT_VH, terminalBorderStyle } from "./terminalTheme";
 
 function DepthPanel({ pair, depth, live }) {
@@ -293,7 +294,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           <CandleChart
             candles={candles}
             tfId={tf}
-            tickSize={pair?.priceTick ?? pair?.step}
+            tickSize={pairPriceTick(pair)}
             loading={showEmpty}
             levels={levels}
             onLevelDragEnd={onLevelDragEnd}

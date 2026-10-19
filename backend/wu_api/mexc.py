@@ -42,6 +42,18 @@ def _qty_step(price: float) -> float:
     return 1000.0
 
 
+def _price_tick_fallback(display_price: float) -> float:
+    if display_price >= 10000:
+        return 0.1
+    if display_price >= 100:
+        return 0.01
+    if display_price >= 1:
+        return 0.001
+    if display_price >= 0.01:
+        return 0.0001
+    return 0.0000001
+
+
 def _make_pair(
     base: str,
     kind: str,
@@ -54,6 +66,7 @@ def _make_pair(
     low24: float | None = None,
     mark_price: float | None = None,
     funding_rate: float | None = None,
+    price_tick: float | None = None,
 ) -> dict:
     thousand = kind == "futures" and base in THOUSAND_CONTRACT
     mult = 1000.0 if thousand else 1.0
@@ -63,6 +76,7 @@ def _make_pair(
     step = _qty_step(display_price)
     if kind == "spot":
         step = step / 100.0
+    pt = float(price_tick) if price_tick and price_tick > 0 else _price_tick_fallback(display_price)
     return {
         "key": f"{kind}:{base}",
         "kind": kind,
@@ -76,6 +90,7 @@ def _make_pair(
         "change": change,
         "change24h": change,
         "step": step,
+        "priceTick": pt,
         "maxLeverage": max_leverage if kind == "futures" else 1,
         "quoteVolume": quote_vol,
         "high24": (high24 or price) * mult,
@@ -149,6 +164,7 @@ async def refresh() -> dict[str, Any]:
             spot_by_base[base] = {"price": price, "change": change, "quoteVolume": qv, "high24": hi, "low24": lo}
 
     lev_by_symbol: dict[str, int] = {}
+    price_unit_by_symbol: dict[str, float] = {}
     if isinstance(fut_detail_raw, dict) and fut_detail_raw.get("success") and isinstance(fut_detail_raw.get("data"), list):
         for item in fut_detail_raw["data"]:
             sym = str(item.get("symbol") or "")
@@ -160,6 +176,12 @@ async def refresh() -> dict[str, Any]:
             except (TypeError, ValueError):
                 lev = 50
             lev_by_symbol[base] = max(1, min(lev, 500))
+            try:
+                pu = float(item.get("priceUnit") or item.get("priceTick") or 0)
+                if pu > 0:
+                    price_unit_by_symbol[base] = pu
+            except (TypeError, ValueError):
+                pass
             try:
                 cs = float(item.get("contractSize") or item.get("contract_size") or 0)
                 if cs > 0:
@@ -214,22 +236,28 @@ async def refresh() -> dict[str, Any]:
         )
         for b, v in spot_by_base.items()
     ]
-    fut_pairs = [
-        _make_pair(
-            b,
-            "futures",
-            v["price"],
-            v["change"],
-            int(v.get("maxLeverage") or 50),
-            v["quoteVolume"],
-            high24=v.get("high24"),
-            low24=v.get("low24"),
-            mark_price=v.get("markPrice"),
-            funding_rate=v.get("fundingRate"),
+    fut_pairs = []
+    for b, v in futures_by_base.items():
+        if not is_allowed_futures_base(b):
+            continue
+        thousand = b in THOUSAND_CONTRACT
+        contract_base = f"1000{b}" if thousand else b
+        pt = price_unit_by_symbol.get(contract_base) or price_unit_by_symbol.get(b)
+        fut_pairs.append(
+            _make_pair(
+                b,
+                "futures",
+                v["price"],
+                v["change"],
+                int(v.get("maxLeverage") or 50),
+                v["quoteVolume"],
+                high24=v.get("high24"),
+                low24=v.get("low24"),
+                mark_price=v.get("markPrice"),
+                funding_rate=v.get("fundingRate"),
+                price_tick=pt,
+            )
         )
-        for b, v in futures_by_base.items()
-        if is_allowed_futures_base(b)
-    ]
 
     payload = {
         "serverTime": int(time.time() * 1000),
@@ -402,8 +430,12 @@ async def get_depth(kind: str, base: str, contract_base: str, limit: int = 12) -
             asks = _parse_levels(data.get("asks"), "ask", limit)
             bids = _parse_levels(data.get("bids"), "bid", limit)
             for side in (asks, bids):
+                kept: list[dict] = []
                 for row in side:
                     row["size"] = _depth_size_coin(contract_base, row["size"])
+                    if row["size"] > 1e-12:
+                        kept.append(row)
+                side[:] = kept
         else:
             sym = f"{base}USDT"
             raw = await _fetch_json(session, f"https://api.mexc.com/api/v3/depth?symbol={sym}&limit={limit}")

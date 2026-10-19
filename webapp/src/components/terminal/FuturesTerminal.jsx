@@ -21,6 +21,8 @@ import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
 import { isDemoMode } from "../../lib/demoMode";
 import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
+import { logPairPriceTick } from "../../lib/pairPriceTick.js";
+import { pairPriceTick } from "../../lib/pairPriceTick.js";
 
 export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, demo: demoProp }) {
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
@@ -55,6 +57,10 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
     if (Math.abs(pair.price - px) / pair.price < 0.0000001) return pair;
     return { ...pair, price: px };
   }, [pair, lastPrice, bookMark]);
+
+  useEffect(() => {
+    logPairPriceTick(pairLive);
+  }, [pairLive?.key, pairLive?.priceTick, pairLive?.step]);
 
   const openPos = useMemo(
     () => openPositions.find((p) => p.symbol === pair?.symbol || p.contractBase === pair?.contractBase),
@@ -260,7 +266,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
       <StickyTradeBar
         bestAsk={bestAsk}
         bestBid={bestBid}
-        step={pair.priceTick ?? pair.step}
+        step={pairPriceTick(pair)}
         bottomOffset={tradeBarBottom}
         hidden={!!orderSheet}
         openPosition={openPos}

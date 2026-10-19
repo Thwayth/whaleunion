@@ -643,8 +643,8 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         right={
           <button
             type="button"
-            title={`${prefHide ? "Показывать" : "Скрывать"} нижнее меню · ${BUILD_LABEL}`}
-            aria-label="Настройка нижнего меню"
+            title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
+            aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
             className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
             onClick={() => {
               haptic("light");

@@ -1,6 +1,7 @@
 import { FUTURES_FEE } from "../paper/services.js";
 import { estimateLiquidation, maxLeverageForNotional } from "./leverageBrackets.js";
 import { limitPriceBandError, limitWouldTakeLiquidity } from "./priceBand.js";
+import { pairPriceTick } from "./pairPriceTick.js";
 import { money } from "./format.js";
 import { num, tooManyDecimals, stepDecimals } from "./tradeUtils.js";
 import { closingSideForPosition, positionQty } from "./perpPosition.js";
@@ -37,7 +38,7 @@ export function validateFuturesOrder(ctx) {
 
   const limitPx = num(limitPrice);
   if (orderType === "limit") {
-    const bandErr = limitPriceBandError(limitPx, markRef, pair?.step ?? 0.1);
+    const bandErr = limitPriceBandError(limitPx, markRef, pairPriceTick(pair));
     if (bandErr) errors.limitPrice = bandErr;
   }
   if (orderType === "conditional" && !(num(triggerPrice) > 0)) {
