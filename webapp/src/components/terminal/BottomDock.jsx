@@ -5,15 +5,18 @@ import { haptic, hapticSuccess } from "../../lib/telegram";
 import { cleanInput, num } from "../../lib/tradeUtils";
 import { ORDER_HIST_LABEL, sanitizeClosePnl } from "../../lib/tradeHistory";
 import { usePaper } from "../../paper/PaperContext";
-import { positionPnl } from "../../paper/services";
+import { estimateClosePnl, FUTURES_FEE, positionPnl } from "../../paper/services";
+import { positionQty } from "../../lib/perpPosition";
+import { liveUnitPrice } from "../../lib/liveMarks";
 import { fmtUsd } from "../../paper/ui";
 import { Button } from "../ui";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const CLOSE_PCTS = [25, 50, 75, 100];
 
-function ClosePositionDialog({ position, onDismiss, onConfirm, busy }) {
-  const maxQty = position.qty ?? (position.margin * position.leverage) / position.entry;
+function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }) {
+  const maxQty = positionQty(position);
+  const mark = markPrice > 0 ? markPrice : positionPnl(position).mark;
   const [pct, setPct] = useState(100);
   const [qtyMode, setQtyMode] = useState(false);
   const [qtyText, setQtyText] = useState("");
@@ -29,6 +32,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy }) {
 
   const isFull = !qtyMode && pct >= 100;
   const valid = closeQty > 0 && closeQty <= maxQty * (1 + 1e-9);
+  const estPnl = closeQty > 0 ? estimateClosePnl(position, mark, closeQty) : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
@@ -38,6 +42,9 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy }) {
             <h3 className="text-sm font-semibold text-white">Закрыть {position.symbol}</h3>
             <p className="mt-0.5 text-[11px] text-slate-500">
               Размер позиции: {maxQty.toFixed(4)} {position.contractBase}
+            </p>
+            <p className="mt-1 text-[10px] leading-snug text-slate-500">
+              Кнопки 25–100% — закрыть часть или всю позицию по рынку. PnL в списке уже с учётом комиссий открытия и закрытия.
             </p>
           </div>
           <button type="button" onClick={onDismiss} className="text-slate-500 hover:text-slate-300" aria-label="Закрыть">
@@ -91,6 +98,14 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy }) {
           Закрыть: <span className="font-semibold text-slate-200">{closeQty > 0 ? closeQty.toFixed(4) : "—"}</span> {position.contractBase}
           {!isFull && closeQty > 0 ? " · частично" : ""}
         </p>
+        {closeQty > 0 ? (
+          <p className={`mt-1 text-[11px] font-semibold tabular-nums ${estPnl >= 0 ? "text-up" : "text-down"}`}>
+            Оценка PnL: {signed(estPnl)} USDT · mark {fmtPrice(mark)}
+            <span className="mt-0.5 block text-[9px] font-normal text-slate-500">
+              Комиссия закрытия ≈ {(closeQty * mark * FUTURES_FEE).toFixed(2)} USDT
+            </span>
+          </p>
+        ) : null}
 
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Button variant="ghost" className="text-xs" onClick={onDismiss} disabled={busy}>
@@ -128,7 +143,7 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
   const [edit, setEdit] = useState(false);
   const [tp, setTp] = useState(p.tp ? String(p.tp) : "");
   const [sl, setSl] = useState(p.sl ? String(p.sl) : "");
-  const qty = p.qty ?? (p.margin * p.leverage) / p.entry;
+  const qty = positionQty(p);
 
   return (
     <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
@@ -472,6 +487,11 @@ export default function BottomDock({ notify, filterSymbol }) {
       {closeTarget && (
         <ClosePositionDialog
           position={closeTarget}
+          markPrice={(() => {
+            const u = liveUnitPrice(closeTarget.base);
+            const mult = closeTarget.mult || 1;
+            return u > 0 ? u * mult : positionPnl(closeTarget, now).mark;
+          })()}
           busy={busy}
           onDismiss={() => setCloseTarget(null)}
           onConfirm={confirmClose}

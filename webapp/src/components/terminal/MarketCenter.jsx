@@ -5,7 +5,6 @@ import { useMexcKlines } from "../../hooks/useMexcKlines";
 import CandleChart from "../CandleChart";
 import ChartIndicatorToggles, { loadChartInd } from "../chart/ChartIndicatorToggles";
 import DepthChartStrip from "../chart/DepthChartStrip";
-import FeedStatusBadge from "./FeedStatusBadge";
 import { Segmented } from "../ui";
 import { TERMINAL, CHART_HEIGHT_VH, terminalBorderStyle } from "./terminalTheme";
 
@@ -150,14 +149,13 @@ export const MarketChartPanel = memo(function MarketChartPanel({
 
   return (
     <>
-      <div className="flex items-center justify-end px-3 pt-1.5">
-        <FeedStatusBadge status={feedStatus} />
-        {loadingTf ? (
-          <span className="ml-2 text-[10px]" style={{ color: TERMINAL.muted }}>
+      {loadingTf ? (
+        <div className="flex justify-end px-3 pt-1.5">
+          <span className="text-[10px]" style={{ color: TERMINAL.muted }}>
             Обновление {tf}…
           </span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-1 px-3 pt-1">
         {TIMEFRAMES.map((t) => (
           <button
@@ -200,7 +198,6 @@ export const MarketChartPanel = memo(function MarketChartPanel({
       <div className="relative min-h-[280px]" style={{ minHeight: `${CHART_HEIGHT_VH}vh` }}>
         {showEmpty ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
-            <FeedStatusBadge status={feedStatus} />
             <span>Загрузка свечей…</span>
           </div>
         ) : null}

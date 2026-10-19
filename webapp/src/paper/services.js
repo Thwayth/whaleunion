@@ -163,6 +163,19 @@ export const markPrice = (pos, now = Date.now(), overrideMark = null) => {
   return entry > 0 ? entry : 0;
 };
 
+/** Оценка PnL при закрытии (как в wu.paper_perp_close: gross − openFee − closeFee). */
+export function estimateClosePnl(pos, mark, closeQty = null) {
+  const entry = Number(pos.entry);
+  const qty = closeQty != null && closeQty > 0 ? Math.min(closeQty, Number(pos.qty)) : Number(pos.qty);
+  const dir = pos.side === "long" ? 1 : -1;
+  if (!(entry > 0) || !(qty > 0) || !(mark > 0)) return 0;
+  const ratio = qty / Number(pos.qty);
+  const gross = (mark - entry) * qty * dir;
+  const openFeePart = (Number(pos.openFee) || 0) * ratio;
+  const closeFee = qty * mark * FUTURES_FEE;
+  return gross - openFeePart - closeFee;
+}
+
 export function positionPnl(pos, now = Date.now(), overrideMark = null) {
   const mark = markPrice(pos, now, overrideMark);
   const entry = Number(pos.entry);
@@ -170,12 +183,13 @@ export function positionPnl(pos, now = Date.now(), overrideMark = null) {
   const margin = Number(pos.margin);
   const dir = pos.side === "long" ? 1 : -1;
   if (!(entry > 0) || !(qty > 0) || !(mark > 0)) {
-    return { mark: mark || entry || 0, pnl: 0, roe: 0 };
+    return { mark: mark || entry || 0, pnl: 0, grossPnl: 0, roe: 0 };
   }
-  const pnl = (mark - entry) * qty * dir;
+  const grossPnl = (mark - entry) * qty * dir;
+  const pnl = estimateClosePnl(pos, mark, qty);
   const roe = margin > 0 ? (pnl / margin) * 100 : 0;
   const roeClamped = Number.isFinite(roe) ? Math.max(-999.99, Math.min(999.99, roe)) : 0;
-  return { mark, pnl, roe: roeClamped };
+  return { mark, pnl, grossPnl, roe: roeClamped };
 }
 
 function openFutures(state, { base, contractBase, mult = 1, side, leverage, margin, tp, sl, now }) {

@@ -661,9 +661,10 @@ function CandleChart({
       style={{ overscrollBehavior: "contain", background: TERMINAL.chartBg }}
     >
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-5 items-center gap-2 overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium tabular-nums"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 w-full overflow-x-auto scrollbar-none"
         style={{ color: TERMINAL.muted }}
       >
+        <div className="flex min-h-[22px] w-max min-w-full items-center gap-x-2.5 whitespace-nowrap px-2 py-0.5 text-[10px] font-medium tabular-nums">
         {rulerMode && measureReady ? (
           <span className="text-accent-soft">
             Δ {measurePct.replace(".", ",")}% · {fmtPrice(Math.abs(measurePts))} USDT
@@ -687,11 +688,12 @@ function CandleChart({
             {rulerMode ? "Линейка: перетащите по цене" : "Перекрестие · линейка отдельно"}
           </span>
         )}
+        </div>
       </div>
 
       <div
         ref={chartAreaRef}
-        className="mt-5"
+        className="mt-6"
         style={{ touchAction: "none", overscrollBehavior: "contain" }}
       >
       <svg

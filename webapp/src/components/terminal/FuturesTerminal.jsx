@@ -24,10 +24,6 @@ function FuturesBalanceStrip() {
       <span className="font-semibold" style={{ color: TERMINAL.text }}>
         {money(bal)} USDT
       </span>
-      <span className="mx-1.5" style={{ color: TERMINAL.borderSolid }}>
-        ·
-      </span>
-      <span style={{ color: TERMINAL.dim }}>единый USDT-счёт (paper)</span>
       {bal < 0.01 ? (
         <span className="mt-0.5 block text-[9px] text-amber-400/90">Недостаточно USDT — пополните счёт в кошельке</span>
       ) : null}
