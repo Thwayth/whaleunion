@@ -58,6 +58,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
   const fr = Number(pair.fundingRate ?? 0) * 100;
   const mark = markPrice ?? pair.markPrice ?? pair.price;
   const last = smoothLast > 0 ? smoothLast : targetLast;
+  const displayChange = isFutures ? Number(pair.change) : Number(pair.change24h ?? pair.change);
 
   const onTouchStart = (e) => {
     if (!onCyclePair) return;
@@ -83,11 +84,11 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
       >
         <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
         <span className="font-bold text-white">{fmtPrice(last)}</span>
-        <span className={`font-semibold ${tone(pair.change)}`}>{formatPercent(pair.change)}</span>
+        <span className={`font-semibold ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
       </div>
     ) : null}
     <header
-      className="border-b"
+      className={`border-b ${compact ? "hidden" : ""}`}
       style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
@@ -117,7 +118,8 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         <div className="text-right">
           <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last)}</div>
           <div className="text-[10px] text-slate-500">
-            {t("last")} · <span className={`text-xs font-semibold tabular-nums ${tone(pair.change)}`}>{formatPercent(pair.change)}</span>
+            {isFutures ? t("last") : "24ч"} ·{" "}
+            <span className={`text-xs font-semibold tabular-nums ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
           </div>
         </div>
       </div>

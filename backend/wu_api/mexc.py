@@ -74,6 +74,7 @@ def _make_pair(
         "group": group,
         "price": display_price,
         "change": change,
+        "change24h": change,
         "step": step,
         "maxLeverage": max_leverage if kind == "futures" else 1,
         "quoteVolume": quote_vol,

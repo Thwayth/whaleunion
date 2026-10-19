@@ -112,11 +112,15 @@ function InfoPanel({ pair, isFutures }) {
       </p>
       {isFutures && (
         <p>
-          <span className="text-slate-500">Funding:</span> {(Number(pair.fundingRate || 0) * 100).toFixed(4)}% / 8ч
+          <span className="text-slate-500">Funding:</span> {formatPercent(Number(pair.fundingRate || 0) * 100)} / 8ч
         </p>
       )}
       <p className="text-[11px] leading-relaxed text-slate-500">
-        Свечи и last обновляются в реальном времени. Ордера исполняются на вашем счёте USDT.
+        Графики:{" "}
+        <a href="https://www.tradingview.com" className="text-accent-soft underline" target="_blank" rel="noreferrer">
+          TradingView Lightweight Charts™
+        </a>
+        , © TradingView
       </p>
     </div>
   );
@@ -285,6 +289,8 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           <CandleChart
             candles={candles}
             tfId={tf}
+            tickSize={pair?.step}
+            loading={showEmpty}
             levels={levels}
             onLevelDragEnd={onLevelDragEnd}
             chartType={chartType}

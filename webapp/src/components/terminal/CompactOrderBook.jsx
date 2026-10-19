@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { chartStoreGet, chartStoreSet } from "../../lib/chartStorage";
-import { demoOrderBook, fmtPrice, priceDecimals } from "../../data/markets";
+import { fmtPrice, priceDecimals } from "../../data/markets";
 import { depthMark } from "../../lib/chartMath";
 import { formatQty } from "../../lib/format";
 import { aggregateSide, bookImbalance } from "../../lib/orderBookAgg";
@@ -45,8 +45,10 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
     return { abs, pct };
   };
 
+  const hasDepth = Boolean(depth?.asks?.length || depth?.bids?.length);
+
   const { asks, bids, mid, mark, imb, spread, spreadPct } = useMemo(() => {
-    if (depth?.asks?.length || depth?.bids?.length) {
+    if (hasDepth) {
       const rawAsks = [...depth.asks].sort((a, b) => a.price - b.price);
       const rawBids = [...depth.bids].sort((a, b) => b.price - a.price);
       const asksAgg = withCum(aggregateSide(rawAsks, step, "ask").slice(0, levels));
@@ -66,17 +68,16 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
         spreadPct: sprPct,
       };
     }
-    const demo = demoOrderBook(pair, levels);
     return {
-      asks: withCum(demo.asks),
-      bids: withCum(demo.bids),
-      mid: pair.price,
-      mark: pair.price,
+      asks: [],
+      bids: [],
+      mid: pair?.price ?? 0,
+      mark: pair?.price ?? 0,
       imb: { buyPct: 50, sellPct: 50 },
       spread: 0,
       spreadPct: 0,
     };
-  }, [depth, pair, levels, step]);
+  }, [depth, hasDepth, pair, levels, step]);
 
   const maxCum = Math.max(...asks.map((a) => a.cum), ...bids.map((b) => b.cum), 1);
   const tick = pair?.step ? 10 ** -priceDecimals(pair.price) : null;
@@ -208,7 +209,14 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
         <span className="text-right">Сумма</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {showAsks && asks.slice().reverse().map((l) => line(l, "ask"))}
+        {!hasDepth ? (
+          <div className="space-y-1 py-2">
+            {Array.from({ length: levels * 2 + 1 }).map((_, i) => (
+              <div key={i} className="mx-1 h-4 animate-pulse rounded bg-slate-800/80" />
+            ))}
+          </div>
+        ) : null}
+        {hasDepth && showAsks && asks.slice().reverse().map((l) => line(l, "ask"))}
         <div className="my-1 border-y border-line/40 py-1 text-center text-[9px] leading-snug tabular-nums">
           <span className="font-bold" style={{ color: TERMINAL.text }}>
             {fmtPrice(mid)}
@@ -220,7 +228,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
           ) : null}
           <span className="block text-[8px] text-slate-600">Mark {fmtPrice(mark)}</span>
         </div>
-        {showBids && bids.map((l) => line(l, "bid"))}
+        {hasDepth && showBids && bids.map((l) => line(l, "bid"))}
       </div>
     </div>
   );

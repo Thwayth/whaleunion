@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
-import { mergeCandleSeries, mergeKlinePoll, tickLastCandle } from "../lib/chartMath";
+import { mergeKlinePoll, tickLastCandle, tfMs } from "../lib/chartMath";
+import { mergeDedupeCandles, findCandleGaps } from "../lib/candleSeriesPrep.js";
 import { sanitizeCandles } from "../lib/chartCandleSanitize";
 import { marketPairKey } from "../lib/chartPair";
 
@@ -209,14 +210,16 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     bag.loadingOlder = true;
     setHistoryLoading(true);
     try {
-      const endTime = Math.max(0, prev[0].t - 1);
+      const endTime = Math.max(0, prev[0].t - tfMs(tfId));
       const data = await fetchKlines(p, tfId, kind, { endTime, limit: HISTORY_PAGE });
       const older = sanitizeCandles(Array.isArray(data?.candles) ? data.candles : []);
       if (!older.length) {
         setHasMoreHistory(false);
         return 0;
       }
-      const merged = sanitizeCandles(mergeCandleSeries(older, prev));
+      const merged = sanitizeCandles(mergeDedupeCandles(older, prev, tfId));
+      const gaps = findCandleGaps(merged, tfId);
+      if (gaps.length) console.warn(`[history] gaps after merge: ${gaps.length}`, gaps.slice(0, 3));
       const added = merged.length - prev.length;
       if (added <= 0) {
         setHasMoreHistory(false);

@@ -1,4 +1,4 @@
-import { TIMEFRAMES } from "../data/markets";
+export { tfMs } from "./tfMs.js";
 export {
   chartWindow,
   clampPan,
@@ -9,12 +9,8 @@ export {
   globalBarIndex,
   ZOOM_MIN,
   ZOOM_MAX,
-} from "./chartViewport";
-import { chartWindow, clampPan, maxPan } from "./chartViewport";
-
-export function tfMs(tfId) {
-  return TIMEFRAMES.find((t) => t.id === tfId)?.ms ?? 15 * 60 * 1000;
-}
+} from "./chartViewport.js";
+import { chartWindow, clampPan, maxPan } from "./chartViewport.js";
 
 /** Mid из стакана MEXC — тот же mark для графика и compact book. */
 export function depthMark(depth) {

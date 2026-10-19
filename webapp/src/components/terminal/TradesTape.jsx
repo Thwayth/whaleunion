@@ -23,15 +23,19 @@ export default function TradesTape({ pair, trades = [], live, className = "" }) 
       </div>
       <div className="max-h-[220px] space-y-px overflow-y-auto">
         {trades.length ? (
-          trades.map((r, i) => (
+          trades.map((r, i) => {
+            const step = pair?.step ?? 0.0001;
+            if (!(Number(r.qty) >= step * 0.5)) return null;
+            return (
             <div key={`${r.price}-${r.ts ?? i}`} className="grid grid-cols-3 text-[9px] tabular-nums">
               <span className={r.side === "buy" ? "text-up" : "text-down"}>{fmtPrice(r.price)}</span>
               <span className="text-right" style={{ color: TERMINAL.muted }}>
-                {formatQty(r.qty, pair?.step ?? 0.001)}
+                {formatQty(r.qty, step)}
               </span>
               <span className="text-right text-slate-600">{fmtTradeTime(r.ts ?? r.time ?? r.t)}</span>
             </div>
-          ))
+          );
+          })
         ) : (
           <p className="py-2 text-center text-[9px]" style={{ color: TERMINAL.dim }}>
             —

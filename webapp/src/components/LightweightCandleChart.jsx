@@ -1,5 +1,5 @@
 /**
- * График на lightweight-charts v5.2 — жесты и масштаб только силами библиотеки.
+ * lightweight-charts v5.2 — жесты только библиотеки.
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,63 +10,60 @@ import {
   LineStyle,
   CandlestickSeries,
   LineSeries,
+  HistogramSeries,
+  PriceLineSource,
 } from "lightweight-charts";
 import { fmtPrice } from "../data/markets";
-import { sma, tfMs } from "../lib/chartMath";
-import { toLwcCandles, toLwcLine } from "../lib/chartLwcData";
+import { tfMs } from "../lib/chartMath";
+import { dedupeCandlesByTf } from "../lib/candleSeriesPrep.js";
+import { formatCompact, formatPrice } from "../lib/format";
+import { toLwcCandles, toLwcLine, toLwcVolume } from "../lib/chartLwcData";
+import { computeLwcIndicators } from "../lib/lwcIndicators";
 import { haptic } from "../lib/telegram";
 import { TERMINAL } from "./terminal/terminalTheme";
 
 const UP = TERMINAL.up;
 const DOWN = TERMINAL.down;
 
-const CHART_OPTS = {
-  autoSize: true,
-  layout: {
-    background: { type: ColorType.Solid, color: TERMINAL.chartBg },
-    textColor: TERMINAL.muted,
-    fontSize: 11,
-  },
-  grid: {
-    vertLines: { color: "rgba(51,65,85,0.35)" },
-    horzLines: { color: "rgba(51,65,85,0.35)" },
-  },
-  handleScroll: {
-    mouseWheel: true,
-    pressedMouseMove: true,
-    horzTouchDrag: true,
-    vertTouchDrag: true,
-  },
-  handleScale: {
-    axisPressedMouseMove: { time: true, price: true },
-    axisDoubleClickReset: { time: true, price: true },
-    mouseWheel: true,
-    pinch: true,
-  },
-  kineticScroll: { touch: true, mouse: false },
-  rightPriceScale: {
-    autoScale: true,
-    scaleMargins: { top: 0.15, bottom: 0.2 },
-    borderVisible: true,
-  },
-  timeScale: {
-    rightOffset: 8,
-    barSpacing: 7,
-    minBarSpacing: 1,
-    fixLeftEdge: false,
-    fixRightEdge: false,
-    lockVisibleTimeRangeOnResize: true,
-    shiftVisibleRangeOnNewBar: true,
-  },
-  crosshair: { mode: CrosshairMode.Normal },
-};
+function minMoveFromStep(step) {
+  const s = Number(step);
+  if (!(s > 0)) return 0.1;
+  return s;
+}
+
+function priceFormatOpts(tickSize) {
+  const minMove = minMoveFromStep(tickSize);
+  return { type: "price", precision: Math.max(0, Math.min(4, String(minMove).split(".")[1]?.length ?? 1)), minMove };
+}
+
+const MONTH_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+function timeSecFromLwc(time) {
+  if (typeof time === "number") return time;
+  if (time && typeof time === "object" && "year" in time) {
+    return Math.floor(Date.UTC(time.year, time.month - 1, time.day) / 1000);
+  }
+  return 0;
+}
+
+function tickMarkLabel(timeSec, tfId, tickMarkType) {
+  const d = new Date(timeSec * 1000);
+  const ms = tfMs(tfId);
+  const day = d.getDate();
+  const mon = MONTH_SHORT[d.getMonth()] ?? "";
+  if (ms >= 86400000) return `${day} ${mon}`;
+  if (tickMarkType === 2 || tickMarkType === 3) return mon.charAt(0).toUpperCase() + mon.slice(1);
+  if (tickMarkType === 4 || tickMarkType === 5) return `${day} ${mon}`;
+  return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+}
+
+function makeTickMarkFormatter(tfId) {
+  return (time, tickMarkType) => tickMarkLabel(timeSecFromLwc(time), tfId, tickMarkType);
+}
 
 function timeLabelFromSec(timeSec, tfId) {
   if (!timeSec) return "—";
-  const d = new Date(timeSec * 1000);
-  const ms = tfMs(tfId);
-  if (ms >= 86400000) return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
-  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return tickMarkLabel(timeSec, tfId, undefined);
 }
 
 function chartChip(active) {
@@ -80,8 +77,19 @@ function chartChip(active) {
 function applyLiveDefaults(chart) {
   if (!chart) return;
   chart.priceScale("right").applyOptions({ autoScale: true });
-  chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 8 });
+  chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 8, timeVisible: true, secondsVisible: false });
   chart.timeScale().scrollToRealTime();
+}
+
+function overlayLineOpts(color, width = 1.2) {
+  return {
+    color,
+    lineWidth: width,
+    priceLineVisible: false,
+    lastValueVisible: false,
+    crosshairMarkerVisible: false,
+    autoscaleInfoProvider: () => null,
+  };
 }
 
 function LightweightCandleChart({
@@ -99,18 +107,30 @@ function LightweightCandleChart({
   drawHLineMode = false,
   onAddUserLine,
   chartInd,
+  tickSize,
+  loading = false,
 }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const mainSeriesRef = useRef(null);
+  const mainKindRef = useRef("candle");
+  const volSeriesRef = useRef(null);
   const overlayRefs = useRef([]);
+  const paneRefs = useRef({ macd: null, rsi: null });
+  const paneSeriesRef = useRef({ macd: [], rsi: [] });
   const priceLineRefs = useRef([]);
+  const crosshairHandlerRef = useRef(null);
+  const rangeHandlerRef = useRef(null);
   const loadOlderRef = useRef(loadOlder);
   const hasMoreRef = useRef(hasMoreHistory);
   const historyBusyRef = useRef(false);
   const lastDataLenRef = useRef(0);
   const lastTailTimeRef = useRef(null);
   const clickHandlerRef = useRef(null);
+  const tfIdRef = useRef(tfId);
+  tfIdRef.current = tfId;
+  const indRef = useRef(chartInd);
+  const indPackRef = useRef(null);
 
   const [autoScale, setAutoScale] = useState(true);
   const [showNow, setShowNow] = useState(false);
@@ -119,47 +139,45 @@ function LightweightCandleChart({
   loadOlderRef.current = loadOlder;
   hasMoreRef.current = hasMoreHistory;
 
-  const ind = chartInd ?? {};
-  const lwcBars = useMemo(() => toLwcCandles(candles, chartType), [candles, chartType]);
-  const closes = useMemo(() => (Array.isArray(candles) ? candles.map((c) => c.c) : []), [candles]);
+  const deduped = useMemo(() => dedupeCandlesByTf(candles, tfId), [candles, tfId]);
+  const lwcBars = useMemo(() => toLwcCandles(candles, chartType, tfId), [candles, chartType, tfId]);
+  const indPack = useMemo(() => {
+    const baseBars = toLwcCandles(candles, "candle", tfId);
+    return computeLwcIndicators(deduped, baseBars);
+  }, [deduped, candles, tfId]);
 
-  const syncOverlays = useCallback(
-    (chart, bars) => {
-      for (const s of overlayRefs.current) {
-        try {
-          chart.removeSeries(s);
-        } catch {
-          /* ignore */
-        }
+  indRef.current = chartInd ?? {};
+  indPackRef.current = indPack;
+
+  const clearOverlays = useCallback((chart) => {
+    for (const s of overlayRefs.current) {
+      try {
+        chart.removeSeries(s);
+      } catch {
+        /* ignore */
       }
-      overlayRefs.current = [];
-      if (!bars.length) return;
-
-      const times = bars.map((b) => b.time);
-      const addLine = (values, color, width = 1.2) => {
-        const line = chart.addSeries(LineSeries, {
-          color,
-          lineWidth: width,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-        });
-        const data = [];
-        for (let i = 0; i < values.length; i++) {
-          const v = values[i];
-          if (v == null || !Number.isFinite(v)) continue;
-          data.push({ time: times[i], value: v });
-        }
-        if (data.length) line.setData(data);
-        overlayRefs.current.push(line);
-      };
-
-      if (ind.ma7) addLine(sma(closes, 7), TERMINAL.ma7);
-      if (ind.ma14) addLine(sma(closes, 14), TERMINAL.ma14);
-      if (ind.ma28) addLine(sma(closes, 28), "#F97316");
-    },
-    [closes, ind.ma7, ind.ma14, ind.ma28],
-  );
+    }
+    overlayRefs.current = [];
+    if (volSeriesRef.current) {
+      try {
+        chart.removeSeries(volSeriesRef.current);
+      } catch {
+        /* ignore */
+      }
+      volSeriesRef.current = null;
+    }
+    for (const key of ["macd", "rsi"]) {
+      paneSeriesRef.current[key] = [];
+      paneRefs.current[key] = null;
+    }
+    while (chart.panes().length > 1) {
+      try {
+        chart.removePane(chart.panes().length - 1);
+      } catch {
+        break;
+      }
+    }
+  }, []);
 
   const syncPriceLines = useCallback((series) => {
     if (!series) return;
@@ -199,55 +217,248 @@ function LightweightCandleChart({
     }
   }, [levels, userLines]);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+  const syncIndicators = useCallback(
+    (chart) => {
+      clearOverlays(chart);
+      const ind = indRef.current;
+      const pf = priceFormatOpts(tickSize);
 
-    const chart = createChart(el, { ...CHART_OPTS, height: Math.max(240, height) });
-    chartRef.current = chart;
-    el.style.touchAction = "none";
+      const addLine = (data, color, w) => {
+        if (!data?.length) return;
+        const s = chart.addSeries(LineSeries, { ...overlayLineOpts(color, w), priceFormat: pf }, 0);
+        s.setData(data);
+        overlayRefs.current.push(s);
+      };
 
-    const isLine = chartType === "line";
-    const main = isLine
-      ? chart.addSeries(LineSeries, {
+      if (ind.ma7) addLine(indPack.ma7, TERMINAL.ma7);
+      if (ind.ma14) addLine(indPack.ma14, TERMINAL.ma14);
+      if (ind.ma28) addLine(indPack.ma28, "#F97316");
+      if (ind.ema12) addLine(indPack.ema12, "#A78BFA");
+      if (ind.vwap) addLine(indPack.vwap, "#E879F9");
+      if (ind.boll) {
+        addLine(indPack.bollUp, "#64748B", 1);
+        addLine(indPack.bollMid, "#94A3B8", 1);
+        addLine(indPack.bollLo, "#64748B", 1);
+      }
+
+      if (ind.volMa) {
+        const volData = toLwcVolume(deduped, tfId);
+        if (volData.length) {
+          volSeriesRef.current = chart.addSeries(
+            HistogramSeries,
+            {
+              priceFormat: { type: "volume" },
+              priceScaleId: "volume",
+              lastValueVisible: false,
+              priceLineVisible: false,
+            },
+            0,
+          );
+          volSeriesRef.current.setData(volData);
+          chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+        }
+      }
+
+      if (ind.macd && indPack.macdHist.length) {
+        const idx = chart.panes().length;
+        chart.addPane(false);
+        paneRefs.current.macd = idx;
+        chart.panes()[idx]?.setStretchFactor(0.22);
+        const hist = chart.addSeries(
+          HistogramSeries,
+          { priceFormat: pf, lastValueVisible: false, priceLineVisible: false },
+          idx,
+        );
+        hist.setData(
+          indPack.macdHist.map((p) => ({
+            ...p,
+            color: p.value >= 0 ? "rgba(56,189,248,0.55)" : "rgba(244,114,182,0.55)",
+          })),
+        );
+        const ml = chart.addSeries(LineSeries, overlayLineOpts("#38BDF8"), idx);
+        ml.setData(indPack.macdLine);
+        const ms = chart.addSeries(LineSeries, overlayLineOpts("#F472B6"), idx);
+        ms.setData(indPack.macdSig);
+        paneSeriesRef.current.macd = [hist, ml, ms];
+      }
+
+      if (ind.rsi && indPack.rsi.length) {
+        const idx = chart.panes().length;
+        chart.addPane(false);
+        paneRefs.current.rsi = idx;
+        chart.panes()[idx]?.setStretchFactor(0.18);
+        const rl = chart.addSeries(LineSeries, overlayLineOpts("#34D399", 1.4), idx);
+        rl.setData(indPack.rsi);
+        paneSeriesRef.current.rsi = [rl];
+      }
+    },
+    [clearOverlays, indPack, deduped, tfId, tickSize],
+  );
+
+  const mainSeriesOptions = useCallback(
+    (kind) => {
+      const pf = priceFormatOpts(tickSize);
+      if (kind === "line") {
+        return {
           color: UP,
           lineWidth: 2,
           priceLineVisible: true,
           lastValueVisible: true,
-        })
-      : chart.addSeries(CandlestickSeries, {
-          upColor: UP,
-          downColor: DOWN,
-          borderVisible: false,
-          wickUpColor: UP,
-          wickDownColor: DOWN,
-          priceLineVisible: true,
-          lastValueVisible: true,
-        });
-    mainSeriesRef.current = main;
+          priceLineSource: PriceLineSource.LastBar,
+          priceFormat: pf,
+        };
+      }
+      return {
+        upColor: UP,
+        downColor: DOWN,
+        borderVisible: false,
+        wickUpColor: UP,
+        wickDownColor: DOWN,
+        priceLineVisible: true,
+        lastValueVisible: true,
+        priceLineSource: PriceLineSource.LastBar,
+        priceFormat: pf,
+      };
+    },
+    [tickSize],
+  );
+
+  const setMainSeriesType = useCallback(
+    (chart, kind) => {
+      if (!chart) return;
+      if (mainSeriesRef.current) {
+        try {
+          chart.removeSeries(mainSeriesRef.current);
+        } catch {
+          /* ignore */
+        }
+      }
+      const seriesKind = kind === "line" ? "line" : "candle";
+      const s =
+        seriesKind === "line"
+          ? chart.addSeries(LineSeries, mainSeriesOptions("line"), 0)
+          : chart.addSeries(CandlestickSeries, mainSeriesOptions("candle"), 0);
+      mainSeriesRef.current = s;
+      mainKindRef.current = kind;
+      lastDataLenRef.current = 0;
+      lastTailTimeRef.current = null;
+      syncPriceLines(s);
+    },
+    [mainSeriesOptions, syncPriceLines],
+  );
+
+  const pushMainData = useCallback(
+    (chart, main, forceFull = false) => {
+      if (!main || !lwcBars.length) return;
+      const tailTime = lwcBars[lwcBars.length - 1]?.time;
+      const prevLen = lastDataLenRef.current;
+      const tailTick = !forceFull && lwcBars.length === prevLen && tailTime === lastTailTimeRef.current;
+      const historyPrepend = !forceFull && lwcBars.length > prevLen && prevLen > 0 && tailTime === lastTailTimeRef.current;
+      const rangeBefore = historyPrepend ? chart.timeScale().getVisibleLogicalRange() : null;
+
+      if (mainKindRef.current === "line") {
+        const lineData = toLwcLine(candles, chartType, tfId);
+        if (tailTick && lineData.length) main.update(lineData[lineData.length - 1]);
+        else {
+          main.setData(lineData);
+          if (historyPrepend && rangeBefore) {
+            const added = lwcBars.length - prevLen;
+            chart.timeScale().setVisibleLogicalRange({ from: rangeBefore.from + added, to: rangeBefore.to + added });
+          } else applyLiveDefaults(chart);
+        }
+      } else if (tailTick) {
+        main.update(lwcBars[lwcBars.length - 1]);
+      } else {
+        main.setData(lwcBars);
+        if (historyPrepend && rangeBefore) {
+          const added = lwcBars.length - prevLen;
+          chart.timeScale().setVisibleLogicalRange({ from: rangeBefore.from + added, to: rangeBefore.to + added });
+        } else applyLiveDefaults(chart);
+      }
+
+      lastDataLenRef.current = lwcBars.length;
+      lastTailTimeRef.current = tailTime;
+    },
+    [lwcBars, candles, chartType, tfId],
+  );
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const pf = priceFormatOpts(tickSize);
+    const chart = createChart(el, {
+      ...{
+        autoSize: true,
+        layout: {
+          background: { type: ColorType.Solid, color: TERMINAL.chartBg },
+          textColor: TERMINAL.muted,
+          fontSize: 11,
+          attributionLogo: false,
+        },
+        grid: {
+          vertLines: { color: "rgba(51,65,85,0.35)" },
+          horzLines: { color: "rgba(51,65,85,0.35)" },
+        },
+        handleScroll: {
+          mouseWheel: true,
+          pressedMouseMove: true,
+          horzTouchDrag: true,
+          vertTouchDrag: true,
+        },
+        handleScale: {
+          axisPressedMouseMove: { time: true, price: true },
+          axisDoubleClickReset: { time: true, price: true },
+          mouseWheel: true,
+          pinch: true,
+        },
+        kineticScroll: { touch: true, mouse: false },
+        rightPriceScale: { autoScale: true, scaleMargins: { top: 0.22, bottom: 0.22 }, borderVisible: true },
+        timeScale: {
+          rightOffset: 8,
+          barSpacing: 7,
+          minBarSpacing: 1,
+          fixLeftEdge: false,
+          fixRightEdge: false,
+          lockVisibleTimeRangeOnResize: true,
+          shiftVisibleRangeOnNewBar: true,
+          timeVisible: true,
+          secondsVisible: false,
+          tickMarkFormatter: makeTickMarkFormatter(tfIdRef.current),
+        },
+        crosshair: { mode: CrosshairMode.Normal },
+        localization: {
+          locale: "ru-RU",
+          priceFormatter: (p) => formatPrice(p, tickSize),
+        },
+      },
+      height: Math.max(240, height),
+    });
+
+    chartRef.current = chart;
+    el.style.touchAction = "none";
+    setMainSeriesType(chart, chartType);
+    pushMainData(chart, mainSeriesRef.current, true);
+    syncIndicators(chart);
 
     const onRange = (range) => {
-      if (!range || !mainSeriesRef.current) return;
-      const data = mainSeriesRef.current.data();
+      const main = mainSeriesRef.current;
+      if (!range || !main) return;
+      const data = main.data();
       const last = data.length - 1;
       if (last < 0) return;
-
       const visible = range.to - range.from;
       const maxTo = last + Math.max(8, visible * 0.3);
       if (range.to > maxTo) {
         chart.timeScale().setVisibleLogicalRange({ from: maxTo - visible, to: maxTo });
         return;
       }
-
-      const barsAfter = Math.max(0, last - Math.floor(range.to));
-      setShowNow(barsAfter > 0);
-
+      setShowNow(Math.max(0, last - Math.floor(range.to)) > 0);
       try {
         setAutoScale(Boolean(chart.priceScale("right").options().autoScale));
       } catch {
         /* ignore */
       }
-
       if (range.from < 35 && hasMoreRef.current && loadOlderRef.current && !historyBusyRef.current) {
         historyBusyRef.current = true;
         Promise.resolve(loadOlderRef.current())
@@ -257,10 +468,12 @@ function LightweightCandleChart({
           });
       }
     };
+    rangeHandlerRef.current = onRange;
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 
-    chart.subscribeCrosshairMove((param) => {
-      if (!param?.time || !param.seriesData.size) {
+    const onCross = (param) => {
+      const main = mainSeriesRef.current;
+      if (!param?.time || !main) {
         setLegend(null);
         return;
       }
@@ -269,64 +482,59 @@ function LightweightCandleChart({
         setLegend(null);
         return;
       }
-      if ("value" in bar) {
-        setLegend({ t: param.time, o: bar.value, h: bar.value, l: bar.value, c: bar.value });
-      } else {
-        setLegend({ t: param.time, o: bar.open, h: bar.high, l: bar.low, c: bar.close });
-      }
-    });
+      const t = param.time;
+      const base = "value" in bar
+        ? { t, o: bar.value, h: bar.value, l: bar.value, c: bar.value, v: null }
+        : { t, o: bar.open, h: bar.high, l: bar.low, c: bar.close, v: null };
+      const idx = lwcBars.findIndex((b) => b.time === t);
+      const raw = idx >= 0 ? deduped[idx] : deduped[deduped.length - 1];
+      base.v = raw?.v;
+      const extras = {};
+      const pick = (arr, key, label, color) => {
+        const pt = arr?.find((x) => x.time === t);
+        if (pt) extras[key] = { label, color, value: pt.value };
+      };
+      const ind = indRef.current;
+      const pack = indPackRef.current;
+      if (ind.ma7) pick(pack.ma7, "ma7", "MA7", TERMINAL.ma7);
+      if (ind.ma14) pick(pack.ma14, "ma14", "MA14", TERMINAL.ma14);
+      if (ind.ma28) pick(pack.ma28, "ma28", "MA28", "#F97316");
+      if (ind.ema12) pick(pack.ema12, "ema12", "EMA12", "#A78BFA");
+      if (ind.vwap) pick(pack.vwap, "vwap", "VWAP", "#E879F9");
+      setLegend({ ...base, extras });
+    };
+    crosshairHandlerRef.current = onCross;
+    chart.subscribeCrosshairMove(onCross);
 
     return () => {
       chart.remove();
       chartRef.current = null;
       mainSeriesRef.current = null;
-      overlayRefs.current = [];
     };
-  }, [resetKey, seriesKey, chartType, height]);
+  }, [resetKey, seriesKey, height, tickSize]);
 
   useEffect(() => {
     const chart = chartRef.current;
-    const main = mainSeriesRef.current;
-    if (!chart || !main || !lwcBars.length) return;
-
-    const tailTime = lwcBars[lwcBars.length - 1]?.time;
-    const prevLen = lastDataLenRef.current;
-    const sameLen = lwcBars.length === prevLen;
-    const tailTick = sameLen && tailTime === lastTailTimeRef.current;
-    const historyPrepend = lwcBars.length > prevLen && prevLen > 0 && tailTime === lastTailTimeRef.current;
-    const rangeBefore = historyPrepend ? chart.timeScale().getVisibleLogicalRange() : null;
-
-    if (chartType === "line") {
-      const lineData = toLwcLine(candles, chartType);
-      if (tailTick && lineData.length) main.update(lineData[lineData.length - 1]);
-      else {
-        main.setData(lineData);
-        if (historyPrepend && rangeBefore) {
-          const added = lwcBars.length - prevLen;
-          chart.timeScale().setVisibleLogicalRange({ from: rangeBefore.from + added, to: rangeBefore.to + added });
-        } else applyLiveDefaults(chart);
-      }
-    } else if (tailTick) {
-      main.update(lwcBars[lwcBars.length - 1]);
-    } else {
-      main.setData(lwcBars);
-      if (historyPrepend && rangeBefore) {
-        const added = lwcBars.length - prevLen;
-        chart.timeScale().setVisibleLogicalRange({ from: rangeBefore.from + added, to: rangeBefore.to + added });
-      } else applyLiveDefaults(chart);
+    if (!chart) return;
+    if (mainKindRef.current !== chartType) {
+      setMainSeriesType(chart, chartType);
+      pushMainData(chart, mainSeriesRef.current, true);
+      syncIndicators(chart);
+      return;
     }
-
-    lastDataLenRef.current = lwcBars.length;
-    lastTailTimeRef.current = tailTime;
-
-    syncOverlays(chart, lwcBars);
-    syncPriceLines(main);
+    pushMainData(chart, mainSeriesRef.current, false);
+    syncIndicators(chart);
+    syncPriceLines(mainSeriesRef.current);
     try {
       setAutoScale(Boolean(chart.priceScale("right").options().autoScale));
     } catch {
       /* ignore */
     }
-  }, [lwcBars, candles, chartType, syncOverlays, syncPriceLines]);
+  }, [lwcBars, chartType, setMainSeriesType, pushMainData, syncIndicators, syncPriceLines, indPack]);
+
+  useEffect(() => {
+    chartRef.current?.timeScale().applyOptions({ tickMarkFormatter: makeTickMarkFormatter(tfId) });
+  }, [tfId]);
 
   useEffect(() => {
     syncPriceLines(mainSeriesRef.current);
@@ -336,13 +544,8 @@ function LightweightCandleChart({
     const chart = chartRef.current;
     const main = mainSeriesRef.current;
     if (!chart || !main) return;
-
-    if (clickHandlerRef.current) {
-      chart.unsubscribeClick(clickHandlerRef.current);
-      clickHandlerRef.current = null;
-    }
+    if (clickHandlerRef.current) chart.unsubscribeClick(clickHandlerRef.current);
     if (!drawHLineMode || !onAddUserLine) return;
-
     const handler = (param) => {
       if (!param?.point) return;
       const price = main.coordinateToPrice(param.point.y);
@@ -353,9 +556,7 @@ function LightweightCandleChart({
     };
     clickHandlerRef.current = handler;
     chart.subscribeClick(handler);
-    return () => {
-      if (clickHandlerRef.current) chart.unsubscribeClick(clickHandlerRef.current);
-    };
+    return () => chart.unsubscribeClick(handler);
   }, [drawHLineMode, onAddUserLine]);
 
   const enableAutoScale = () => {
@@ -373,9 +574,20 @@ function LightweightCandleChart({
   };
 
   const lastBar = lwcBars.length ? lwcBars[lwcBars.length - 1] : null;
+  const lastRaw = deduped.length ? deduped[deduped.length - 1] : null;
   const shown =
     legend ??
-    (lastBar ? { t: lastBar.time, o: lastBar.open, h: lastBar.high, l: lastBar.low, c: lastBar.close } : null);
+    (lastBar
+      ? {
+          t: lastBar.time,
+          o: lastBar.open,
+          h: lastBar.high,
+          l: lastBar.low,
+          c: lastBar.close,
+          v: lastRaw?.v,
+          extras: {},
+        }
+      : null);
 
   return (
     <div className="relative select-none" style={{ background: TERMINAL.chartBg, touchAction: "none" }}>
@@ -391,6 +603,14 @@ function LightweightCandleChart({
               <span>{fmtPrice(shown.h)}</span>
               <span>{fmtPrice(shown.l)}</span>
               <span style={{ color: TERMINAL.text }}>{fmtPrice(shown.c)}</span>
+              {shown.v != null ? <span>V {formatCompact(shown.v)}</span> : null}
+              {shown.extras
+                ? Object.values(shown.extras).map((x) => (
+                    <span key={x.label} style={{ color: x.color }}>
+                      {x.label} {fmtPrice(x.value)}
+                    </span>
+                  ))
+                : null}
             </>
           ) : (
             <span style={{ color: TERMINAL.dim }}>Свечной график</span>
@@ -398,7 +618,13 @@ function LightweightCandleChart({
         </div>
       </div>
 
-      {historyLoading ? (
+      {(loading || historyLoading) && !lwcBars.length ? (
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#0B1120]/80">
+          <span className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-slate-600 border-t-accent" />
+        </div>
+      ) : null}
+
+      {historyLoading && lwcBars.length ? (
         <div className="pointer-events-none absolute left-2 top-8 z-20 flex items-center gap-1 rounded bg-black/50 px-2 py-0.5 text-[9px] text-slate-300">
           <span className="inline-block h-3 w-3 animate-spin rounded-full border border-slate-500 border-t-accent" />
           История…
@@ -410,9 +636,10 @@ function LightweightCandleChart({
       <button
         type="button"
         aria-label="Автомасштаб цены"
-        className="absolute bottom-10 z-20 rounded-md border px-1.5 py-0.5 text-[11px] font-bold shadow-sm"
+        className="absolute z-20 rounded-md border px-1.5 py-0.5 text-[11px] font-bold shadow-sm"
         style={{
-          right: 6,
+          left: 6,
+          bottom: 36,
           borderColor: autoScale ? TERMINAL.ma14 : TERMINAL.borderSolid,
           background: autoScale ? "rgba(59, 130, 246, 0.35)" : TERMINAL.chip,
           color: autoScale ? TERMINAL.text : TERMINAL.muted,
@@ -425,12 +652,7 @@ function LightweightCandleChart({
 
       <div className="flex flex-wrap justify-end gap-1 px-1 pb-1" style={{ touchAction: "manipulation" }}>
         {showNow ? (
-          <button
-            type="button"
-            className="rounded px-2.5 py-1 text-[11px] font-semibold"
-            style={{ ...chartChip(true), touchAction: "manipulation" }}
-            onClick={goLive}
-          >
+          <button type="button" className="rounded px-2.5 py-1 text-[11px] font-semibold" style={{ ...chartChip(true), touchAction: "manipulation" }} onClick={goLive}>
             Сейчас
           </button>
         ) : null}

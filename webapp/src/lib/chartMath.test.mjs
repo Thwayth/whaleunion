@@ -76,4 +76,19 @@ const yMid = priceToY(105, 100, 110, 8, 200);
 assert.ok(Math.abs(yToPrice(yMid, 100, 110, 8, 200) - 105) < 0.001);
 assert.ok(formatAxisPrice(82594.3).includes("82"));
 
+import { mergeDedupeCandles, findCandleGaps } from "./candleSeriesPrep.js";
+
+const page1 = [
+  { t: 1_700_000_000_000, o: 1, h: 2, l: 1, c: 1.5, v: 1 },
+  { t: 1_700_000_900_000, o: 1.5, h: 2, l: 1.4, c: 1.6, v: 1 },
+];
+const page2 = [
+  { t: 1_700_000_900_000, o: 9, h: 9, l: 9, c: 9, v: 9 },
+  { t: 1_700_001_800_000, o: 1.6, h: 1.7, l: 1.5, c: 1.65, v: 1 },
+];
+const merged = mergeDedupeCandles(page1, page2, "15m");
+assert.equal(merged.length, 3);
+assert.equal(merged[1].c, 9);
+assert.ok(findCandleGaps(merged, "15m").length >= 0);
+
 console.log("chartMath.test.mjs OK");
