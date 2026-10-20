@@ -5,6 +5,7 @@ import { setSpikes } from "./lib/admin";
 import { TabGuide } from "./components/Onboarding";
 import OceanOnboarding from "./components/OceanOnboarding.jsx";
 import { fetchMe } from "./lib/onboardingApi.js";
+import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
 import { getInitData, getTelegramUser, haptic } from "./lib/telegram";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
@@ -74,7 +75,9 @@ function Shell() {
       fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: `tma ${init}` } }).catch(() => {});
       fetchMe()
         .then((me) => {
-          if (force || !me.onboardingCompleted) {
+          const stale =
+            (me.onboardingCurrentVersion ?? 0) > (me.onboardingVersion ?? 0);
+          if (force || !me.onboardingCompleted || stale) {
             setOnboarding({ open: true, preview: force, mode: "carousel" });
           }
         })
@@ -159,6 +162,19 @@ function Shell() {
             mode={onboarding.mode || "carousel"}
             preview={onboarding.preview}
             onDone={closeOnboarding}
+            onGoHome={() => {
+              closeOnboarding();
+              goTab("home");
+            }}
+            onOpenWallet={() => {
+              closeOnboarding();
+              openScreen("usdt");
+            }}
+            onStartDemo={() => {
+              setDemoMode(true);
+              closeOnboarding();
+              goTab("trade");
+            }}
             onStartTrade={() => {
               closeOnboarding();
               goTab("trade");
