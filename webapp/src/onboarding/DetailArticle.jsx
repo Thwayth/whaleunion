@@ -46,7 +46,7 @@ export default function DetailArticle({ detailId, slideId, onBack, onAction, red
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <SlideHero id={heroId} step={detailId} reduceMotion={reduceMotion} />
+      <SlideHero activeId={heroId} imagesReady />
       <div className="px-4 pb-8 pt-4">
         <h2 className="text-[22px] font-semibold leading-tight text-white">{d.title}</h2>
         <p className="mt-3 text-[15px] leading-relaxed text-slate-300">{d.intro}</p>

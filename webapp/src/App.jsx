@@ -5,6 +5,7 @@ import { setSpikes } from "./lib/admin";
 import { TabGuide } from "./components/Onboarding";
 import OceanOnboarding from "./components/OceanOnboarding.jsx";
 import { fetchMe } from "./lib/onboardingApi.js";
+import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
 import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
 import { getInitData, getTelegramUser, haptic } from "./lib/telegram";
@@ -63,6 +64,11 @@ function Shell() {
   useEffect(() => {
     const timer = setTimeout(() => setSplash(false), 1700);
     return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    injectImagePreloadLinks();
+    preloadAllOnboardingImages();
   }, []);
 
   useEffect(() => {

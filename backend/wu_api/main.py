@@ -33,7 +33,7 @@ from .triggers import trigger_loop
 
 log = logging.getLogger("wu_api")
 
-_ONBOARDING_CUR_VERSION = 4
+_ONBOARDING_CUR_VERSION = 5
 
 _MONEY = re.compile(r"^\d{1,20}(\.\d{1,18})?$")
 _ASSET = re.compile(r"^[A-Z0-9]{2,12}$")

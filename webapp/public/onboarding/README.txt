@@ -1,10 +1,12 @@
-Mapping (replace file to change art):
+Slide → file (replace to change art):
 
-  welcome.jpg   — океан / приветствие
-  wallet.jpg    — USDT, трон (слайд 2 «Баланс»)
-  chart.jpg     — свечи / график
-  trade.jpg     — зелёный / красный поток
-  risk.jpg      — BUY/SELL, защита
-  positions.png — другой трон (не risk.jpg)
-  bot.jpg       — USDT / интерфейс (слайд 7; пока тот же исходник что wallet — замените bot.jpg своим)
-  more.jpg      — энергия / потоки (слайд 8; пока тот же исходник что trade — замените more.jpg своим)
+  1 welcome   welcome.jpg   океан
+  2 wallet    wallet.jpg    USDT-трон
+  3 chart     chart.jpg     свечи / график
+  4 trade     trade.jpg     зелёный/красный поток
+  5 risk      risk.jpg      BUY/SELL, защита
+  6 positions positions.png трон, контроль позиций
+  7 bot       bot.jpg       USDT / интерфейс (замените своим bot.jpg для уникального кадра)
+  8 more      more.jpg      океан / финал (замените своим more.jpg)
+
+Preload: webapp/src/onboarding/preloadOnboardingImages.js

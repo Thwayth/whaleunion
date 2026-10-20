@@ -1,104 +1,50 @@
-import { useEffect, useState } from "react";
 import { Logo } from "../components/Icons.jsx";
+import { getCachedSlideImageUrl } from "./preloadOnboardingImages.js";
+import { ONBOARDING_SLIDES as SLIDES } from "./content/slides.js";
 
 const BG = "#0a0e17";
 
-const SCENES = {
-  welcome: { particles: 12, accent: "rgba(59,130,246,0.35)" },
-  wallet: { particles: 8, accent: "rgba(16,185,129,0.25)" },
-  chart: { particles: 10, accent: "rgba(59,130,246,0.3)" },
-  trade: { particles: 10, accent: "rgba(34,197,94,0.2)" },
-  risk: { particles: 14, accent: "rgba(99,102,241,0.35)" },
-  positions: { particles: 9, accent: "rgba(148,163,184,0.25)" },
-  bot: { particles: 10, accent: "rgba(59,130,246,0.32)" },
-  more: { particles: 11, accent: "rgba(59,130,246,0.28)" },
-};
-
-function imageCandidates(id) {
-  if (id === "positions") {
-    return [`/onboarding/${id}.png`, `/onboarding/${id}.jpg`, `/onboarding/${id}.webp`];
-  }
-  return [`/onboarding/${id}.jpg`, `/onboarding/${id}.webp`, `/onboarding/${id}.png`];
-}
+const HERO_IMG_CLASS =
+  "onboarding-hero-img pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_35%]";
 
 function FallbackScene({ id }) {
-  const cfg = SCENES[id] || SCENES.welcome;
   return (
-    <>
-      <div
-        className="pointer-events-none absolute inset-0 opacity-90"
-        style={{
-          background: `radial-gradient(ellipse 80% 60% at 50% 0%, ${cfg.accent}, transparent 65%), linear-gradient(180deg, transparent 55%, ${BG} 100%)`,
-        }}
-      />
-      {Array.from({ length: cfg.particles }).map((_, i) => (
-        <span
-          key={i}
-          className="pointer-events-none absolute h-1 w-1 rounded-full bg-white/30 animate-pulse"
-          style={{
-            left: `${8 + (i * 37) % 84}%`,
-            top: `${12 + (i * 23) % 70}%`,
-            animationDelay: `${i * 0.15}s`,
-          }}
-        />
-      ))}
-      <div className="relative z-[1] opacity-95 drop-shadow-[0_0_28px_rgba(148,163,184,0.4)]">
-        <Logo size={id === "welcome" ? 80 : 64} />
-      </div>
-    </>
+    <div className="relative z-[1] flex h-full items-center justify-center opacity-95">
+      <Logo size={id === "welcome" ? 72 : 56} />
+    </div>
   );
 }
 
-export default function SlideHero({ id, step, reduceMotion }) {
-  const [loaded, setLoaded] = useState(false);
-  const [imgSrc, setImgSrc] = useState(null);
-
-  useEffect(() => {
-    if (reduceMotion) {
-      setLoaded(true);
-      return;
-    }
-    setLoaded(false);
-    const t = requestAnimationFrame(() => setLoaded(true));
-    return () => cancelAnimationFrame(t);
-  }, [id, step, reduceMotion]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const urls = imageCandidates(id);
-    const tryNext = (i) => {
-      if (cancelled || i >= urls.length) {
-        if (!cancelled) setImgSrc(null);
-        return;
-      }
-      const img = new Image();
-      img.onload = () => {
-        if (!cancelled) setImgSrc(urls[i]);
-      };
-      img.onerror = () => tryNext(i + 1);
-      img.src = urls[i];
-    };
-    tryNext(0);
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
-
+/** Все кадры в DOM — переключение opacity без повторной загрузки. */
+export default function SlideHero({ activeId, imagesReady, reduceMotion = false }) {
   return (
     <div
-      className={`relative -mx-4 h-[min(48vh,400px)] min-h-[220px] shrink-0 overflow-hidden transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"}`}
+      className="relative -mx-4 h-[min(42vh,340px)] min-h-[200px] max-h-[360px] shrink-0 overflow-hidden"
       style={{ backgroundColor: BG }}
       aria-hidden
     >
-      {imgSrc ? (
-        <img src={imgSrc} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
-      ) : (
-        <FallbackScene id={id} />
-      )}
+      {SLIDES.map((s) => {
+        const src = getCachedSlideImageUrl(s.id);
+        if (!src) return null;
+        const active = s.id === activeId;
+        return (
+          <img
+            key={s.id}
+            src={src}
+            alt=""
+            className={`${HERO_IMG_CLASS} ${reduceMotion ? "" : "transition-opacity duration-150"} ${active ? "opacity-100 z-[1]" : "opacity-0 z-0"}`}
+            loading="eager"
+            decoding="sync"
+            fetchPriority={s.id === "welcome" ? "high" : "auto"}
+            draggable={false}
+          />
+        );
+      })}
+      {!getCachedSlideImageUrl(activeId) ? <FallbackScene id={activeId} /> : null}
       <div
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 z-[2]"
         style={{
-          background: `linear-gradient(180deg, rgba(10,14,23,0.15) 0%, rgba(10,14,23,0.35) 45%, ${BG} 92%)`,
+          background: `linear-gradient(180deg, rgba(10,14,23,0.05) 0%, rgba(10,14,23,0.25) 50%, ${BG} 88%)`,
         }}
       />
     </div>
