@@ -20,7 +20,7 @@ class AdminCB(CallbackData, prefix="adm"):
 def main_menu_kb(bot_running: bool = False) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if config.webapp_url:
-        kb.button(text="📱 Открыть терминал", web_app=WebAppInfo(url=config.webapp_url))
+        kb.button(text="🐋 Открыть WhaleUnion", web_app=WebAppInfo(url=config.webapp_url))
     kb.button(text="💳 Пополнить", callback_data=MenuCB(action="wallet"))
     kb.button(text="📜 История", callback_data=MenuCB(action="history"))
     kb.button(text="❓ О проекте", callback_data=MenuCB(action="about"))

@@ -19,7 +19,7 @@ import { shortAddress, useConnections } from "../state/connection";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 
-export default function HomeScreen({ notify, openScreen, goTab }) {
+export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const paper = usePaper();
   const { exchange } = useConnections();
   const user = getTelegramUser();
@@ -193,6 +193,23 @@ export default function HomeScreen({ notify, openScreen, goTab }) {
               }}
               connected={Boolean(exchange)}
             />
+
+            {openGuide ? (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic("light");
+                  openGuide();
+                }}
+                className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-slate-100">Как пользоваться WhaleUnion</span>
+                  <span className="block text-[11px] text-slate-500">Гид по функциям · ваш личный океан</span>
+                </span>
+                <IconChevron size={18} className="text-slate-600" />
+              </button>
+            ) : null}
 
             <button
               type="button"

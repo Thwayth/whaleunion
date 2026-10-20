@@ -2,7 +2,9 @@ import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
-import Onboarding, { TabGuide } from "./components/Onboarding";
+import { TabGuide } from "./components/Onboarding";
+import OceanOnboarding from "./components/OceanOnboarding.jsx";
+import { fetchMe } from "./lib/onboardingApi.js";
 import Splash from "./components/Splash";
 import { getInitData, getTelegramUser, haptic } from "./lib/telegram";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
@@ -54,7 +56,7 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
-  const [guide, setGuide] = useState(false);
+  const [onboarding, setOnboarding] = useState(null);
   const [splash, setSplash] = useState(true);
 
   useEffect(() => {
@@ -63,28 +65,28 @@ function Shell() {
   }, []);
 
   useEffect(() => {
-    const user = getTelegramUser();
-    const key = `wu-seen-${user?.id || "local"}`;
-    let s = {};
-    try { s = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
-    if (!s.home) setGuide(true);
     const init = getInitData();
-    if (!init) return;
-    fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/me/hello`, {
-      method: "POST",
-      headers: { Authorization: `tma ${init}` },
-    }).catch(() => {});
+    const force =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("onboarding") === "force";
+    const api = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
+    if (init) {
+      fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: `tma ${init}` } }).catch(() => {});
+      fetchMe()
+        .then((me) => {
+          if (force || !me.onboardingCompleted) {
+            setOnboarding({ open: true, preview: force, mode: "carousel" });
+          }
+        })
+        .catch(() => {
+          if (force) setOnboarding({ open: true, preview: true, mode: "carousel" });
+        });
+    } else if (force) {
+      setOnboarding({ open: true, preview: true, mode: "carousel" });
+    }
   }, []);
 
-  const finishGuide = () => {
-    const user = getTelegramUser();
-    const key = `wu-seen-${user?.id || "local"}`;
-    let s = {};
-    try { s = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
-    s.home = 1;
-    localStorage.setItem(key, JSON.stringify(s));
-    setGuide(false);
-  };
+  const closeOnboarding = () => setOnboarding(null);
   const [screen, setScreen] = useState(null);
   const [tab, setTab] = useState("home");
   const tradeChrome = useTradeTabBar(tab);
@@ -134,7 +136,7 @@ function Shell() {
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
   else if (tab === "referral") content = <ReferralScreen {...nav} />;
-  else content = <HomeScreen {...nav} />;
+  else content = <HomeScreen {...nav} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
 
   const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
 
@@ -152,7 +154,17 @@ function Shell() {
         </div>
 
         {splash && <Splash />}
-        {guide && <Onboarding onDone={finishGuide} />}
+        {onboarding?.open ? (
+          <OceanOnboarding
+            mode={onboarding.mode || "carousel"}
+            preview={onboarding.preview}
+            onDone={closeOnboarding}
+            onStartTrade={() => {
+              closeOnboarding();
+              goTab("trade");
+            }}
+          />
+        ) : null}
         {tabGuideId && <TabGuide id={tabGuideId} />}
         {!screen && <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />}
         <Toast message={toast} raised={!screen} />

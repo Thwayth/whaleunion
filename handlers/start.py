@@ -71,7 +71,7 @@ async def cb_home(call: CallbackQuery, state: FSMContext) -> None:
 async def cb_about(call: CallbackQuery) -> None:
     text = (
         "🐳 <b>О проекте WhaleUnion</b>\n\n"
-        "WhaleUnion — торговая среда для фьючерсной торговли.\n\n"
+        "WhaleUnion — ваш личный океан для фьючерсной торговли.\n\n"
         "<b>Что можно делать:</b>\n"
         "• Торговать фьючерсами с плечом до 500x\n"
         "• Запускать торгового бота с автосетапами\n"

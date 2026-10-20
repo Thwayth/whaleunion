@@ -33,6 +33,8 @@ from .triggers import trigger_loop
 
 log = logging.getLogger("wu_api")
 
+_ONBOARDING_CUR_VERSION = 1
+
 _MONEY = re.compile(r"^\d{1,20}(\.\d{1,18})?$")
 _ASSET = re.compile(r"^[A-Z0-9]{2,12}$")
 _INSTRUMENT = re.compile(r"^[A-Z0-9]{2,16}-USDT(-PERP)?$")
@@ -713,6 +715,69 @@ async def hello(authorization: str | None = Header(default=None)):
             except Exception:
                 log.exception("Не удалось уведомить админа о новом пользователе")
     return {"first": first, "accountId": account_id}
+
+
+@app.get("/api/me")
+async def get_me(authorization: str | None = Header(default=None)):
+    """Профиль mini app: флаг онбординга на сервере."""
+    user = await _telegram_user(authorization)
+    await _provider().ensure_account(user.id, user.username, user.first_name)
+    if not state.pool:
+        return {
+            "onboardingCompleted": False,
+            "onboardingVersion": 0,
+            "onboardingCurrentVersion": _ONBOARDING_CUR_VERSION,
+        }
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow(
+            "select onboarding_completed_at, onboarding_version from wu.users where telegram_id = $1",
+            user.id,
+        )
+    completed = bool(row and row["onboarding_completed_at"])
+    ver = int(row["onboarding_version"] or 0) if row else 0
+    return {
+        "onboardingCompleted": completed,
+        "onboardingVersion": ver,
+        "onboardingCurrentVersion": _ONBOARDING_CUR_VERSION,
+    }
+
+
+class OnboardingEventBody(StrictBody):
+    event: str = Field(min_length=1, max_length=64)
+    step: int | None = None
+    slideId: str | None = Field(default=None, max_length=64)
+    topic: str | None = Field(default=None, max_length=64)
+
+
+@app.post("/api/me/onboarding/complete")
+async def onboarding_complete(authorization: str | None = Header(default=None)):
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        raise HTTPException(503, "Сервис временно недоступен")
+    await _provider().ensure_account(user.id, user.username, user.first_name)
+    async with state.pool.acquire() as c:
+        await c.execute(
+            "update wu.users set onboarding_completed_at = coalesce(onboarding_completed_at, now()), "
+            "onboarding_version = greatest(onboarding_version, $2) where telegram_id = $1",
+            user.id,
+            _ONBOARDING_CUR_VERSION,
+        )
+    log.info("onboarding_completed user=%s", user.id)
+    return {"ok": True}
+
+
+@app.post("/api/me/onboarding/event")
+async def onboarding_event(body: OnboardingEventBody, authorization: str | None = Header(default=None)):
+    user = await _telegram_user(authorization)
+    log.info(
+        "onboarding_event user=%s event=%s step=%s slide=%s topic=%s",
+        user.id,
+        body.event,
+        body.step,
+        body.slideId,
+        body.topic,
+    )
+    return {"ok": True}
 
 
 @app.get("/api/me/override")
