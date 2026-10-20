@@ -15,6 +15,9 @@ const SCENES = {
 };
 
 function imageCandidates(id) {
+  if (id === "positions") {
+    return [`/onboarding/${id}.png`, `/onboarding/${id}.jpg`, `/onboarding/${id}.webp`];
+  }
   return [`/onboarding/${id}.jpg`, `/onboarding/${id}.webp`, `/onboarding/${id}.png`];
 }
 
