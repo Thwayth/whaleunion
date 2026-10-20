@@ -7,7 +7,14 @@ import logging
 
 from .core import PaperExecutionProvider
 from .db import CoreError
-from .prices import instrument_price
+from .prices import active_spike, instrument_price
+
+
+def _mark_for_triggers(base, contract_size):
+    """Во время админ-пролива не двигаем TP/SL/ликвидацию по искусственной цене."""
+    if active_spike(base):
+        return None
+    return instrument_price(base, contract_size)
 
 log = logging.getLogger("wu_api.triggers")
 
@@ -47,7 +54,7 @@ async def run_limit_fills(provider: PaperExecutionProvider) -> int:
         )
     filled = 0
     for r in rows:
-        mark = instrument_price(r["base"], r["contract_size"])
+        mark = _mark_for_triggers(r["base"], r["contract_size"])
         if mark is None:
             continue
         if not check_limit_fill(r["perp_side"], mark, r["limit_price"]):
@@ -72,7 +79,7 @@ async def run_conditional_fills(provider: PaperExecutionProvider) -> int:
         )
     filled = 0
     for r in rows:
-        mark = instrument_price(r["base"], r["contract_size"])
+        mark = _mark_for_triggers(r["base"], r["contract_size"])
         if mark is None:
             continue
         if not check_conditional_fill(r["perp_side"], mark, r["limit_price"]):
@@ -98,7 +105,7 @@ async def run_once(provider: PaperExecutionProvider) -> int:
         )
     closed = 0
     for r in rows:
-        mark = instrument_price(r["base"], r["contract_size"])
+        mark = _mark_for_triggers(r["base"], r["contract_size"])
         if mark is None:
             continue
         hit = check_trigger(r["side"], mark, r["liq_price"], r["tp"], r["sl"])

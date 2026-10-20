@@ -129,7 +129,7 @@ function Shell() {
       } catch {}
     };
     pull();
-    const id = setInterval(pull, 2000);
+    const id = setInterval(pull, 400);
     return () => clearInterval(id);
   }, []);
 

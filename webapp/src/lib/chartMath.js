@@ -31,11 +31,13 @@ export function tickLastCandle(candles, price, tfId) {
   const last = candles[candles.length - 1];
   const rel = Math.max(Math.abs(last.c) * 0.00006, 1e-8);
   if (Math.abs(price - last.c) < rel && price <= last.h + rel && price >= last.l - rel) return candles;
-  const h = Math.max(last.h, price);
-  const l = Math.min(last.l, price);
-  if (h === last.h && l === last.l && last.c === price) return candles;
+  let h = Math.max(last.h, price);
+  let l = Math.min(last.l, price);
+  let bar = { ...last, h, l, c: price };
+  if (last.spikeLock) bar = mergeLastWithSpikePreserve(last, bar);
+  if (bar.h === last.h && bar.l === last.l && bar.c === last.c) return candles;
   const next = candles.slice(0, -1);
-  next.push({ ...last, h, l, c: price });
+  next.push(bar);
   return next;
 }
 
@@ -43,14 +45,68 @@ export function tickLastCandle(candles, price, tfId) {
  * Подклеить хвост kline-poll: новые бары + обновление последней.
  * Возвращает prev, если ничего не изменилось (меньше ре-рендеров).
  */
+export function mergeLastWithSpikePreserve(prevLast, incomingLast) {
+  if (!prevLast?.spikeLock || !incomingLast) return incomingLast;
+  const h = Math.max(incomingLast.h, prevLast.spikeWickHigh ?? prevLast.h);
+  const l = Math.min(incomingLast.l, prevLast.spikeWickLow ?? prevLast.l);
+  if (
+    h === incomingLast.h &&
+    l === incomingLast.l &&
+    prevLast.spikeLock === incomingLast.spikeLock &&
+    prevLast.spikeWickHigh === incomingLast.spikeWickHigh
+  ) {
+    return incomingLast;
+  }
+  return {
+    ...incomingLast,
+    h,
+    l,
+    spikeLock: prevLast.spikeLock,
+    spikeWickHigh: h,
+    spikeWickLow: l,
+  };
+}
+
+/** Пролив админа: во время — close на тейк; после — close рынок, фитиль к тейку сохраняется. */
+export function applySpikeToCandles(candles, spike, marketPrice) {
+  if (!candles?.length || !spike) return candles;
+  const to = Number(spike.to);
+  if (!(to > 0)) return candles;
+  const now = Date.now();
+  const active = now <= spike.until;
+  const last = candles[candles.length - 1];
+  const from = Number(spike.fromPrice) > 0 ? Number(spike.fromPrice) : last.c;
+  const close = active ? to : marketPrice > 0 ? marketPrice : last.c;
+  const wickHigh = Math.max(last.h, to, from, close, last.spikeWickHigh ?? 0);
+  const wickLow = Math.min(last.l, to, from, close, last.spikeWickLow ?? Infinity);
+  const lock = spike.startedAt ?? spike.until;
+  if (last.c === close && last.h === wickHigh && last.l === wickLow && last.spikeLock === lock && Boolean(last.spikeSettled) === !active) {
+    return candles;
+  }
+  const next = candles.slice(0, -1);
+  next.push({
+    ...last,
+    c: close,
+    h: wickHigh,
+    l: wickLow,
+    spikeLock: lock,
+    spikeWickHigh: wickHigh,
+    spikeWickLow: wickLow,
+    spikeSettled: !active,
+  });
+  return next;
+}
+
 export function mergeKlinePoll(prev, incoming) {
   if (!incoming?.length) return prev;
   if (!prev?.length) return incoming;
   const merged = mergeCandleSeries(prev, incoming);
   if (merged.length === prev.length) {
-    const a = merged[merged.length - 1];
+    let a = merged[merged.length - 1];
     const b = prev[prev.length - 1];
-    if (a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c && a.v === b.v) return prev;
+    if (a.t === b.t) a = mergeLastWithSpikePreserve(b, a);
+    if (a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c && a.v === b.v && a.spikeLock === b.spikeLock)
+      return prev;
     return [...prev.slice(0, -1), a];
   }
   if (merged.length > prev.length) {

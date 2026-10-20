@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
-import { mergeKlinePoll, tickLastCandle, tfMs } from "../lib/chartMath";
+import { applySpikeToCandles, mergeKlinePoll, tickLastCandle, tfMs } from "../lib/chartMath";
+import { getSpikeForBase, subscribeMarketSpikes, anySpikeActive } from "../lib/marketSpikes.js";
 import { mergeDedupeCandles, findCandleGaps } from "../lib/candleSeriesPrep.js";
 import { sanitizeCandles } from "../lib/chartCandleSanitize";
 import { marketPairKey } from "../lib/chartPair";
@@ -82,6 +83,9 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
   const [lastAt, setLastAt] = useState(() => cached?.lastAt ?? null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
+  const [spikeTick, setSpikeTick] = useState(0);
+
+  useEffect(() => subscribeMarketSpikes(() => setSpikeTick((n) => n + 1)), []);
 
   const bagRef = useRef({
     hasData: Boolean(cached?.candles?.length),
@@ -98,12 +102,18 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
 
   useEffect(() => {
     if (!sid) return;
+    const base = () => pairRef.current?.contractBase || pairRef.current?.base;
     const tick = () => {
       try {
         const m = readMark(liveMark);
         const bag = bagRef.current;
-        if (!(m > 0) || !bag.hasData || !bag.candles?.length) return;
-        const next = tickLastCandle(bag.candles, m, tfId);
+        if (!bag.hasData || !bag.candles?.length) return;
+        const spike = getSpikeForBase(base());
+        let mark = m;
+        if (spike && Date.now() <= spike.until) mark = Number(spike.to);
+        if (!(mark > 0) && !(spike && Date.now() <= spike.until)) return;
+        let next = mark > 0 ? tickLastCandle(bag.candles, mark, tfId) : bag.candles;
+        if (spike) next = applySpikeToCandles(next, spike, m);
         if (next === bag.candles) return;
         const t = Date.now();
         commitCandles(setCandles, sid, next, "connected", t, bag);
@@ -114,9 +124,10 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       }
     };
     tick();
-    const id = setInterval(tick, TICK_MS);
+    const intervalMs = anySpikeActive() ? 50 : TICK_MS;
+    const id = setInterval(tick, intervalMs);
     return () => clearInterval(id);
-  }, [pairKey, tfId, sid, liveMark]);
+  }, [pairKey, tfId, sid, liveMark, spikeTick]);
 
   useEffect(() => {
     if (!pairKey || !sid) return;

@@ -23,6 +23,7 @@ import { isDemoMode } from "../../lib/demoMode";
 import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
 import { logPairPriceTick } from "../../lib/pairPriceTick.js";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
+import { effectiveMarkPrice, subscribeMarketSpikes } from "../../lib/marketSpikes.js";
 
 export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, demo: demoProp }) {
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
@@ -35,6 +36,9 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [levelConfirm, setLevelConfirm] = useState(null);
   const [dockTab, setDockTab] = useState("positions");
+  const [spikeRev, setSpikeRev] = useState(0);
+
+  useEffect(() => subscribeMarketSpikes(() => setSpikeRev((n) => n + 1)), []);
   const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
   const demo = demoProp ?? isDemoMode();
   const markPxEarly = bookMark ?? lastPrice ?? pair?.price ?? 0;
@@ -177,7 +181,9 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   };
 
   if (!pair?.base) return null;
-  const markPx = bookMark ?? lastPrice ?? pair.price;
+  const marketPx = bookMark ?? lastPrice ?? pair.price;
+  const markPx = effectiveMarkPrice(pair.base, marketPx);
+  const chartLiveMark = markPx > 0 ? markPx : bookMark;
 
   return (
     <div
@@ -223,7 +229,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
           levels={levels}
           onLevelDragEnd={handleLevelDragEnd}
           onLastPrice={onLastPrice}
-          liveMark={bookMark}
+          liveMark={chartLiveMark}
           depth={depth}
           depthLive={bookLive}
         />

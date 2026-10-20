@@ -914,13 +914,26 @@ async def admin_spike(request: Request, authorization: str | None = Header(defau
         raise HTTPException(400, "Неверный актив")
     try:
         price = float(body.get("price") or 0)
-        seconds = int(body.get("seconds") or 15)
     except (TypeError, ValueError):
-        raise HTTPException(400, "Неверная цена или время")
+        raise HTTPException(400, "Неверная цена")
     if price <= 0:
         raise HTTPException(400, "Цена должна быть > 0")
-    seconds = max(3, min(seconds, 120))
-    spike = set_spike(asset, price, seconds)
+    duration_ms = 700
+    if body.get("durationMs") is not None:
+        try:
+            duration_ms = int(body.get("durationMs"))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Неверная длительность")
+    elif body.get("seconds") is not None:
+        try:
+            duration_ms = int(float(body.get("seconds")) * 1000)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Неверная длительность")
+    from .prices import market_price_float
+
+    now_ms = int(time.time() * 1000)
+    from_px = market_price_float(asset, now_ms)
+    spike = set_spike(asset, price, duration_ms=duration_ms, from_price=from_px)
     return {"ok": True, "spike": spike, "serverTime": int(time.time() * 1000)}
 
 

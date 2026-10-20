@@ -27,20 +27,27 @@ def active_spike(asset, now_ms=None):
     if now > spike["until"]:
         SPIKES.pop(asset, None)
         return None
-    return float(spike["to"])
+    return spike
 
-def set_spike(asset, price, seconds=8):
+def set_spike(asset, price, duration_ms=700, from_price=None):
     now = time.time() * 1000
-    spike = {"asset": asset, "to": price, "until": now + max(3, seconds) * 1000, "seconds": seconds}
+    duration_ms = int(max(500, min(duration_ms, 120_000)))
+    fp = float(from_price) if from_price is not None else None
+    spike = {
+        "asset": asset,
+        "to": float(price),
+        "fromPrice": fp,
+        "startedAt": int(now),
+        "until": int(now + duration_ms),
+        "durationMs": duration_ms,
+    }
     SPIKES[asset] = spike
     return spike
 
-def unit_price_float(asset, now_ms=None):
+def market_price_float(asset, now_ms=None):
+    """Рыночная цена без учёта пролива."""
     if asset in STABLES:
         return 1.0
-    spiked = active_spike(asset, now_ms)
-    if spiked is not None:
-        return spiked
     try:
         from . import mexc
 
@@ -59,6 +66,14 @@ def unit_price_float(asset, now_ms=None):
     t = (time.time() * 1000 if now_ms is None else now_ms) / 1000
     wave = 0.0045 * math.sin(2 * math.pi * (t / 97 + phase)) + 0.0025 * math.sin(2 * math.pi * (t / 23 + phase * 3))
     return base * (1 + wave)
+
+def unit_price_float(asset, now_ms=None):
+    if asset in STABLES:
+        return 1.0
+    sp = active_spike(asset, now_ms)
+    if sp is not None:
+        return float(sp["to"])
+    return market_price_float(asset, now_ms)
 
 def unit_price(asset, now_ms=None):
     p = unit_price_float(asset, now_ms)
