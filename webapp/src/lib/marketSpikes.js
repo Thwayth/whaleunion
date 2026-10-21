@@ -33,17 +33,25 @@ function scheduleEnd(asset, until) {
   );
 }
 
-/** @param {Record<string, object>} next */
+/**
+ * Слияние с сервером: не затираем локальный активный спайк пустым poll
+ * (гонка: POST + ingestSingleSpike vs старый GET с {}).
+ */
 export function ingestMarketSpikes(next) {
   const incoming = next || {};
-  for (const key of Object.keys(spikes)) {
-    if (!(key in incoming)) delete spikes[key];
-  }
+  const now = Date.now();
+
   for (const [asset, spike] of Object.entries(incoming)) {
     if (!spike) continue;
     spikes[asset] = spike;
     if (spike.until) scheduleEnd(asset, spike.until);
   }
+
+  for (const key of Object.keys(spikes)) {
+    if (key in incoming) continue;
+    if (spikes[key].until <= now) delete spikes[key];
+  }
+
   emit();
 }
 

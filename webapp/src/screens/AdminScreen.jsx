@@ -83,10 +83,16 @@ export default function AdminScreen({ onBack, notify }) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setSpikeStatus("");
-      notify(data.detail || `Сервер ${res.status}`);
+      const msg = typeof data.detail === "string" ? data.detail : data.detail?.msg || JSON.stringify(data.detail || {});
+      notify(msg || `Сервер ${res.status}`);
       return;
     }
-    if (data.spike) ingestSingleSpike(data.spike);
+    if (!data.spike) {
+      setSpikeStatus("");
+      notify("Сервер не вернул spike");
+      return;
+    }
+    ingestSingleSpike(data.spike);
     hapticSuccess();
     setSpikeStatus("Пролито");
     notify(`${coin} → ${to} (${SPIKE_MS / 1000} сек)`);

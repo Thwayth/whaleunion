@@ -29,6 +29,7 @@ from .db import CoreError, create_pool
 from . import mexc
 from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
 from .prices import SPIKES, set_spike
+from .spike_store import persist_spike, sync_active_spikes
 from .triggers import trigger_loop
 
 log = logging.getLogger("wu_api")
@@ -474,7 +475,14 @@ async def admin_me(authorization: str | None = Header(default=None)):
 @app.get("/api/market/spikes")
 async def market_spikes():
     now = time.time() * 1000
-    live = {k: v for k, v in SPIKES.items() if v["until"] > now}
+    if state.pool:
+        try:
+            live = await sync_active_spikes(state.pool, now)
+        except Exception:
+            log.exception("market_spikes sync failed")
+            live = {k: v for k, v in SPIKES.items() if v["until"] > now}
+    else:
+        live = {k: v for k, v in SPIKES.items() if v["until"] > now}
     return {"spikes": live, "serverTime": int(now)}
 
 
@@ -934,6 +942,12 @@ async def admin_spike(request: Request, authorization: str | None = Header(defau
     now_ms = int(time.time() * 1000)
     from_px = market_price_float(asset, now_ms)
     spike = set_spike(asset, price, duration_ms=duration_ms, from_price=from_px)
+    if state.pool:
+        try:
+            await persist_spike(state.pool, spike)
+        except Exception:
+            log.exception("admin_spike persist failed")
+            raise HTTPException(503, "Не удалось сохранить пролив") from None
     return {"ok": True, "spike": spike, "serverTime": int(time.time() * 1000)}
 
 

@@ -85,8 +85,6 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [spikeTick, setSpikeTick] = useState(0);
 
-  useEffect(() => subscribeMarketSpikes(() => setSpikeTick((n) => n + 1)), []);
-
   const bagRef = useRef({
     hasData: Boolean(cached?.candles?.length),
     seriesEpoch: 0,
@@ -124,9 +122,16 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       }
     };
     tick();
+    const unsub = subscribeMarketSpikes(() => {
+      setSpikeTick((n) => n + 1);
+      tick();
+    });
     const intervalMs = anySpikeActive() ? 50 : TICK_MS;
     const id = setInterval(tick, intervalMs);
-    return () => clearInterval(id);
+    return () => {
+      unsub();
+      clearInterval(id);
+    };
   }, [pairKey, tfId, sid, liveMark, spikeTick]);
 
   useEffect(() => {
