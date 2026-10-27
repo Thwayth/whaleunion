@@ -31,6 +31,8 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const { run, busy, orders: pendingOrdersFromCtx } = usePaper();
   const openPositions = positions || [];
   const [lastPrice, setLastPrice] = useState(null);
+  const [, setSpikeRev] = useState(0);
+  useEffect(() => subscribeMarketSpikes(() => setSpikeRev((n) => n + 1)), []);
   const [bookPick, setBookPick] = useState(null);
   const [orderSheet, setOrderSheet] = useState(null);
   const [alertsOpen, setAlertsOpen] = useState(false);

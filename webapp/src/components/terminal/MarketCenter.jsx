@@ -5,6 +5,7 @@ import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
 import { formatPercent } from "../../lib/format";
 import { tone } from "../../lib/format";
 import { useMexcKlines } from "../../hooks/useMexcKlines";
+import { effectiveMarkPrice, subscribeMarketSpikes } from "../../lib/marketSpikes.js";
 import CandleChart from "../CandleChart";
 import ChartIndicatorToggles, { loadChartInd } from "../chart/ChartIndicatorToggles";
 import DepthChartStrip from "../chart/DepthChartStrip";
@@ -152,6 +153,8 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   const [userLines, setUserLines] = useState([]);
   const [fullscreen, setFullscreen] = useState(false);
   const [chartInd, setChartInd] = useState(loadChartInd);
+  const [, setSpikeRev] = useState(0);
+  useEffect(() => subscribeMarketSpikes(() => setSpikeRev((n) => n + 1)), []);
   const kind = isFutures ? "futures" : "spot";
   const liveMarkRef = useRef(liveMark);
   liveMarkRef.current = liveMark;
@@ -169,6 +172,8 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   }, [liveMark, onLastPrice]);
 
   const seriesKey = `${pairKey}:${tf}`;
+  const markBase = pairSnapshot?.base || pair?.base || "";
+  const chartMark = effectiveMarkPrice(markBase, liveMark > 0 ? liveMark : lastClose > 0 ? lastClose : 0);
 
   useEffect(() => {
     loadChartTf().then((saved) => {
@@ -309,8 +314,8 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             loadOlder={loadOlder}
             historyLoading={historyLoading}
             hasMoreHistory={hasMoreHistory}
-            livePrice={liveMark > 0 ? liveMark : lastClose > 0 ? lastClose : undefined}
-            markPrice={liveMark > 0 ? liveMark : undefined}
+            livePrice={chartMark > 0 ? chartMark : lastClose > 0 ? lastClose : undefined}
+            markPrice={chartMark > 0 ? chartMark : undefined}
             chartInd={chartInd}
             onChartIndChange={setChartInd}
             hideIndToggles

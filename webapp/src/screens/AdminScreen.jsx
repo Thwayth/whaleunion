@@ -1,24 +1,66 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Field, ScreenHeader } from "../components/ui";
 import { unitPrice } from "../data/markets";
 import { ingestSingleSpike } from "../lib/admin";
 import { liveUnitPrice } from "../lib/liveMarks";
 import { getInitData, hapticSuccess } from "../lib/telegram";
 
-const COINS = ["BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "PEPE", "WIF"];
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const SPIKE_MS = 700;
+const POOL_TOP = 24;
+
+function flattenFuturesPool(data) {
+  const fut = data?.futures;
+  if (!fut) return [];
+  const list = [...(fut.major || []), ...(fut.meme || [])];
+  const byBase = new Map();
+  for (const p of list) {
+    if (!p?.base) continue;
+    const prev = byBase.get(p.base);
+    if (!prev || (p.quoteVolume || 0) > (prev.quoteVolume || 0)) byBase.set(p.base, p);
+  }
+  return [...byBase.values()].sort((a, b) => (b.quoteVolume || 0) - (a.quoteVolume || 0));
+}
 
 export default function AdminScreen({ onBack, notify }) {
   const [coin, setCoin] = useState("BTC");
   const [target, setTarget] = useState("");
   const [now, setNow] = useState(Date.now());
   const [spikeStatus, setSpikeStatus] = useState("");
+  const [pool, setPool] = useState([]);
+  const [poolSearch, setPoolSearch] = useState("");
+  const [poolLoading, setPoolLoading] = useState(true);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(id);
   }, []);
+
+  const loadPool = useCallback(async () => {
+    try {
+      const res = await fetch(`${API}/api/market/mexc`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = flattenFuturesPool(data);
+      if (list.length) setPool(list);
+    } catch {
+      /* keep previous */
+    } finally {
+      setPoolLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPool();
+    const id = setInterval(loadPool, 15_000);
+    return () => clearInterval(id);
+  }, [loadPool]);
+
+  const filteredPool = useMemo(() => {
+    const q = poolSearch.trim().toUpperCase();
+    if (!q) return pool.slice(0, POOL_TOP);
+    return pool.filter((p) => p.base.includes(q) || (p.symbol || "").includes(q)).slice(0, 40);
+  }, [pool, poolSearch]);
 
   const [userId, setUserId] = useState("");
   const [balance, setBalance] = useState("");
@@ -66,7 +108,9 @@ export default function AdminScreen({ onBack, notify }) {
     notify(data.credited ? `Начислено ${data.credited} USDT` : `Процент ${value}% сохранён`);
   };
 
-  const marketPx = liveUnitPrice(coin) ?? unitPrice(coin, now);
+  const selectedPair = pool.find((p) => p.base === coin);
+  const marketPx =
+    selectedPair?.markPrice ?? selectedPair?.price ?? liveUnitPrice(coin) ?? unitPrice(coin, now);
 
   const slide = async () => {
     const to = Number(String(target).replace(",", "."));
@@ -105,21 +149,38 @@ export default function AdminScreen({ onBack, notify }) {
       <ScreenHeader title="Админ" subtitle="График, балансы и проценты" onBack={onBack} />
       <main className="mt-5 space-y-3">
         <section className="wu-card space-y-3 p-4">
-          <div className="grid grid-cols-4 gap-1.5">
-            {COINS.map((item) => (
+          <Field
+            label="Монета из пула MEXC"
+            value={poolSearch}
+            placeholder="Поиск: BTC, PEPE…"
+            onChange={(e) => setPoolSearch(e.target.value)}
+            hint={poolLoading ? "Загрузка пула…" : `Топ ${POOL_TOP} по объёму или поиск`}
+          />
+          <div className="grid max-h-40 grid-cols-4 gap-1.5 overflow-y-auto">
+            {filteredPool.map((item) => (
               <button
-                key={item}
+                key={item.base}
                 type="button"
-                onClick={() => setCoin(item)}
-                className={`rounded-lg py-2 text-xs font-semibold ${coin === item ? "bg-accent/20 text-accent-soft" : "bg-ink text-slate-400"}`}
+                onClick={() => {
+                  setCoin(item.base);
+                  setPoolSearch("");
+                }}
+                className={`rounded-lg py-2 text-xs font-semibold ${coin === item.base ? "bg-accent/20 text-accent-soft" : "bg-ink text-slate-400"}`}
               >
-                {item}
+                {item.base}
               </button>
             ))}
           </div>
+          {!filteredPool.length && !poolLoading ? (
+            <p className="text-xs text-slate-500">Нет монет — проверьте /api/market/mexc</p>
+          ) : null}
+          <p className="text-xs text-slate-400">
+            Выбрано: <span className="font-semibold text-white">{coin}</span>
+            {selectedPair?.symbol ? ` · ${selectedPair.symbol}` : ""}
+          </p>
           <p className="text-xs text-slate-400">
             Рынок {coin}:{" "}
-            {marketPx ? marketPx.toLocaleString("ru-RU", { maximumFractionDigits: 6 }) : "—"}
+            {marketPx ? marketPx.toLocaleString("ru-RU", { maximumFractionDigits: 8 }) : "—"}
           </p>
           <Field
             label="Цена тейка"

@@ -82,3 +82,11 @@ def unit_price(asset, now_ms=None):
 def instrument_price(base, contract_size, now_ms=None):
     p = unit_price(base, now_ms)
     return None if p is None else p * contract_size
+
+
+def market_instrument_price(base, contract_size, now_ms=None):
+    """Mark для TP/SL/ликвидации — только рынок, без пролива."""
+    p = market_price_float(base, now_ms)
+    if p is None:
+        return None
+    return Decimal(f"{p:.10g}") * contract_size

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
 import { applySpikeToCandles, mergeKlinePoll, tickLastCandle, tfMs } from "../lib/chartMath";
-import { getSpikeForBase, subscribeMarketSpikes, anySpikeActive } from "../lib/marketSpikes.js";
+import { getSpikeForBase, isSpikeActive, subscribeMarketSpikes, anySpikeActive } from "../lib/marketSpikes.js";
 import { mergeDedupeCandles, findCandleGaps } from "../lib/candleSeriesPrep.js";
 import { sanitizeCandles } from "../lib/chartCandleSanitize";
 import { marketPairKey } from "../lib/chartPair";
@@ -100,16 +100,18 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
 
   useEffect(() => {
     if (!sid) return;
-    const base = () => pairRef.current?.contractBase || pairRef.current?.base;
+    const base = () => pairRef.current?.base || pairRef.current?.contractBase;
     const tick = () => {
       try {
         const m = readMark(liveMark);
         const bag = bagRef.current;
         if (!bag.hasData || !bag.candles?.length) return;
-        const spike = getSpikeForBase(base());
+        const b = base();
+        const spike = getSpikeForBase(b);
+        const active = isSpikeActive(b);
         let mark = m;
-        if (spike && Date.now() <= spike.until) mark = Number(spike.to);
-        if (!(mark > 0) && !(spike && Date.now() <= spike.until)) return;
+        if (active && spike) mark = Number(spike.to);
+        if (!(mark > 0) && !active) return;
         let next = mark > 0 ? tickLastCandle(bag.candles, mark, tfId) : bag.candles;
         if (spike) next = applySpikeToCandles(next, spike, m);
         if (next === bag.candles) return;

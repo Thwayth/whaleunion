@@ -20,6 +20,16 @@ function normBase(base) {
   return b;
 }
 
+function untilMs(spike) {
+  const u = spike?.until;
+  const n = typeof u === "number" ? u : Number(u);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function spikeAlive(spike, now = Date.now()) {
+  return Boolean(spike && now <= untilMs(spike));
+}
+
 function scheduleEnd(asset, until) {
   const prev = endTimers.get(asset);
   if (prev) clearTimeout(prev);
@@ -44,12 +54,13 @@ export function ingestMarketSpikes(next) {
   for (const [asset, spike] of Object.entries(incoming)) {
     if (!spike) continue;
     spikes[asset] = spike;
-    if (spike.until) scheduleEnd(asset, spike.until);
+    const u = untilMs(spike);
+    if (u) scheduleEnd(asset, u);
   }
 
   for (const key of Object.keys(spikes)) {
     if (key in incoming) continue;
-    if (spikes[key].until <= now) delete spikes[key];
+    if (untilMs(spikes[key]) <= now) delete spikes[key];
   }
 
   emit();
@@ -57,15 +68,27 @@ export function ingestMarketSpikes(next) {
 
 export function ingestSingleSpike(spike) {
   if (!spike?.asset) return;
-  const asset = spike.asset;
-  spikes[asset] = spike;
-  if (spike.until) scheduleEnd(asset, spike.until);
+  const asset = String(spike.asset).toUpperCase();
+  spikes[asset] = { ...spike, asset };
+  const u = untilMs(spike);
+  if (u) scheduleEnd(asset, u);
   emit();
 }
 
 export function getSpikeForBase(base) {
-  const b = normBase(base);
-  return spikes[b] || null;
+  const raw = String(base || "").toUpperCase();
+  const b = normBase(raw);
+  const candidates = [raw, b, `1000${b}`];
+  for (const k of candidates) {
+    const s = spikes[k];
+    if (spikeAlive(s)) return s;
+  }
+  for (const s of Object.values(spikes)) {
+    if (!spikeAlive(s)) continue;
+    const a = String(s.asset || "").toUpperCase();
+    if (normBase(a) === b || a === raw || a === b) return s;
+  }
+  return null;
 }
 
 export function subscribeMarketSpikes(fn) {
@@ -76,16 +99,15 @@ export function subscribeMarketSpikes(fn) {
 /** Цена для графика: во время пролива — цена тейка. */
 export function effectiveMarkPrice(base, marketPrice, now = Date.now()) {
   const s = getSpikeForBase(base);
-  if (!s || now > s.until) return marketPrice;
+  if (!spikeAlive(s, now)) return marketPrice;
   const to = Number(s.to);
   return to > 0 ? to : marketPrice;
 }
 
 export function isSpikeActive(base, now = Date.now()) {
-  const s = getSpikeForBase(base);
-  return Boolean(s && now <= s.until);
+  return spikeAlive(getSpikeForBase(base), now);
 }
 
 export function anySpikeActive(now = Date.now()) {
-  return Object.values(spikes).some((s) => s && now <= s.until);
+  return Object.values(spikes).some((s) => spikeAlive(s, now));
 }

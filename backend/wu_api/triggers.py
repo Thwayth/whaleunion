@@ -7,14 +7,12 @@ import logging
 
 from .core import PaperExecutionProvider
 from .db import CoreError
-from .prices import active_spike, instrument_price
+from .prices import market_instrument_price
 
 
 def _mark_for_triggers(base, contract_size):
-    """Во время админ-пролива не двигаем TP/SL/ликвидацию по искусственной цене."""
-    if active_spike(base):
-        return None
-    return instrument_price(base, contract_size)
+    """TP/SL/ликвидация — по рыночной цене, пролив не учитывается."""
+    return market_instrument_price(base, contract_size)
 
 log = logging.getLogger("wu_api.triggers")
 
