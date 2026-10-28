@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isTelegram } from "../../lib/telegram";
 import { useTelegramBackButton } from "../../hooks/useTelegramBackButton.js";
 import { SheetKeyboardContext } from "../../context/SheetKeyboardContext.jsx";
@@ -123,7 +124,7 @@ export default function BottomSheet({
 
   const hideFooter = kbInset > 40;
 
-  return (
+  const sheet = (
     <SheetKeyboardContext.Provider value={kbInset}>
       <div
         className="fixed flex max-w-[100vw] items-end justify-center overflow-hidden overscroll-x-none"
@@ -133,7 +134,6 @@ export default function BottomSheet({
           left: vp.left,
           width: vp.width,
           height: vp.height,
-          touchAction: "pan-y",
         }}
         role="dialog"
         aria-modal="true"
@@ -150,13 +150,14 @@ export default function BottomSheet({
             height: sheetH,
             maxHeight: sheetH,
             transform: sheetTransform,
-            touchAction: "pan-y",
           }}
-          onTouchStart={onTouchStart}
-          onTouchMove={onTouchMove}
-          onTouchEnd={onTouchEnd}
         >
-          <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-600" />
+          <div
+            className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-600 touch-none"
+            onTouchStart={onTouchStart}
+            onTouchMove={onTouchMove}
+            onTouchEnd={onTouchEnd}
+          />
           {header ? (
             <div className="flex min-w-0 shrink-0 items-center gap-2 px-4 pb-2 pt-2">
               <div className="min-w-0 flex-1 overflow-hidden">{header}</div>
@@ -207,4 +208,6 @@ export default function BottomSheet({
       </div>
     </SheetKeyboardContext.Provider>
   );
+
+  return typeof document !== "undefined" ? createPortal(sheet, document.body) : sheet;
 }

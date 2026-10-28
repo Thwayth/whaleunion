@@ -591,7 +591,13 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const isFutures = market === "futures";
   const pairs = isFutures ? mexcFutures : mexcSpot;
-  const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
+  const selectedKey = isFutures ? futuresKey : spotKey;
+  const basePair =
+    findPair(pairs, selectedKey) ||
+    findPair(isFutures ? mexcFutures : mexcSpot, selectedKey) ||
+    pairs.major?.[0] ||
+    allMarketPairs(pairs)[0] ||
+    null;
   const pair = useMemo(() => {
     if (!basePair) return null;
     if (isFutures) return basePair;
@@ -622,13 +628,23 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   spotKeyRef.current = spotKey;
 
   useEffect(() => {
-    const key = isFutures ? futuresKeyRef.current : spotKeyRef.current;
-    if (findPair(pairs, key)) return;
     const ring = allMarketPairs(pairs);
     if (!ring.length) return;
+    const key = isFutures ? futuresKeyRef.current : spotKeyRef.current;
+    if (findPair(pairs, key)) return;
     if (isFutures) setFuturesKey(ring[0].key);
     else setSpotKey(ring[0].key);
   }, [pairs, isFutures]);
+
+  const pickPair = useCallback(
+    (key) => {
+      haptic("light");
+      if (isFutures) setFuturesKey(key);
+      else setSpotKey(key);
+      setPickerOpen(false);
+    },
+    [isFutures],
+  );
 
   return (
     <>
@@ -736,8 +752,8 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         pairs={pairs}
-        value={basePair.key}
-        onSelect={isFutures ? setFuturesKey : setSpotKey}
+        value={selectedKey}
+        onSelect={pickPair}
         kind={market}
         exchange={exchange}
       />

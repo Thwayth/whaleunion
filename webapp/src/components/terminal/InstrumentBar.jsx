@@ -83,8 +83,20 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
       <div
         className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b px-3 py-2 text-[11px] tabular-nums"
         style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
       >
-        <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
+        <button
+          type="button"
+          onClick={() => {
+            haptic("light");
+            onOpenPicker?.();
+          }}
+          className="flex min-w-0 items-center gap-0.5 text-left"
+        >
+          <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
+          <IconChevron size={12} className="shrink-0 rotate-90 text-slate-500" />
+        </button>
         <span className="font-bold text-white">{fmtPrice(last, pxTick)}</span>
         <span className={`font-semibold ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
       </div>

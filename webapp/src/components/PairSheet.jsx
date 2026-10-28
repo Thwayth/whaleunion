@@ -35,7 +35,8 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
       const favSet = new Set(favorites);
       return allUnique.filter((p) => favSet.has(p.key)).sort((a, b) => a.contractBase.localeCompare(b.contractBase));
     }
-    const base = pool[group] || [];
+    let base = pool[group] || [];
+    if (group === "meme" && base.length > 400) base = base.slice(0, 400);
     const favSet = new Set(favorites);
     return [...base].sort((a, b) => {
       const af = favSet.has(a.key) ? 0 : 1;
@@ -50,7 +51,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
       open={open}
       onClose={onClose}
       title={`${kind === "futures" ? "Фьючерсы" : "Спот"} · USDT`}
-      zIndex={68}
+      zIndex={120}
       maxHeight="82vh"
     >
         <div className="space-y-3 pb-1">
