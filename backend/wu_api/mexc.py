@@ -66,10 +66,18 @@ def _make_pair(
     mark_price: float | None = None,
     funding_rate: float | None = None,
     price_tick: float | None = None,
+    contract_mult: float | None = None,
+    contract_base: str | None = None,
 ) -> dict:
-    thousand = kind == "futures" and base in THOUSAND_CONTRACT
-    mult = 1000.0 if thousand else 1.0
-    contract_base = f"1000{base}" if thousand else base
+    if kind == "futures":
+        mult = float(contract_mult) if contract_mult and contract_mult > 1 else (
+            1000.0 if base in THOUSAND_CONTRACT else 1.0
+        )
+        cb = contract_base or (f"1000{base}" if mult > 1 else base)
+    else:
+        mult = 1.0
+        cb = base
+    contract_base = cb
     display_price = price * mult
     group = "major" if base in MAJOR_BASES else "meme"
     step = _qty_step(display_price)
@@ -217,6 +225,7 @@ async def refresh() -> dict[str, Any]:
             except (TypeError, ValueError):
                 hi, lo, mark, fr = price, price, price, 0.0
             unit = price / mult if mult > 1 else price
+            contract_base = lev_key
             futures_by_base[base] = {
                 "price": unit,
                 "change": change,
@@ -226,6 +235,8 @@ async def refresh() -> dict[str, Any]:
                 "low24": lo / mult if mult > 1 else lo,
                 "markPrice": mark / mult if mult > 1 else mark,
                 "fundingRate": fr,
+                "contractMult": mult,
+                "contractBase": contract_base,
             }
 
     spot_pairs = [
@@ -237,8 +248,8 @@ async def refresh() -> dict[str, Any]:
     ]
     fut_pairs = []
     for b, v in futures_by_base.items():
-        thousand = b in THOUSAND_CONTRACT
-        contract_base = f"1000{b}" if thousand else b
+        contract_base = str(v.get("contractBase") or b)
+        cm = float(v.get("contractMult") or 1.0)
         pt = price_unit_by_symbol.get(contract_base) or price_unit_by_symbol.get(b)
         fut_pairs.append(
             _make_pair(
@@ -253,6 +264,8 @@ async def refresh() -> dict[str, Any]:
                 mark_price=v.get("markPrice"),
                 funding_rate=v.get("fundingRate"),
                 price_tick=pt,
+                contract_mult=cm,
+                contract_base=contract_base,
             )
         )
 

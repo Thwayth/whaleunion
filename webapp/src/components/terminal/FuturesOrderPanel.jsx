@@ -17,8 +17,8 @@ import {
   estimateLiquidation,
   maxLeverageForNotional,
   mmrForNotional,
-  snapLeverage,
 } from "../../lib/leverageBrackets";
+import { leveragePresetsForMax, snapLeverageToMexc } from "../../lib/mexcLeverage.js";
 import { formatQty } from "../../lib/numberFormat";
 import { formatLimitPriceInput } from "../../lib/priceBand.js";
 import { validateFuturesOrder, primaryOrderError, limitWouldTakeLiquidity } from "../../lib/validateFuturesOrder.js";
@@ -124,8 +124,8 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
     return (s * e) / Math.max(1, leverage);
   }, [size, sizeInputMode, orderType, pair.price, limitPrice, triggerPrice, leverage]);
   const previewNotional = marginPreview > 0 ? marginPreview * leverage : 0;
-  const bracketCap = previewNotional > 0 ? maxLeverageForNotional(previewNotional) : maxLev;
-  const levCap = Math.min(maxLev, bracketCap);
+  const tierCap = previewNotional > 0 ? maxLeverageForNotional(previewNotional) : maxLev;
+  const levCap = Math.min(maxLev, tierCap);
   const lev = Math.min(Math.max(1, leverage), levCap);
 
   useEffect(() => {
@@ -183,7 +183,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   const applyLeverage = useCallback(
     (v) => {
       const cap = levCap;
-      const next = Math.min(snapLeverage(v, maxLev), cap);
+      const next = Math.min(snapLeverageToMexc(v, maxLev), cap);
       if (next > 100 && !hasHighLeverageAck()) {
         levBeforeHighRef.current = lev;
         setPendingLev(next);
@@ -408,7 +408,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
     executeSubmit();
   };
 
-  const levPresetsCore = [1, 5, 10, 25, 50].filter((v) => v <= maxLev);
+  const levPresetsCore = leveragePresetsForMax(maxLev).slice(-6);
   const sizeModes = SIZE_MODES.map((m) =>
     m.id === "coin" ? { ...m, label: pair.contractBase } : m,
   );

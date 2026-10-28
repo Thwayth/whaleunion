@@ -87,16 +87,28 @@ Object.keys(NAMES).forEach((k, i) => {
   if (!QUOTES[k]) QUOTES[k] = [memePrice(i + 1), (i % 7 - 3) * 0.8];
 });
 
+/** Офлайн-заглушка до ответа MEXC; реальный max — в pair.maxLeverage с API. */
 const MAX_LEVERAGE = {
-  BTC: 500, ETH: 500,
-  SOL: 300, XRP: 300, DOGE: 300, ADA: 300, SUI: 300, WLD: 300,
-  PEPE: 300, LINK: 300, TAO: 300, XLM: 300, DOT: 300, INJ: 300, SHIB: 300,
-  BNB: 200, AVAX: 200, TON: 200, LTC: 200, TRX: 200, ATOM: 200,
-  APT: 150, NEAR: 150, FIL: 150, ICP: 150, UNI: 150, OP: 150, ARB: 150,
-  SEI: 100, TIA: 100, ENA: 100, PENDLE: 100, JUP: 100, W: 100, ONDO: 100,
-  FET: 100, RENDER: 100, GRT: 100, IMX: 100, STX: 100, RUNE: 100,
-  WIF: 100, BONK: 100, FLOKI: 100, BOME: 75, POPCAT: 75, MEW: 75, TURBO: 75,
-  TRUMP: 50, PENGU: 125, FARTCOIN: 100, MOODENG: 50,
+  BTC: 500,
+  ETH: 500,
+  SOL: 100,
+  BNB: 100,
+  XRP: 100,
+  DOGE: 75,
+  ADA: 75,
+  AVAX: 75,
+  LINK: 75,
+  DOT: 50,
+  TON: 50,
+  LTC: 75,
+  SUI: 50,
+  APT: 50,
+  NEAR: 50,
+  SHIB: 50,
+  PEPE: 50,
+  WIF: 50,
+  BONK: 50,
+  FLOKI: 50,
 };
 
 function hashString(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -172,7 +184,7 @@ export function makePair(base, kind) {
     price, change: quote[1],
     priceTick: priceTick(price),
     step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
-    maxLeverage: kind === "futures" ? (MAX_LEVERAGE[base] ?? 50) : 1,
+    maxLeverage: kind === "futures" ? (MAX_LEVERAGE[base] ?? 25) : 1,
   };
 }
 

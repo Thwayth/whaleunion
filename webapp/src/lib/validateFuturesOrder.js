@@ -89,15 +89,20 @@ export function validateFuturesOrder(ctx) {
     }
   }
 
-  if (calc && entry > 0 && Number.isFinite(calc.liq)) {
-    const liqDist = Math.abs(entry - calc.liq);
-    const minDist = Math.max(entry * 0.005, (calc.fee ?? 0) * 2 + entry * 0.0001);
-    const instant =
-      long
-        ? calc.liq >= entry - minDist * 0.25
-        : calc.liq <= entry + minDist * 0.25;
-    if (liqDist < minDist || instant) {
+  if (calc && entry > 0 && Number.isFinite(calc.liq) && lev > 0) {
+    const mark = Number(markRef) > 0 ? Number(markRef) : entry;
+    const tol = Math.max(entry * 0.0002, 1e-12);
+    const liq = calc.liq;
+    if (long) {
+      if (liq >= entry - tol) {
+        errors.liq = "Позиция будет ликвидирована сразу после открытия. Уменьшите плечо или размер.";
+      } else if (mark <= liq + tol) {
+        errors.liq = "Mark уже у цены ликвидации — уменьшите плечо или размер.";
+      }
+    } else if (liq <= entry + tol) {
       errors.liq = "Позиция будет ликвидирована сразу после открытия. Уменьшите плечо или размер.";
+    } else if (mark >= liq - tol) {
+      errors.liq = "Mark уже у цены ликвидации — уменьшите плечо или размер.";
     }
   }
 
