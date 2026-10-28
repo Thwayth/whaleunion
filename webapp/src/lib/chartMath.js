@@ -35,7 +35,9 @@ export function tickLastCandle(candles, price, tfId) {
   let h = Math.max(last.h, price);
   let l = Math.min(last.l, price);
   let bar = { ...last, h, l, c: price };
-  if (last.spikeLock) bar = mergeLastWithSpikePreserve(last, bar);
+  if (last.spikeLock != null || last.spikeWickHigh != null || last.spikeWickLow != null) {
+    bar = mergeLastWithSpikePreserve(last, bar);
+  }
   if (bar.h === last.h && bar.l === last.l && bar.c === last.c) return candles;
   const next = candles.slice(0, -1);
   next.push(bar);
@@ -53,8 +55,18 @@ export function mergeLastWithSpikePreserve(prevLast, incomingLast) {
     prevLast?.spikeWickHigh != null ||
     prevLast?.spikeWickLow != null;
   if (!hasWick) return incomingLast;
-  const h = Math.max(incomingLast.h, prevLast.spikeWickHigh ?? prevLast.h);
-  const l = Math.min(incomingLast.l, prevLast.spikeWickLow ?? prevLast.l);
+  const peak = Number(prevLast.spikePeakPrice);
+  const h = Math.max(
+    incomingLast.h,
+    prevLast.spikeWickHigh ?? prevLast.h,
+    Number.isFinite(peak) && peak > 0 ? peak : 0,
+  );
+  const trough = Number(prevLast.spikeTroughPrice);
+  const l = Math.min(
+    incomingLast.l,
+    prevLast.spikeWickLow ?? prevLast.l,
+    Number.isFinite(trough) && trough > 0 ? trough : Infinity,
+  );
   if (
     h === incomingLast.h &&
     l === incomingLast.l &&
@@ -70,6 +82,9 @@ export function mergeLastWithSpikePreserve(prevLast, incomingLast) {
     spikeLock: prevLast.spikeLock,
     spikeWickHigh: h,
     spikeWickLow: l,
+    spikePeakPrice: prevLast.spikePeakPrice,
+    spikeTroughPrice: prevLast.spikeTroughPrice,
+    spikeSettled: prevLast.spikeSettled,
   };
 }
 
@@ -106,6 +121,8 @@ export function applySpikeToCandles(candles, spike, marketPrice) {
     spikeLock: lock,
     spikeWickHigh: wickHigh,
     spikeWickLow: wickLow,
+    spikePeakPrice: to > (last.spikePeakPrice ?? 0) ? to : last.spikePeakPrice ?? to,
+    spikeTroughPrice: to < (last.spikeTroughPrice ?? Infinity) ? to : last.spikeTroughPrice ?? to,
     spikeSettled: !active,
   });
   return next;
@@ -124,8 +141,7 @@ export function mergeKlinePoll(prev, incoming) {
     return [...prev.slice(0, -1), a];
   }
   if (merged.length > prev.length) {
-    const tail = merged.slice(prev.length - 1);
-    return [...prev.slice(0, -1), ...tail];
+    return merged;
   }
   return merged;
 }
@@ -145,11 +161,14 @@ export function sma(values, period) {
   return out;
 }
 
-/** Объединить серии по времени `t`; при совпадении берём более свежий объект из incoming. */
+/** Объединить серии по времени `t`; фитиль пролива на баре не затирается poll'ом MEXC. */
 export function mergeCandleSeries(existing, incoming) {
   const map = new Map();
   for (const c of existing || []) map.set(c.t, c);
-  for (const c of incoming || []) map.set(c.t, c);
+  for (const c of incoming || []) {
+    const prev = map.get(c.t);
+    map.set(c.t, prev ? mergeLastWithSpikePreserve(prev, c) : c);
+  }
   return [...map.values()].sort((a, b) => a.t - b.t);
 }
 

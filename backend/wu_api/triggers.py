@@ -7,20 +7,28 @@ import logging
 
 from .core import PaperExecutionProvider
 from .db import CoreError
-from .prices import market_instrument_price
+import time
+
+from .prices import SPIKES, active_spike, instrument_price, market_instrument_price
 
 
-def _mark_for_triggers(base, contract_size):
-    """TP/SL/ликвидация — по рыночной цене, пролив не учитывается."""
+def _mark_for_tpsl(base, contract_size):
+    """TP/SL — с учётом пролива (unit_price включает spike)."""
+    return instrument_price(base, contract_size)
+
+
+def _mark_for_liq(base, contract_size):
+    """Ликвидация — только рынок, без пролива."""
     return market_instrument_price(base, contract_size)
 
 log = logging.getLogger("wu_api.triggers")
 
 
-def check_trigger(side: str, mark, liq, tp, sl):
+def check_trigger(side: str, mark, liq, tp, sl, *, liq_mark=None):
     """Что сработало: (reason, price) или None. Порядок: ликвидация → SL → TP."""
     long = side == "long"
-    if (mark <= liq) if long else (mark >= liq):
+    lm = liq_mark if liq_mark is not None else mark
+    if (lm <= liq) if long else (lm >= liq):
         return "liq", liq
     if sl is not None and ((mark <= sl) if long else (mark >= sl)):
         return "sl", sl
@@ -52,7 +60,7 @@ async def run_limit_fills(provider: PaperExecutionProvider) -> int:
         )
     filled = 0
     for r in rows:
-        mark = _mark_for_triggers(r["base"], r["contract_size"])
+        mark = _mark_for_liq(r["base"], r["contract_size"])
         if mark is None:
             continue
         if not check_limit_fill(r["perp_side"], mark, r["limit_price"]):
@@ -77,7 +85,7 @@ async def run_conditional_fills(provider: PaperExecutionProvider) -> int:
         )
     filled = 0
     for r in rows:
-        mark = _mark_for_triggers(r["base"], r["contract_size"])
+        mark = _mark_for_liq(r["base"], r["contract_size"])
         if mark is None:
             continue
         if not check_conditional_fill(r["perp_side"], mark, r["limit_price"]):
@@ -103,10 +111,11 @@ async def run_once(provider: PaperExecutionProvider) -> int:
         )
     closed = 0
     for r in rows:
-        mark = _mark_for_triggers(r["base"], r["contract_size"])
+        mark = _mark_for_tpsl(r["base"], r["contract_size"])
+        liq_mark = _mark_for_liq(r["base"], r["contract_size"])
         if mark is None:
             continue
-        hit = check_trigger(r["side"], mark, r["liq_price"], r["tp"], r["sl"])
+        hit = check_trigger(r["side"], mark, r["liq_price"], r["tp"], r["sl"], liq_mark=liq_mark)
         if not hit:
             continue
         reason, price = hit
@@ -121,10 +130,22 @@ async def run_once(provider: PaperExecutionProvider) -> int:
     return closed
 
 
+async def run_during_spike(provider: PaperExecutionProvider, duration_ms: int) -> None:
+    """Пока активен пролив — частые проверки TP/SL (основной loop раз в ~3 с их не ловит)."""
+    deadline = time.monotonic() + max(0.5, duration_ms / 1000) + 0.35
+    while time.monotonic() < deadline:
+        try:
+            await run_once(provider)
+        except Exception:
+            log.exception("spike trigger burst failed")
+        await asyncio.sleep(0.08)
+
+
 async def trigger_loop(provider: PaperExecutionProvider, interval: float) -> None:
     while True:
         try:
             await run_once(provider)
         except Exception:
             log.exception("trigger loop iteration failed")
-        await asyncio.sleep(interval)
+        has_spike = any(active_spike(k) for k in list(SPIKES.keys()))
+        await asyncio.sleep(0.12 if has_spike else interval)

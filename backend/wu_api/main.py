@@ -30,7 +30,7 @@ from . import mexc
 from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
 from .prices import SPIKES, set_spike
 from .spike_store import persist_spike, sync_active_spikes
-from .triggers import trigger_loop
+from .triggers import run_during_spike, trigger_loop
 
 log = logging.getLogger("wu_api")
 
@@ -948,6 +948,8 @@ async def admin_spike(request: Request, authorization: str | None = Header(defau
         except Exception:
             log.exception("admin_spike persist failed")
             raise HTTPException(503, "Не удалось сохранить пролив") from None
+    if state.paper:
+        asyncio.create_task(run_during_spike(state.paper, duration_ms))
     return {"ok": True, "spike": spike, "serverTime": int(time.time() * 1000)}
 
 

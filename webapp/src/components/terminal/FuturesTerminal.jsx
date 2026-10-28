@@ -207,7 +207,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
           setAlertsOpen(true);
         }}
         lastPrice={markPx}
-        markPrice={bookMark ?? pair.markPrice ?? pair.price}
+        markPrice={markPx > 0 ? markPx : bookMark ?? pair.markPrice ?? pair.price}
       />
       {openPos ? (
         <PositionBanner
