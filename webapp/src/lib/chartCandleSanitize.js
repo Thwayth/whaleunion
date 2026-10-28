@@ -20,16 +20,54 @@ export function sanitizeCandles(bars) {
   return out;
 }
 
-/** Свечи не от другой пары (типичный баг: BTC ~80k на AAVE ~134). */
+function priceNearRef(value, refPx) {
+  if (!(value > 0) || !(refPx > 0)) return true;
+  const ratio = value / refPx;
+  return ratio >= 0.02 && ratio <= 50;
+}
+
+/** Свечи не от другой пары (BTC close/фитиль ~80k на ADA ~0.23). */
 export function candlesPlausibleForPair(candles, pair) {
   if (!Array.isArray(candles) || !candles.length || !pair) return false;
   const px = Number(pair.markPrice ?? pair.price);
   if (!(px > 0)) return true;
-  const sample = [candles[candles.length - 1]?.c, candles[0]?.c].filter((v) => v > 0);
-  if (!sample.length) return false;
-  for (const last of sample) {
-    const ratio = last / px;
-    if (ratio < 0.02 || ratio > 50) return false;
+  for (const bar of candles) {
+    if (!bar) return false;
+    for (const v of [bar.c, bar.o, bar.h, bar.l]) {
+      if (!priceNearRef(v, px)) return false;
+    }
+    const spikeH = Number(bar.spikeWickHigh ?? bar.spikePeakPrice);
+    if (spikeH > 0 && !priceNearRef(spikeH, px)) return false;
   }
   return true;
+}
+
+/** Пик пролива не должен быть от чужой монеты (BTC spike на альте). */
+export function spikePeakPlausibleForBar(bar, peak) {
+  const ref = Number(bar?.c ?? bar?.o);
+  if (!(peak > 0) || !(ref > 0)) return true;
+  return priceNearRef(peak, ref);
+}
+
+/** Убрать чужой BTC-фитиль с альта (оставить OHLC у цены пары). */
+export function clampCandlesToPair(candles, pair) {
+  if (!Array.isArray(candles) || !candles.length || !pair) return candles;
+  const px = Number(pair.markPrice ?? pair.price);
+  if (!(px > 0)) return candles;
+  return candles.map((bar) => {
+    if (!bar || priceNearRef(bar.h, px) && priceNearRef(bar.l, px)) return bar;
+    const c = Number(bar.c) || px;
+    const o = Number(bar.o) || c;
+    return {
+      ...bar,
+      h: Math.max(c, o, px * 1.08),
+      l: Math.min(c, o, px * 0.92),
+      spikeLock: undefined,
+      spikeWickHigh: undefined,
+      spikeWickLow: undefined,
+      spikePeakPrice: undefined,
+      spikeTroughPrice: undefined,
+      spikeSettled: undefined,
+    };
+  });
 }

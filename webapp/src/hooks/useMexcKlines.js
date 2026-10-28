@@ -17,7 +17,7 @@ import {
   anyWickSpikePending,
 } from "../lib/marketSpikes.js";
 import { mergeDedupeCandles, findCandleGaps } from "../lib/candleSeriesPrep.js";
-import { candlesPlausibleForPair, sanitizeCandles } from "../lib/chartCandleSanitize";
+import { candlesPlausibleForPair, clampCandlesToPair, sanitizeCandles } from "../lib/chartCandleSanitize";
 import { marketPairKey } from "../lib/chartPair";
 
 export { marketPairKey };
@@ -60,11 +60,12 @@ async function fetchKlines(pair, tfId, kind, extra = {}) {
 function readCache(sid, pairSnapshot) {
   const row = SERIES_CACHE.get(sid);
   if (!row?.candles?.length) return row;
-  if (!candlesPlausibleForPair(row.candles, pairSnapshot)) {
+  const candles = clampCandlesToPair(row.candles, pairSnapshot);
+  if (!candlesPlausibleForPair(candles, pairSnapshot)) {
     SERIES_CACHE.delete(sid);
     return null;
   }
-  return row;
+  return candles === row.candles ? row : { ...row, candles };
 }
 
 function writeCache(sid, candles, status, lastAt) {
@@ -88,6 +89,7 @@ function applyAllSpikeEffects(candles, pairSnapshot, tfId) {
     next = applySpikeToCandles(next, wSpike, m);
   }
   next = applyPersistedWicksToCandles(next, getPersistedWicksForBase(b), tfId);
+  next = clampCandlesToPair(next, pairSnapshot);
   return next;
 }
 
@@ -185,15 +187,8 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
         if (active && spike) mark = Number(spike.to);
         if (!(mark > 0) && !spike) return;
         let next = bag.candles;
-        if (active && spike) {
-          next = applySpikeToCandles(next, spike, m);
-        } else if (mark > 0) {
-          next = tickLastCandle(bag.candles, mark, tfId);
-          if (spike) next = applySpikeToCandles(next, spike, m);
-        } else if (spike) {
-          next = applySpikeToCandles(next, spike, m);
-        }
-        next = applyPersistedWicksToCandles(next, getPersistedWicksForBase(b), tfId);
+        if (mark > 0 && !active) next = tickLastCandle(bag.candles, mark, tfId);
+        next = applyAllSpikeEffects(next, pairRef.current, tfId);
         if (next === bag.candles) return;
         const t = Date.now();
         commitCandles(setCandles, sid, next, "connected", t, bag);
@@ -345,8 +340,10 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
 
   const boundOk = boundSid === sid && bagRef.current.boundSid === sid;
   const snap = pairRef.current;
-  const plausible = candlesPlausibleForPair(candles, snap);
-  const safeCandles = boundOk && plausible && Array.isArray(candles) ? candles : [];
+  const scaled =
+    boundOk && Array.isArray(candles) && candles.length ? clampCandlesToPair(candles, snap) : [];
+  const plausible = candlesPlausibleForPair(scaled, snap);
+  const safeCandles = boundOk && plausible ? scaled : [];
   const lastClose = safeCandles.length ? safeCandles[safeCandles.length - 1].c : null;
   const showEmpty = safeCandles.length === 0 && status === "loading";
   const loadingTf = status === "loading" && safeCandles.length > 0;

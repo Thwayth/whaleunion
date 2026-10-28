@@ -57,6 +57,15 @@ export function mergeLastWithSpikePreserve(prevLast, incomingLast) {
     prevLast?.spikeWickLow != null;
   if (!hasWick) return incomingLast;
   const peak = Number(prevLast.spikePeakPrice);
+  const ref = Number(incomingLast.c) > 0 ? Number(incomingLast.c) : Number(incomingLast.o);
+  if (ref > 0 && peak > 0) {
+    const pr = peak / ref;
+    if (pr > 80 || pr < 0.0125) return incomingLast;
+  }
+  if (ref > 0 && prevLast.spikeWickHigh > 0) {
+    const wr = prevLast.spikeWickHigh / ref;
+    if (wr > 80 || wr < 0.0125) return incomingLast;
+  }
   const h = Math.max(
     incomingLast.h,
     prevLast.spikeWickHigh ?? prevLast.h,
@@ -101,11 +110,20 @@ export function applySpikeToCandles(candles, spike, marketPrice) {
   if (!candles?.length || !spike) return candles;
   const to = Number(spike.to);
   if (!(to > 0)) return candles;
+  const last = candles[candles.length - 1];
+  const ref = Number(last.c) > 0 ? Number(last.c) : Number(last.o);
+  if (ref > 0) {
+    const ratio = to / ref;
+    if (ratio > 80 || ratio < 0.0125) return candles;
+  }
   const now = Date.now();
   const until = spikeUntil(spike);
   const active = until > 0 && now <= until;
-  const last = candles[candles.length - 1];
   const from = Number(spike.fromPrice) > 0 ? Number(spike.fromPrice) : last.c;
+  if (ref > 0 && from > 0) {
+    const fr = from / ref;
+    if (fr > 80 || fr < 0.0125) return candles;
+  }
   const close = active ? to : marketPrice > 0 ? marketPrice : last.c;
   const wickHigh = Math.max(last.h, to, from, close, last.spikeWickHigh ?? 0);
   const wickLow = Math.min(last.l, to, from, close, last.spikeWickLow ?? Infinity);
@@ -147,6 +165,13 @@ export function applyPersistedWicksToCandles(candles, wicks, tfId) {
     }
     if (idx < 0) continue;
     const bar = next[idx];
+    const fromPx = Number(w.fromPrice);
+    if (fromPx > 0 && bar.c > 0) {
+      const fr = fromPx / bar.c;
+      if (fr > 80 || fr < 0.0125) continue;
+    }
+    const pr = peak / (bar.c || bar.o || 1);
+    if (pr > 80 || pr < 0.0125) continue;
     const spike = { to: peak, fromPrice: w.fromPrice, startedAt: at, until: at - 1 };
     const patched = applySpikeToCandles([bar], spike, bar.c)[0];
     next = [...next.slice(0, idx), patched, ...next.slice(idx + 1)];
