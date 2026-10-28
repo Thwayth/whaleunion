@@ -297,7 +297,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
         ) : null}
         <div className={loadingTf ? "opacity-80 transition-opacity" : ""}>
           <CandleChart
-            key={pairKey}
+            key={`${pairKey}:${pairPriceTick(pair)}`}
             candles={candles}
             tfId={tf}
             tickSize={pairPriceTick(pair)}

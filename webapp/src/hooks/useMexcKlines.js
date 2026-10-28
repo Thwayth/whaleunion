@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
 import {
   applyPersistedWicksToCandles,
@@ -119,7 +119,42 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     candles: cached?.candles ?? [],
     historyLoaded: Boolean(cached?.candles?.length),
     lastPairKey: pairKey,
+    boundSid: sid,
   });
+
+  /** До paint: не отдаём свечи от прошлой пары (иначе Y-axis остаётся под BTC ~80k). */
+  useLayoutEffect(() => {
+    if (!pairKey || !sid) {
+      bagRef.current.boundSid = "";
+      setCandles([]);
+      setStatus("loading");
+      return;
+    }
+    if (bagRef.current.boundSid === sid) return;
+
+    const bag = bagRef.current;
+    bag.boundSid = sid;
+    bag.lastPairKey = pairKey;
+    bag.loadingOlder = false;
+
+    const fromCache = readCache(sid);
+    if (fromCache?.candles?.length) {
+      bag.candles = fromCache.candles;
+      bag.hasData = true;
+      bag.historyLoaded = true;
+      setCandles(fromCache.candles);
+      setStatus(fromCache.status || "connected");
+      setLastAt(fromCache.lastAt ?? null);
+    } else {
+      bag.candles = [];
+      bag.hasData = false;
+      bag.historyLoaded = false;
+      setCandles([]);
+      setStatus("loading");
+      setLastAt(null);
+    }
+    setHasMoreHistory(Boolean(pairRef.current?.fromMexc));
+  }, [sid, pairKey]);
 
   useEffect(() => {
     bagRef.current.candles = candles;
@@ -132,6 +167,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       try {
         const m = readMark(liveMark);
         const bag = bagRef.current;
+        if (bag.boundSid !== sid || bag.lastPairKey !== pairKey) return;
         if (!bag.hasData || !bag.candles?.length) return;
         const b = base();
         const spike = getSpikeForCandles(b);
@@ -179,26 +215,10 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     const epoch = bag.seriesEpoch;
     bag.loadingOlder = false;
 
-    const fromCache = readCache(sid);
-    if (fromCache?.candles?.length) {
-      setCandles(fromCache.candles);
-      bag.candles = fromCache.candles;
-      bag.hasData = true;
-      bag.historyLoaded = true;
-      setStatus(fromCache.status || "connected");
-      setLastAt(fromCache.lastAt ?? null);
-    } else {
-      const pairChanged = bag.lastPairKey !== pairKey;
-      bag.lastPairKey = pairKey;
-      bag.hasData = false;
-      bag.historyLoaded = false;
-      if (pairChanged) {
-        setCandles([]);
-        bag.candles = [];
-      }
-      setStatus((s) => (bag.candles.length ? s : "loading"));
+    if (bag.boundSid !== sid) {
+      bag.boundSid = sid;
     }
-    setHasMoreHistory(Boolean(pairRef.current?.fromMexc));
+    bag.lastPairKey = pairKey;
 
     const pull = async (fullHistory) => {
       const p = pairRef.current;
@@ -302,7 +322,8 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     return () => clearInterval(id);
   }, [lastAt, status]);
 
-  const safeCandles = Array.isArray(candles) ? candles : [];
+  const boundOk = bagRef.current.boundSid === sid;
+  const safeCandles = boundOk && Array.isArray(candles) ? candles : [];
   const lastClose = safeCandles.length ? safeCandles[safeCandles.length - 1].c : null;
   const showEmpty = safeCandles.length === 0 && status === "loading";
   const loadingTf = status === "loading" && safeCandles.length > 0;

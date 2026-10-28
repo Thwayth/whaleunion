@@ -411,6 +411,15 @@ function LightweightCandleChart({
       const historyPrepend = !forceFull && lwcBars.length > prevLen && prevLen > 0 && tailTime === lastTailTimeRef.current;
       const rangeBefore = historyPrepend ? chart.timeScale().getVisibleLogicalRange() : null;
 
+      const resetPriceScale = () => {
+        try {
+          chart.priceScale("right").applyOptions({ autoScale: true, scaleMargins: { top: 0.15, bottom: 0.2 } });
+          applyLiveDefaults(chart);
+        } catch {
+          /* ignore */
+        }
+      };
+
       if (mainKindRef.current === "line") {
         const lineData = toLwcLine(candles, chartType, tfId);
         if (tailTick && lineData.length) main.update(lineData[lineData.length - 1]);
@@ -419,7 +428,7 @@ function LightweightCandleChart({
           if (historyPrepend && rangeBefore) {
             const added = lwcBars.length - prevLen;
             chart.timeScale().setVisibleLogicalRange({ from: rangeBefore.from + added, to: rangeBefore.to + added });
-          } else applyLiveDefaults(chart);
+          } else resetPriceScale();
         }
       } else if (tailTick) {
         main.update(lwcBars[lwcBars.length - 1]);
@@ -428,8 +437,10 @@ function LightweightCandleChart({
         if (historyPrepend && rangeBefore) {
           const added = lwcBars.length - prevLen;
           chart.timeScale().setVisibleLogicalRange({ from: rangeBefore.from + added, to: rangeBefore.to + added });
-        } else applyLiveDefaults(chart);
+        } else resetPriceScale();
       }
+
+      if (forceFull) resetPriceScale();
 
       applyMainSeriesPriceLabelOff(main);
       syncLastBarPriceLine(main);
