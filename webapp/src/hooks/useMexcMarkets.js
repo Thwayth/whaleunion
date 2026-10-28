@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FUTURES_PAIRS, SPOT_PAIRS } from "../data/markets";
 import { syncLiveMarksFromMexcPayload } from "../lib/liveMarks";
+import { normalizeMarketPool } from "../lib/marketPool.js";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
@@ -16,8 +17,10 @@ export function useMexcMarkets() {
       if (!res.ok) return;
       const data = await res.json();
       syncLiveMarksFromMexcPayload(data);
-      if (data.futures?.major?.length) setFutures(data.futures);
-      if (data.spot?.major?.length) setSpot(data.spot);
+      const fut = normalizeMarketPool(data.futures);
+      const sp = normalizeMarketPool(data.spot);
+      if (fut.major.length || fut.meme.length) setFutures(fut);
+      if (sp.major.length || sp.meme.length) setSpot(sp);
       setSource(data.source || "MEXC");
       setUpdatedAt(data.serverTime || Date.now());
     } catch {

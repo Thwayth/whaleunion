@@ -7,7 +7,6 @@ import time
 from decimal import Decimal
 from typing import Any
 
-from .bot_pool import is_allowed_futures_base
 
 log = logging.getLogger("wu_api.mexc")
 
@@ -238,8 +237,6 @@ async def refresh() -> dict[str, Any]:
     ]
     fut_pairs = []
     for b, v in futures_by_base.items():
-        if not is_allowed_futures_base(b):
-            continue
         thousand = b in THOUSAND_CONTRACT
         contract_base = f"1000{b}" if thousand else b
         pt = price_unit_by_symbol.get(contract_base) or price_unit_by_symbol.get(b)

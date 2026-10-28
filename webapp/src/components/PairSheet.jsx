@@ -6,24 +6,19 @@ import { isFavorite, loadFavorites, toggleFavorite } from "../lib/pairFavorites"
 import { IconCheck } from "./Icons";
 import { Segmented } from "./ui";
 import BottomSheet from "./ui/BottomSheet";
+import { allMarketPairs, findPairByKey, normalizeMarketPool } from "../lib/marketPool.js";
 
 /** Нижняя шторка выбора пары: поиск + вкладки «Избранное / Основные / Мем». */
 export default function PairSheet({ open, onClose, pairs, value, onSelect, kind, exchange }) {
-  const current = [...pairs.major, ...pairs.meme].find((p) => p.key === value);
+  const pool = useMemo(() => normalizeMarketPool(pairs), [pairs]);
+  const current = findPairByKey(pool, value);
   const [group, setGroup] = useState(current?.group === "meme" ? "meme" : "major");
   const [query, setQuery] = useState("");
   const [favRev, setFavRev] = useState(0);
 
   const favorites = useMemo(() => loadFavorites(), [favRev, open]);
 
-  const allUnique = useMemo(() => {
-    const seen = new Set();
-    return [...pairs.major, ...pairs.meme].filter((p) => {
-      if (seen.has(p.key)) return false;
-      seen.add(p.key);
-      return true;
-    });
-  }, [pairs]);
+  const allUnique = useMemo(() => allMarketPairs(pool), [pool]);
 
   const list = useMemo(() => {
     const q = query.trim().toUpperCase();
@@ -40,7 +35,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
       const favSet = new Set(favorites);
       return allUnique.filter((p) => favSet.has(p.key)).sort((a, b) => a.contractBase.localeCompare(b.contractBase));
     }
-    const base = pairs[group] || [];
+    const base = pool[group] || [];
     const favSet = new Set(favorites);
     return [...base].sort((a, b) => {
       const af = favSet.has(a.key) ? 0 : 1;
@@ -48,7 +43,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
       if (af !== bf) return af - bf;
       return a.contractBase.localeCompare(b.contractBase);
     });
-  }, [pairs, group, query, allUnique, favorites]);
+  }, [pool, group, query, allUnique, favorites]);
 
   return (
     <BottomSheet

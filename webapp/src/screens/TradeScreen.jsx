@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { isDemoMode, setDemoMode } from "../lib/demoMode";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PairSheet from "../components/PairSheet";
 import FuturesTerminal from "../components/terminal/FuturesTerminal";
 import InstrumentBar from "../components/terminal/InstrumentBar";
@@ -15,11 +14,12 @@ import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "../paper/PaperContext";
 import { walletApi } from "../lib/walletApi";
 import { FUTURES_FEE, SPOT_FEE } from "../paper/services";
-import { PaperBanner, PaperStatusNotice, PaperTag, fmtAmount } from "../paper/ui";
+import { PaperStatusNotice, fmtAmount } from "../paper/ui";
 import { AddFundsSheet } from "../paper/sheets";
 import { useConnections } from "../state/connection";
 import { useTradeChrome } from "../context/TradeChromeContext.jsx";
 import { BUILD_LABEL } from "../lib/buildInfo.js";
+import { allMarketPairs, findPairByKey } from "../lib/marketPool.js";
 
 // ---------- Вспомогательное ----------
 
@@ -33,7 +33,7 @@ const fmtQty = (v, step) => v.toLocaleString("ru-RU", { maximumFractionDigits: s
 const cleanInput = (s) => s.replace(/[^\d.,]/g, "").replace(/([.,].*)[.,]/g, "$1");
 /** Не больше `d` знаков после запятой. */
 const tooManyDecimals = (raw, d) => (String(raw).replace(",", ".").split(".")[1] ?? "").length > d;
-const findPair = (pairs, key) => [...pairs.major, ...pairs.meme].find((p) => p.key === key);
+const findPair = findPairByKey;
 
 function Switch({ checked, onChange, label }) {
   return (
@@ -92,16 +92,13 @@ function PercentButtons({ onPick }) {
  *  • Биржа подключена — форма проверяется, но ордер пока не отправляется (ключ не проверен сервером).
  */
 function OrderFooter({ account, exchange, label, variant, onSubmit, openScreen, busy }) {
-  if (account === "paper") {
+  if (account === "paper" || account === "account") {
     return (
       <div className="space-y-2.5">
         <Button variant={variant} className="w-full" onClick={onSubmit} disabled={busy}>
           {busy ? "Исполняется…" : label}
         </Button>
-        <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500">
-          <PaperTag />
-          <span>Ордер исполняется по текущей цене счёта.</span>
-        </p>
+        <p className="text-[11px] leading-relaxed text-slate-500">Ордер исполняется по текущей цене счёта.</p>
       </div>
     );
   }
@@ -389,9 +386,9 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
 
 function SpotForm({ pair, account, exchange, openScreen, notify }) {
   const paperCtx = usePaper();
-  const paper = account === "paper";
-  const usdtAvailable = paper ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
-  const baseAvailable = paper ? paperCtx.holdings[pair.base] ?? 0 : null;
+  const ledger = account === "paper" || account === "account";
+  const usdtAvailable = ledger ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
+  const baseAvailable = ledger ? paperCtx.holdings[pair.base] ?? 0 : null;
 
   const [side, setSide] = useState("buy");
   const [type, setType] = useState("market");
@@ -417,19 +414,19 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
   else if (unit === "usdt" && tooManyDecimals(amount, 2)) errors.amount = "Не больше 2 знаков после запятой";
   else if (!(qty > 0)) errors.amount = "Слишком маленькое количество";
   else if (total < 5) errors.amount = "Минимальная сумма ордера — 5 USDT";
-  else if (buy && total + (paper ? fee : 0) > usdtAvailable + 1e-9) errors.amount = "Недостаточно USDT";
-  else if (!buy && paper && qty > baseAvailable + 1e-12) errors.amount = `Недостаточно ${pair.base} в paper-портфеле`;
+  else if (buy && total + (ledger ? fee : 0) > usdtAvailable + 1e-9) errors.amount = "Недостаточно USDT";
+  else if (!buy && ledger && qty > baseAvailable + 1e-12) errors.amount = `Недостаточно ${pair.base} на счёте`;
   const valid = Object.keys(errors).length === 0;
   const show = (k) => (touched ? errors[k] : undefined);
 
   const pickPercent = (p) => {
     if (!(price > 0)) return;
-    if (!buy && paper) {
+    if (!buy && ledger) {
       const q = Math.floor(((baseAvailable ?? 0) * p) / pair.step + 1e-9) * pair.step;
       setUnit("coin");
       return setAmount(fmtQty(q, pair.step).replace(/\s/g, ""));
     }
-    const usdt = Math.floor(((usdtAvailable * p) / (1 + (paper ? SPOT_FEE : 0))) * 100) / 100;
+    const usdt = Math.floor(((usdtAvailable * p) / (1 + (ledger ? SPOT_FEE : 0))) * 100) / 100;
     if (unit === "usdt") setAmount(String(usdt).replace(".", ","));
     else {
       const stepped = Math.floor(usdt / price / pair.step) * pair.step;
@@ -450,7 +447,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
     setTouched(true);
     setServerError(null);
     if (!valid) return haptic("medium");
-    if (!paper) {
+    if (!ledger) {
       haptic("light");
       return notify(notSentText);
     }
@@ -466,7 +463,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
       return setServerError(r.error);
     }
     hapticSuccess();
-    notify(`PAPER · ${buy ? "Куплено" : "Продано"} ${fmtAmount(pair.base, r.record.amount)} ${pair.base} по ${fmtPrice(r.record.price)}`);
+    notify(`${buy ? "Куплено" : "Продано"} ${fmtAmount(pair.base, r.record.amount)} ${pair.base} по ${fmtPrice(r.record.price)}`);
     setAmount("");
     setTouched(false);
   };
@@ -505,7 +502,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
           value={limitPrice}
           onChange={(e) => setLimitPrice(cleanInput(e.target.value))}
           error={show("limitPrice")}
-          hint={paper ? "В Paper-режиме лимитный ордер исполняется, только если цена уже достигнута" : undefined}
+          hint={ledger ? "Лимитный ордер исполняется, когда цена достигнута" : undefined}
         />
       )}
 
@@ -541,23 +538,23 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
           }}
           error={show("amount")}
           hint={
-            paper
+            ledger
               ? buy
                 ? `Доступно: ${money(usdtAvailable)} USDT`
-                : `В paper-портфеле: ${fmtAmount(pair.base, baseAvailable ?? 0)} ${pair.base}`
+                : `На счёте: ${fmtAmount(pair.base, baseAvailable ?? 0)} ${pair.base}`
               : buy
-              ? `Доступно: ${money(usdtAvailable)} USDT`
-              : undefined
+                ? `Доступно: ${money(usdtAvailable)} USDT`
+                : undefined
           }
         />
-        {(buy || paper) && <PercentButtons onPick={pickPercent} />}
+        {(buy || ledger) && <PercentButtons onPick={pickPercent} />}
       </div>
 
       <div className="space-y-1.5 rounded-xl bg-ink/60 px-3 py-2.5">
         <Row label="Цена" value={price > 0 ? `${fmtPrice(price)} USDT` : "—"} />
         <Row label="Количество" value={qty ? `${fmtQty(qty, pair.step)} ${pair.base}` : "—"} />
-        <Row label={buy ? "Сумма к оплате ≈" : "Получите ≈"} value={total ? `${money(buy ? total + (paper ? fee : 0) : total - (paper ? fee : 0))} USDT` : "—"} />
-        {paper && <Row label="Комиссия" value={total ? `${money(fee)} USDT` : "—"} />}
+        <Row label={buy ? "Сумма к оплате ≈" : "Получите ≈"} value={total ? `${money(buy ? total + (ledger ? fee : 0) : total - (ledger ? fee : 0))} USDT` : "—"} />
+        {ledger && <Row label="Комиссия" value={total ? `${money(fee)} USDT` : "—"} />}
       </div>
 
       {serverError && (
@@ -573,7 +570,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
         onSubmit={submit}
         busy={paperCtx.busy}
         variant={buy ? "up" : "down"}
-        label={`${paper ? "PAPER · " : ""}${buy ? "Купить" : "Продать"} ${pair.base}`}
+        label={`${buy ? "Купить" : "Продать"} ${pair.base}`}
       />
     </section>
   );
@@ -588,12 +585,10 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const { futures: mexcFutures, spot: mexcSpot, source: mexcSource } = useMexcMarkets();
   const [addOpen, setAddOpen] = useState(false);
   const [account, setAccount] = useState("account"); // account | paper | exchange
-  const [paperMode, setPaperMode] = useState(false);
   const [market, setMarket] = useState("futures");
   const [futuresKey, setFuturesKey] = useState(FUTURES_PAIRS.major[0].key);
   const [spotKey, setSpotKey] = useState(SPOT_PAIRS.major[0].key);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [demoUi, setDemoUi] = useState(() => isDemoMode());
   const isFutures = market === "futures";
   const pairs = isFutures ? mexcFutures : mexcSpot;
   const basePair = findPair(pairs, isFutures ? futuresKey : spotKey) || pairs.major[0];
@@ -606,14 +601,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const openPositions = Array.isArray(positions) ? positions : [];
   const useLedger = account === "account";
 
-  const pairRing = useMemo(() => {
-    const seen = new Set();
-    return [...(pairs.major || []), ...(pairs.meme || [])].filter((p) => {
-      if (seen.has(p.key)) return false;
-      seen.add(p.key);
-      return true;
-    });
-  }, [pairs]);
+  const pairRing = useMemo(() => allMarketPairs(pairs), [pairs]);
 
   const cyclePair = useCallback(
     (dir) => {
@@ -628,13 +616,19 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     [pairRing, isFutures, futuresKey, spotKey],
   );
 
+  const futuresKeyRef = useRef(futuresKey);
+  futuresKeyRef.current = futuresKey;
+  const spotKeyRef = useRef(spotKey);
+  spotKeyRef.current = spotKey;
+
   useEffect(() => {
-    const key = isFutures ? futuresKey : spotKey;
-    if (!findPair(pairs, key) && pairs.major?.[0]) {
-      if (isFutures) setFuturesKey(pairs.major[0].key);
-      else setSpotKey(pairs.major[0].key);
-    }
-  }, [pairs, isFutures, futuresKey, spotKey]);
+    const key = isFutures ? futuresKeyRef.current : spotKeyRef.current;
+    if (findPair(pairs, key)) return;
+    const ring = allMarketPairs(pairs);
+    if (!ring.length) return;
+    if (isFutures) setFuturesKey(ring[0].key);
+    else setSpotKey(ring[0].key);
+  }, [pairs, isFutures]);
 
   return (
     <>
@@ -689,22 +683,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
               { id: "spot", label: "Спот" },
             ]}
           />
-          {useLedger && isFutures ? (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !demoUi;
-                setDemoMode(next);
-                setDemoUi(next);
-                haptic("light");
-              }}
-              className={`rounded-lg border px-3 py-2 text-[11px] font-bold uppercase tracking-wide ${
-                demoUi ? "border-amber-400/60 bg-amber-500/20 text-amber-100" : "border-line/60 bg-card text-slate-400"
-              }`}
-            >
-              {demoUi ? "Демо вкл" : "Демо"}
-            </button>
-          ) : null}
         </div>
 
         {!useLedger && !exchange && (
@@ -718,7 +696,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           <FuturesTerminal
             pair={pair}
             positions={openPositions}
-            demo={demoUi}
             onOpenPicker={() => setPickerOpen(true)}
             onCyclePair={cyclePair}
             notify={notify}
@@ -736,7 +713,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
               levels={[]}
             />
             <div className="p-3">
-              <SpotForm pair={pair} account="paper" exchange={exchange} openScreen={openScreen} notify={notify} />
+              <SpotForm pair={pair} account="account" exchange={exchange} openScreen={openScreen} notify={notify} />
             </div>
             <BottomDock notify={notify} />
           </div>

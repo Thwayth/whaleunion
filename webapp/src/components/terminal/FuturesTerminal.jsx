@@ -19,13 +19,12 @@ import BottomSheet from "../ui/BottomSheet";
 import { setLiveMark } from "../../lib/liveMarks";
 import { usePaper } from "../../paper/PaperContext";
 import { positionPnl } from "../../paper/services";
-import { isDemoMode } from "../../lib/demoMode";
 import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
 import { logPairPriceTick } from "../../lib/pairPriceTick.js";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { effectiveMarkPrice, subscribeMarketSpikes } from "../../lib/marketSpikes.js";
 
-export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, demo: demoProp }) {
+export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify }) {
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
   const { pairKey, snapshot } = useChartPair(pair, "futures");
   const { run, busy, orders: pendingOrdersFromCtx } = usePaper();
@@ -39,7 +38,6 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const [levelConfirm, setLevelConfirm] = useState(null);
   const [dockTab, setDockTab] = useState("positions");
   const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
-  const demo = demoProp ?? isDemoMode();
   const markPxEarly = bookMark ?? lastPrice ?? pair?.price ?? 0;
 
   const bestAsk = useMemo(() => {
@@ -194,9 +192,6 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         paddingBottom: `calc(${bottomInsetPx}px + env(safe-area-inset-bottom))`,
       }}
     >
-      {demo ? (
-        <div className="bg-amber-500/90 py-1 text-center text-[10px] font-bold uppercase tracking-wide text-ink">ДЕМО</div>
-      ) : null}
       <InstrumentBar
         pair={pair}
         isFutures
