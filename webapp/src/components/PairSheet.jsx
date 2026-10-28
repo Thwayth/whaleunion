@@ -112,9 +112,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
                   <button
                     type="button"
                     onClick={() => {
-                      haptic("light");
                       onSelect(p.key);
-                      onClose();
                     }}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pr-2 text-left"
                   >

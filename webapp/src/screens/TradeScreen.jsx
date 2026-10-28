@@ -639,9 +639,13 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   const pickPair = useCallback(
     (key) => {
       haptic("light");
-      if (isFutures) setFuturesKey(key);
-      else setSpotKey(key);
       setPickerOpen(false);
+      // Сначала закрываем шторку и снимаем body lock — иначе в Telegram WebView
+      // chart.remove() и scroll restore гоняются и дают «Object is disposed».
+      window.setTimeout(() => {
+        if (isFutures) setFuturesKey(key);
+        else setSpotKey(key);
+      }, 320);
     },
     [isFutures],
   );

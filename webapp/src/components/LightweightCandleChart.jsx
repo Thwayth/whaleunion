@@ -90,9 +90,13 @@ function chartChip(active) {
 
 function applyLiveDefaults(chart) {
   if (!chart) return;
-  chart.priceScale("right").applyOptions({ autoScale: true });
-  chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 8, timeVisible: true, secondsVisible: false });
-  chart.timeScale().scrollToRealTime();
+  try {
+    chart.priceScale("right").applyOptions({ autoScale: true });
+    chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 8, timeVisible: true, secondsVisible: false });
+    chart.timeScale().scrollToRealTime();
+  } catch {
+    /* chart уже уничтожен */
+  }
 }
 
 function applyMainSeriesPriceLabelOff(series) {
@@ -439,6 +443,7 @@ function LightweightCandleChart({
     const el = containerRef.current;
     if (!el) return;
 
+    let alive = true;
     const pf = priceFormatOpts(tickSize);
     const chart = createChart(el, {
       ...{
@@ -495,6 +500,7 @@ function LightweightCandleChart({
     syncIndicators(chart);
 
     const onRange = (range) => {
+      if (!alive || chartRef.current !== chart) return;
       const main = mainSeriesRef.current;
       if (!range || !main) return;
       const data = main.data();
@@ -525,6 +531,7 @@ function LightweightCandleChart({
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
 
     const onCross = (param) => {
+      if (!alive || chartRef.current !== chart) return;
       const main = mainSeriesRef.current;
       if (!param?.time || !main) {
         setLegend(null);
@@ -560,15 +567,51 @@ function LightweightCandleChart({
     chart.subscribeCrosshairMove(onCross);
 
     return () => {
-      chart.remove();
-      chartRef.current = null;
+      alive = false;
+      try {
+        if (rangeHandlerRef.current) {
+          chart.timeScale().unsubscribeVisibleLogicalRangeChange(rangeHandlerRef.current);
+        }
+      } catch {
+        /* ignore */
+      }
+      rangeHandlerRef.current = null;
+      try {
+        if (crosshairHandlerRef.current) {
+          chart.unsubscribeCrosshairMove(crosshairHandlerRef.current);
+        }
+      } catch {
+        /* ignore */
+      }
+      crosshairHandlerRef.current = null;
+      try {
+        if (clickHandlerRef.current) {
+          chart.unsubscribeClick(clickHandlerRef.current);
+        }
+      } catch {
+        /* ignore */
+      }
+      clickHandlerRef.current = null;
+      try {
+        chart.remove();
+      } catch {
+        /* ignore */
+      }
+      if (chartRef.current === chart) chartRef.current = null;
       mainSeriesRef.current = null;
+      volSeriesRef.current = null;
+      overlayRefs.current = [];
     };
   }, [resetKey, seriesKey, height, tickSize]);
 
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    try {
+      chart.priceScale("right");
+    } catch {
+      return;
+    }
     if (mainKindRef.current !== chartType) {
       setMainSeriesType(chart, chartType);
       pushMainData(chart, mainSeriesRef.current, true);
