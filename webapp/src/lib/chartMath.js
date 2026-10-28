@@ -1,4 +1,5 @@
 export { tfMs } from "./tfMs.js";
+import { tfMs } from "./tfMs.js";
 export {
   chartWindow,
   clampPan,
@@ -125,6 +126,31 @@ export function applySpikeToCandles(candles, spike, marketPrice) {
     spikeTroughPrice: to < (last.spikeTroughPrice ?? Infinity) ? to : last.spikeTroughPrice ?? to,
     spikeSettled: !active,
   });
+  return next;
+}
+
+/** Фитили из Postgres (GET /api/market/spikes → wicks) после reload / poll MEXC. */
+export function applyPersistedWicksToCandles(candles, wicks, tfId) {
+  if (!candles?.length || !wicks?.length) return candles;
+  const tf = tfMs(tfId);
+  let next = candles;
+  const sorted = [...wicks].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
+  for (const w of sorted) {
+    const peak = Number(w.peak ?? w.to);
+    if (!(peak > 0)) continue;
+    const at = Number(w.startedAt);
+    if (!Number.isFinite(at)) continue;
+    let idx = next.findIndex((c) => c.t <= at && at < c.t + tf);
+    if (idx < 0 && next.length) {
+      const last = next[next.length - 1];
+      if (last.t <= at) idx = next.length - 1;
+    }
+    if (idx < 0) continue;
+    const bar = next[idx];
+    const spike = { to: peak, fromPrice: w.fromPrice, startedAt: at, until: at - 1 };
+    const patched = applySpikeToCandles([bar], spike, bar.c)[0];
+    next = [...next.slice(0, idx), patched, ...next.slice(idx + 1)];
+  }
   return next;
 }
 

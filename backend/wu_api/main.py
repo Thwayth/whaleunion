@@ -29,7 +29,7 @@ from .db import CoreError, create_pool
 from . import mexc
 from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
 from .prices import SPIKES, set_spike
-from .spike_store import persist_spike, sync_active_spikes
+from .spike_store import fetch_spike_wicks, persist_spike, sync_active_spikes
 from .triggers import run_during_spike, trigger_loop
 
 log = logging.getLogger("wu_api")
@@ -483,7 +483,13 @@ async def market_spikes():
             live = {k: v for k, v in SPIKES.items() if v["until"] > now}
     else:
         live = {k: v for k, v in SPIKES.items() if v["until"] > now}
-    return {"spikes": live, "serverTime": int(now)}
+    wicks: list = []
+    if state.pool:
+        try:
+            wicks = await fetch_spike_wicks(state.pool)
+        except Exception:
+            log.exception("market_spikes wicks fetch failed")
+    return {"spikes": live, "wicks": wicks, "serverTime": int(now)}
 
 
 @app.get("/api/market/mexc")

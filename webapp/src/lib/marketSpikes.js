@@ -3,6 +3,8 @@
 const spikes = {};
 /** Фитиль на графике после пролива (терминал часто монтируется уже после 0.7 с). */
 const wickByBase = {};
+/** Фитили с сервера (wu.spike_wicks) — переживают reload. */
+let persistedWicks = [];
 const WICK_GRACE_MS = 120_000;
 const listeners = new Set();
 const endTimers = new Map();
@@ -73,6 +75,42 @@ function rememberWick(spike) {
   wickByBase[key] = { spike, until: Date.now() + WICK_GRACE_MS };
 }
 
+function rememberPersistedWick(spike) {
+  const row = {
+    asset: String(spike.asset).toUpperCase(),
+    startedAt: Number(spike.startedAt),
+    peak: Number(spike.to),
+    fromPrice: spike.fromPrice != null ? Number(spike.fromPrice) : null,
+  };
+  if (!(row.peak > 0) || !Number.isFinite(row.startedAt)) return;
+  const key = `${row.asset}:${row.startedAt}:${row.peak}`;
+  const map = new Map(persistedWicks.map((w) => [`${w.asset}:${w.startedAt}:${w.peak}`, w]));
+  map.set(key, row);
+  persistedWicks = [...map.values()].sort((a, b) => b.startedAt - a.startedAt);
+}
+
+export function ingestSpikeWicks(list) {
+  const map = new Map(persistedWicks.map((w) => [`${w.asset}:${w.startedAt}:${w.peak}`, w]));
+  for (const w of list || []) {
+    if (!w?.asset) continue;
+    const row = {
+      asset: String(w.asset).toUpperCase(),
+      startedAt: Number(w.startedAt),
+      peak: Number(w.peak ?? w.to),
+      fromPrice: w.fromPrice != null ? Number(w.fromPrice) : null,
+    };
+    if (!(row.peak > 0) || !Number.isFinite(row.startedAt)) continue;
+    map.set(`${row.asset}:${row.startedAt}:${row.peak}`, row);
+  }
+  persistedWicks = [...map.values()].sort((a, b) => b.startedAt - a.startedAt);
+  emit();
+}
+
+export function getPersistedWicksForBase(base) {
+  const b = normBase(base);
+  return persistedWicks.filter((w) => normBase(w.asset) === b);
+}
+
 export function spikeAlive(spike, now = Date.now()) {
   return Boolean(spike && now <= untilMs(spike));
 }
@@ -95,6 +133,7 @@ function storeSpike(spike, serverTime) {
   if (!normalized) return null;
   spikes[normalized.asset] = normalized;
   rememberWick(normalized);
+  rememberPersistedWick(normalized);
   scheduleEnd(normalized.asset, untilMs(normalized));
   return normalized;
 }

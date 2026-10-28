@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
-import { applySpikeToCandles, mergeKlinePoll, tickLastCandle, tfMs } from "../lib/chartMath";
+import {
+  applyPersistedWicksToCandles,
+  applySpikeToCandles,
+  mergeKlinePoll,
+  tickLastCandle,
+  tfMs,
+} from "../lib/chartMath";
 import {
   getSpikeForBase,
   getSpikeForCandles,
+  getPersistedWicksForBase,
   isSpikeActive,
   subscribeMarketSpikes,
   anySpikeActive,
@@ -65,12 +72,17 @@ function readMark(liveMark) {
   return liveMark;
 }
 
-function applySpikeTail(candles, pairSnapshot) {
+function applyAllSpikeEffects(candles, pairSnapshot, tfId) {
+  if (!candles?.length) return candles;
   const b = pairSnapshot?.base || pairSnapshot?.contractBase;
+  let next = candles;
   const wSpike = getSpikeForCandles(b);
-  if (!wSpike || !candles?.length) return candles;
-  const m = candles[candles.length - 1].c;
-  return applySpikeToCandles(candles, wSpike, m);
+  if (wSpike) {
+    const m = next[next.length - 1].c;
+    next = applySpikeToCandles(next, wSpike, m);
+  }
+  next = applyPersistedWicksToCandles(next, getPersistedWicksForBase(b), tfId);
+  return next;
 }
 
 function commitCandles(setCandles, sid, next, status, lastAt, bag) {
@@ -136,6 +148,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
         } else if (spike) {
           next = applySpikeToCandles(next, spike, m);
         }
+        next = applyPersistedWicksToCandles(next, getPersistedWicksForBase(b), tfId);
         if (next === bag.candles) return;
         const t = Date.now();
         commitCandles(setCandles, sid, next, "connected", t, bag);
@@ -201,12 +214,12 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
             const b = bagRef.current;
             let next;
             if (!prev.length || fullHistory || !b.historyLoaded) {
-              next = list;
+              next = applyAllSpikeEffects(list, pairRef.current, tfId);
               b.historyLoaded = true;
             } else {
               next = mergeKlinePoll(prev, list);
             }
-            next = applySpikeTail(next, pairRef.current);
+            next = applyAllSpikeEffects(next, pairRef.current, tfId);
             if (next === prev) return prev;
             b.candles = next;
             b.hasData = true;

@@ -19,6 +19,55 @@ async def persist_spike(pool, spike: dict) -> None:
         int(spike["until"]),
     )
     SPIKES[asset] = spike
+    await record_spike_wick(pool, spike)
+
+
+async def record_spike_wick(pool, spike: dict) -> None:
+    asset = str(spike["asset"]).upper()
+    peak = float(spike["to"])
+    started = int(spike.get("startedAt") or spike["until"] - int(spike.get("durationMs") or 700))
+    from_px = spike.get("fromPrice")
+    from_f = float(from_px) if from_px is not None else None
+    await pool.execute(
+        """
+        INSERT INTO wu.spike_wicks (asset, started_at_ms, peak_price, from_price)
+        VALUES ($1, $2, $3, $4)
+        """,
+        asset,
+        started,
+        peak,
+        from_f,
+    )
+    await pool.execute(
+        "DELETE FROM wu.spike_wicks WHERE started_at_ms < $1",
+        int(time.time() * 1000) - 90 * 86400 * 1000,
+    )
+
+
+async def fetch_spike_wicks(pool, lookback_ms: int = 30 * 86400 * 1000, limit: int = 500) -> list[dict]:
+    since = int(time.time() * 1000) - lookback_ms
+    rows = await pool.fetch(
+        """
+        SELECT asset, started_at_ms, peak_price, from_price
+        FROM wu.spike_wicks
+        WHERE started_at_ms >= $1
+        ORDER BY started_at_ms DESC
+        LIMIT $2
+        """,
+        since,
+        limit,
+    )
+    out = []
+    for r in rows:
+        out.append(
+            {
+                "asset": r["asset"],
+                "startedAt": int(r["started_at_ms"]),
+                "peak": float(r["peak_price"]),
+                "fromPrice": float(r["from_price"]) if r["from_price"] is not None else None,
+            }
+        )
+    return out
 
 
 async def sync_active_spikes(pool, now_ms: float | None = None) -> dict:

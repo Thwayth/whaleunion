@@ -125,7 +125,7 @@ function Shell() {
       try {
         const res = await fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/market/spikes`);
         const data = await res.json();
-        setSpikes(data.spikes || {}, data.serverTime);
+        setSpikes(data.spikes || {}, data.serverTime, data.wicks || []);
       } catch {}
     };
     pull();

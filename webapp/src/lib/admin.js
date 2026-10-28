@@ -83,10 +83,17 @@ export function clearMove(asset) {
   window.dispatchEvent(new Event("wu-admin"));
 }
 
-import { effectiveMarkPrice, ingestMarketSpikes, ingestSingleSpike, normalizeSpike } from "./marketSpikes.js";
+import {
+  effectiveMarkPrice,
+  ingestMarketSpikes,
+  ingestSingleSpike,
+  ingestSpikeWicks,
+  normalizeSpike,
+} from "./marketSpikes.js";
 
-export function setSpikes(next, serverTime) {
+export function setSpikes(next, serverTime, wicks) {
   ingestMarketSpikes(next, serverTime);
+  if (Array.isArray(wicks)) ingestSpikeWicks(wicks);
   window.dispatchEvent(new Event("wu-admin"));
 }
 
