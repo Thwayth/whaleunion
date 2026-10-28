@@ -83,14 +83,14 @@ export function clearMove(asset) {
   window.dispatchEvent(new Event("wu-admin"));
 }
 
-import { effectiveMarkPrice, ingestMarketSpikes, ingestSingleSpike } from "./marketSpikes.js";
+import { effectiveMarkPrice, ingestMarketSpikes, ingestSingleSpike, normalizeSpike } from "./marketSpikes.js";
 
-export function setSpikes(next) {
-  ingestMarketSpikes(next);
+export function setSpikes(next, serverTime) {
+  ingestMarketSpikes(next, serverTime);
   window.dispatchEvent(new Event("wu-admin"));
 }
 
-export { ingestSingleSpike };
+export { ingestSingleSpike, normalizeSpike };
 
 export function spikePrice(asset, basePrice, now = Date.now()) {
   return effectiveMarkPrice(asset, basePrice, now);

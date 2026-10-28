@@ -29,6 +29,7 @@ export function depthMark(depth) {
 export function tickLastCandle(candles, price, tfId) {
   if (!candles?.length || !(price > 0)) return candles;
   const last = candles[candles.length - 1];
+  if (last.spikeLock != null && last.spikeSettled === false) return candles;
   const rel = Math.max(Math.abs(last.c) * 0.00006, 1e-8);
   if (Math.abs(price - last.c) < rel && price <= last.h + rel && price >= last.l - rel) return candles;
   let h = Math.max(last.h, price);
@@ -46,7 +47,12 @@ export function tickLastCandle(candles, price, tfId) {
  * Возвращает prev, если ничего не изменилось (меньше ре-рендеров).
  */
 export function mergeLastWithSpikePreserve(prevLast, incomingLast) {
-  if (!prevLast?.spikeLock || !incomingLast) return incomingLast;
+  if (!incomingLast) return incomingLast;
+  const hasWick =
+    prevLast?.spikeLock != null ||
+    prevLast?.spikeWickHigh != null ||
+    prevLast?.spikeWickLow != null;
+  if (!hasWick) return incomingLast;
   const h = Math.max(incomingLast.h, prevLast.spikeWickHigh ?? prevLast.h);
   const l = Math.min(incomingLast.l, prevLast.spikeWickLow ?? prevLast.l);
   if (
@@ -68,12 +74,20 @@ export function mergeLastWithSpikePreserve(prevLast, incomingLast) {
 }
 
 /** Пролив админа: во время — close на тейк; после — close рынок, фитиль к тейку сохраняется. */
+function spikeUntil(spike) {
+  let u = Number(spike?.until);
+  if (!Number.isFinite(u) || u <= 0) return 0;
+  if (u < 1e11) u *= 1000;
+  return u;
+}
+
 export function applySpikeToCandles(candles, spike, marketPrice) {
   if (!candles?.length || !spike) return candles;
   const to = Number(spike.to);
   if (!(to > 0)) return candles;
   const now = Date.now();
-  const active = now <= spike.until;
+  const until = spikeUntil(spike);
+  const active = until > 0 && now <= until;
   const last = candles[candles.length - 1];
   const from = Number(spike.fromPrice) > 0 ? Number(spike.fromPrice) : last.c;
   const close = active ? to : marketPrice > 0 ? marketPrice : last.c;

@@ -38,9 +38,6 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [levelConfirm, setLevelConfirm] = useState(null);
   const [dockTab, setDockTab] = useState("positions");
-  const [spikeRev, setSpikeRev] = useState(0);
-
-  useEffect(() => subscribeMarketSpikes(() => setSpikeRev((n) => n + 1)), []);
   const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
   const demo = demoProp ?? isDemoMode();
   const markPxEarly = bookMark ?? lastPrice ?? pair?.price ?? 0;

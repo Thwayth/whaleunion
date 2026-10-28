@@ -136,7 +136,18 @@ export default function AdminScreen({ onBack, notify }) {
       notify("Сервер не вернул spike");
       return;
     }
-    ingestSingleSpike(data.spike);
+    const stored = ingestSingleSpike(data.spike, data.serverTime);
+    console.info("[admin/spike] response", {
+      raw: data.spike,
+      serverTime: data.serverTime,
+      clientNow: Date.now(),
+      stored,
+      untilMs: stored?.until,
+      aliveMs: stored ? stored.until - Date.now() : 0,
+    });
+    if (stored && stored.until <= Date.now()) {
+      notify("Спайк уже истёк на клиенте — проверьте until (ms) и часы");
+    }
     hapticSuccess();
     setSpikeStatus("Пролито");
     notify(`${coin} → ${to} (${SPIKE_MS / 1000} сек)`);

@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { demoCandles } from "../data/markets";
 import { applySpikeToCandles, mergeKlinePoll, tickLastCandle, tfMs } from "../lib/chartMath";
-import { getSpikeForBase, isSpikeActive, subscribeMarketSpikes, anySpikeActive } from "../lib/marketSpikes.js";
+import {
+  getSpikeForBase,
+  getSpikeForCandles,
+  isSpikeActive,
+  subscribeMarketSpikes,
+  anySpikeActive,
+  anyWickSpikePending,
+} from "../lib/marketSpikes.js";
 import { mergeDedupeCandles, findCandleGaps } from "../lib/candleSeriesPrep.js";
 import { sanitizeCandles } from "../lib/chartCandleSanitize";
 import { marketPairKey } from "../lib/chartPair";
@@ -58,6 +65,14 @@ function readMark(liveMark) {
   return liveMark;
 }
 
+function applySpikeTail(candles, pairSnapshot) {
+  const b = pairSnapshot?.base || pairSnapshot?.contractBase;
+  const wSpike = getSpikeForCandles(b);
+  if (!wSpike || !candles?.length) return candles;
+  const m = candles[candles.length - 1].c;
+  return applySpikeToCandles(candles, wSpike, m);
+}
+
 function commitCandles(setCandles, sid, next, status, lastAt, bag) {
   setCandles((prev) => {
     if (next === prev) return prev;
@@ -107,13 +122,20 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
         const bag = bagRef.current;
         if (!bag.hasData || !bag.candles?.length) return;
         const b = base();
-        const spike = getSpikeForBase(b);
+        const spike = getSpikeForCandles(b);
         const active = isSpikeActive(b);
         let mark = m;
         if (active && spike) mark = Number(spike.to);
-        if (!(mark > 0) && !active) return;
-        let next = mark > 0 ? tickLastCandle(bag.candles, mark, tfId) : bag.candles;
-        if (spike) next = applySpikeToCandles(next, spike, m);
+        if (!(mark > 0) && !spike) return;
+        let next = bag.candles;
+        if (active && spike) {
+          next = applySpikeToCandles(next, spike, m);
+        } else if (mark > 0) {
+          next = tickLastCandle(bag.candles, mark, tfId);
+          if (spike) next = applySpikeToCandles(next, spike, m);
+        } else if (spike) {
+          next = applySpikeToCandles(next, spike, m);
+        }
         if (next === bag.candles) return;
         const t = Date.now();
         commitCandles(setCandles, sid, next, "connected", t, bag);
@@ -128,7 +150,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       setSpikeTick((n) => n + 1);
       tick();
     });
-    const intervalMs = anySpikeActive() ? 50 : TICK_MS;
+    const intervalMs = anySpikeActive() || anyWickSpikePending() ? 50 : TICK_MS;
     const id = setInterval(tick, intervalMs);
     return () => {
       unsub();
@@ -184,6 +206,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
             } else {
               next = mergeKlinePoll(prev, list);
             }
+            next = applySpikeTail(next, pairRef.current);
             if (next === prev) return prev;
             b.candles = next;
             b.hasData = true;

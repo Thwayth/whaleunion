@@ -1,6 +1,9 @@
 /** Серверные проливы цены — общий кэш для графика и админки. */
 
 const spikes = {};
+/** Фитиль на графике после пролива (терминал часто монтируется уже после 0.7 с). */
+const wickByBase = {};
+const WICK_GRACE_MS = 120_000;
 const listeners = new Set();
 const endTimers = new Map();
 
@@ -14,19 +17,63 @@ function emit() {
   });
 }
 
-function normBase(base) {
-  const b = String(base || "").toUpperCase();
-  if (b.startsWith("1000") && b.length > 4) return b.slice(4);
+export function normSpikeBase(base) {
+  let b = String(base || "").toUpperCase().trim();
+  if (b.endsWith("USDT") && b.length > 4) b = b.slice(0, -4);
+  if (b.startsWith("1000") && b.length > 4) b = b.slice(4);
   return b;
 }
 
-function untilMs(spike) {
-  const u = spike?.until;
-  const n = typeof u === "number" ? u : Number(u);
-  return Number.isFinite(n) ? n : 0;
+function normBase(base) {
+  return normSpikeBase(base);
 }
 
-function spikeAlive(spike, now = Date.now()) {
+export function untilMs(spike) {
+  const u = spike?.until;
+  let n = typeof u === "number" ? u : Number(u);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  if (n < 1e11) n *= 1000;
+  return n;
+}
+
+function durationMs(spike) {
+  const d = Number(spike?.durationMs);
+  return Number.isFinite(d) && d > 0 ? d : 700;
+}
+
+/** Привязка until к часам клиента (сервер и телефон могут расходиться). */
+export function normalizeSpike(spike, serverTime) {
+  if (!spike?.asset) return null;
+  const asset = String(spike.asset).toUpperCase();
+  const dur = durationMs(spike);
+  const now = Date.now();
+  const st = Number(serverTime);
+  let until = untilMs(spike);
+  if (Number.isFinite(st) && st > 0) {
+    const remaining = Math.min(dur + 2000, Math.max(0, until - st));
+    if (remaining > 0) until = now + remaining;
+    else until = now - 1;
+  } else {
+    until = now + dur;
+  }
+  const startedAt = until - dur;
+  return {
+    ...spike,
+    asset,
+    to: Number(spike.to),
+    fromPrice: spike.fromPrice != null ? Number(spike.fromPrice) : spike.fromPrice,
+    durationMs: dur,
+    startedAt: Number(spike.startedAt) > 0 ? Number(spike.startedAt) : startedAt,
+    until,
+  };
+}
+
+function rememberWick(spike) {
+  const key = normBase(spike.asset);
+  wickByBase[key] = { spike, until: Date.now() + WICK_GRACE_MS };
+}
+
+export function spikeAlive(spike, now = Date.now()) {
   return Boolean(spike && now <= untilMs(spike));
 }
 
@@ -39,23 +86,30 @@ function scheduleEnd(asset, until) {
     setTimeout(() => {
       endTimers.delete(asset);
       emit();
-    }, delay + 5),
+    }, delay + 8),
   );
+}
+
+function storeSpike(spike, serverTime) {
+  const normalized = normalizeSpike(spike, serverTime);
+  if (!normalized) return null;
+  spikes[normalized.asset] = normalized;
+  rememberWick(normalized);
+  scheduleEnd(normalized.asset, untilMs(normalized));
+  return normalized;
 }
 
 /**
  * Слияние с сервером: не затираем локальный активный спайк пустым poll
  * (гонка: POST + ingestSingleSpike vs старый GET с {}).
  */
-export function ingestMarketSpikes(next) {
+export function ingestMarketSpikes(next, serverTime) {
   const incoming = next || {};
   const now = Date.now();
 
   for (const [asset, spike] of Object.entries(incoming)) {
     if (!spike) continue;
-    spikes[asset] = spike;
-    const u = untilMs(spike);
-    if (u) scheduleEnd(asset, u);
+    storeSpike({ ...spike, asset: spike.asset || asset }, serverTime);
   }
 
   for (const key of Object.keys(spikes)) {
@@ -66,19 +120,16 @@ export function ingestMarketSpikes(next) {
   emit();
 }
 
-export function ingestSingleSpike(spike) {
-  if (!spike?.asset) return;
-  const asset = String(spike.asset).toUpperCase();
-  spikes[asset] = { ...spike, asset };
-  const u = untilMs(spike);
-  if (u) scheduleEnd(asset, u);
-  emit();
+export function ingestSingleSpike(spike, serverTime) {
+  const stored = storeSpike(spike, serverTime);
+  if (stored) emit();
+  return stored;
 }
 
 export function getSpikeForBase(base) {
   const raw = String(base || "").toUpperCase();
   const b = normBase(raw);
-  const candidates = [raw, b, `1000${b}`];
+  const candidates = [raw, b, `${b}USDT`, `1000${b}`];
   for (const k of candidates) {
     const s = spikes[k];
     if (spikeAlive(s)) return s;
@@ -89,6 +140,20 @@ export function getSpikeForBase(base) {
     if (normBase(a) === b || a === raw || a === b) return s;
   }
   return null;
+}
+
+/** Активный пролив или недавний (для фитиля на последней свече). */
+export function getSpikeForCandles(base) {
+  const active = getSpikeForBase(base);
+  if (active) return active;
+  const b = normBase(base);
+  const rec = wickByBase[b];
+  if (!rec || Date.now() > rec.until) return null;
+  return rec.spike;
+}
+
+export function anyWickSpikePending(now = Date.now()) {
+  return Object.values(wickByBase).some((r) => r && now <= r.until);
 }
 
 export function subscribeMarketSpikes(fn) {
