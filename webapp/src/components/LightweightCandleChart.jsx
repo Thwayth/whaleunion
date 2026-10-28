@@ -414,6 +414,7 @@ function LightweightCandleChart({
       const resetPriceScale = () => {
         try {
           chart.priceScale("right").applyOptions({ autoScale: true, scaleMargins: { top: 0.15, bottom: 0.2 } });
+          chart.timeScale().fitContent();
           applyLiveDefaults(chart);
         } catch {
           /* ignore */

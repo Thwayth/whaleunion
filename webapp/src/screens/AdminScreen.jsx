@@ -7,7 +7,7 @@ import { getInitData, hapticSuccess } from "../lib/telegram";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const SPIKE_MS = 700;
-const POOL_TOP = 24;
+const MEME_CAP = 350;
 
 function flattenFuturesPool(data) {
   const fut = data?.futures;
@@ -58,8 +58,13 @@ export default function AdminScreen({ onBack, notify }) {
 
   const filteredPool = useMemo(() => {
     const q = poolSearch.trim().toUpperCase();
-    if (!q) return pool.slice(0, POOL_TOP);
-    return pool.filter((p) => p.base.includes(q) || (p.symbol || "").includes(q)).slice(0, 40);
+    if (q) {
+      return pool.filter((p) => p.base.includes(q) || (p.symbol || "").includes(q) || (p.name || "").toUpperCase().includes(q)).slice(0, 80);
+    }
+    const majors = pool.filter((p) => p.group === "major");
+    const majorSet = new Set(majors.map((p) => p.base));
+    const meme = pool.filter((p) => !majorSet.has(p.base)).slice(0, MEME_CAP);
+    return [...majors, ...meme];
   }, [pool, poolSearch]);
 
   const [userId, setUserId] = useState("");
@@ -165,9 +170,9 @@ export default function AdminScreen({ onBack, notify }) {
             value={poolSearch}
             placeholder="Поиск: BTC, PEPE…"
             onChange={(e) => setPoolSearch(e.target.value)}
-            hint={poolLoading ? "Загрузка пула…" : `Топ ${POOL_TOP} по объёму или поиск`}
+            hint={poolLoading ? "Загрузка пула…" : `Все основные + мем (до ${MEME_CAP}) или поиск`}
           />
-          <div className="grid max-h-40 grid-cols-4 gap-1.5 overflow-y-auto">
+          <div className="grid max-h-52 grid-cols-4 gap-1.5 overflow-y-auto sm:grid-cols-5">
             {filteredPool.map((item) => (
               <button
                 key={item.base}

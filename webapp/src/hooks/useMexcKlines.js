@@ -17,7 +17,7 @@ import {
   anyWickSpikePending,
 } from "../lib/marketSpikes.js";
 import { mergeDedupeCandles, findCandleGaps } from "../lib/candleSeriesPrep.js";
-import { sanitizeCandles } from "../lib/chartCandleSanitize";
+import { candlesPlausibleForPair, sanitizeCandles } from "../lib/chartCandleSanitize";
 import { marketPairKey } from "../lib/chartPair";
 
 export { marketPairKey };
@@ -57,8 +57,14 @@ async function fetchKlines(pair, tfId, kind, extra = {}) {
   return res.json();
 }
 
-function readCache(sid) {
-  return SERIES_CACHE.get(sid) || null;
+function readCache(sid, pairSnapshot) {
+  const row = SERIES_CACHE.get(sid);
+  if (!row?.candles?.length) return row;
+  if (!candlesPlausibleForPair(row.candles, pairSnapshot)) {
+    SERIES_CACHE.delete(sid);
+    return null;
+  }
+  return row;
 }
 
 function writeCache(sid, candles, status, lastAt) {
@@ -104,7 +110,8 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
   const pairRef = useRef(pairSnapshot);
   pairRef.current = pairSnapshot;
 
-  const cached = sid ? readCache(sid) : null;
+  const cached = sid ? readCache(sid, pairSnapshot) : null;
+  const [boundSid, setBoundSid] = useState(sid);
   const [candles, setCandles] = useState(() => cached?.candles ?? []);
   const [status, setStatus] = useState(() => (cached?.candles?.length ? cached.status : "loading"));
   const [lastAt, setLastAt] = useState(() => cached?.lastAt ?? null);
@@ -137,7 +144,9 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     bag.lastPairKey = pairKey;
     bag.loadingOlder = false;
 
-    const fromCache = readCache(sid);
+    const snap = pairRef.current;
+    const fromCache = readCache(sid, snap);
+    setBoundSid(sid);
     if (fromCache?.candles?.length) {
       bag.candles = fromCache.candles;
       bag.hasData = true;
@@ -153,7 +162,7 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
       setStatus("loading");
       setLastAt(null);
     }
-    setHasMoreHistory(Boolean(pairRef.current?.fromMexc));
+    setHasMoreHistory(Boolean(snap?.fromMexc));
   }, [sid, pairKey]);
 
   useEffect(() => {
@@ -229,17 +238,29 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
         if (epoch !== bagRef.current.seriesEpoch) return;
         const list = sanitizeCandles(Array.isArray(data?.candles) ? data.candles : []);
         const t = data.serverTime || Date.now();
+        const snap = pairRef.current;
+        if (list.length && !candlesPlausibleForPair(list, snap)) {
+          console.warn("[useMexcKlines] kline price mismatch", snap?.base, list[list.length - 1]?.c, snap?.price);
+          return;
+        }
         if (list.length) {
           setCandles((prev) => {
             const b = bagRef.current;
+            if (b.boundSid !== sid || b.lastPairKey !== pairKey) return prev;
             let next;
-            if (!prev.length || fullHistory || !b.historyLoaded) {
-              next = applyAllSpikeEffects(list, pairRef.current, tfId);
+            const canMerge =
+              prev.length &&
+              !fullHistory &&
+              b.historyLoaded &&
+              candlesPlausibleForPair(prev, snap);
+            if (!canMerge) {
+              next = applyAllSpikeEffects(list, snap, tfId);
               b.historyLoaded = true;
             } else {
               next = mergeKlinePoll(prev, list);
             }
-            next = applyAllSpikeEffects(next, pairRef.current, tfId);
+            next = applyAllSpikeEffects(next, snap, tfId);
+            if (!candlesPlausibleForPair(next, snap)) return prev.length ? prev : [];
             if (next === prev) return prev;
             b.candles = next;
             b.hasData = true;
@@ -322,8 +343,10 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
     return () => clearInterval(id);
   }, [lastAt, status]);
 
-  const boundOk = bagRef.current.boundSid === sid;
-  const safeCandles = boundOk && Array.isArray(candles) ? candles : [];
+  const boundOk = boundSid === sid && bagRef.current.boundSid === sid;
+  const snap = pairRef.current;
+  const plausible = candlesPlausibleForPair(candles, snap);
+  const safeCandles = boundOk && plausible && Array.isArray(candles) ? candles : [];
   const lastClose = safeCandles.length ? safeCandles[safeCandles.length - 1].c : null;
   const showEmpty = safeCandles.length === 0 && status === "loading";
   const loadingTf = status === "loading" && safeCandles.length > 0;
