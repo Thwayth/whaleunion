@@ -189,7 +189,7 @@ async def cmd_credit(message: Message, bot: Bot) -> None:
 @router.message(Command("wallets"))
 async def cmd_wallets(message: Message) -> None:
     status = await wallet.treasury_status()
-    src_label = {"db": "админка", "env": ".env", "missing": "не задан"}
+    src_label = {"db": "админка", "env": ".env", "default": "по умолчанию", "missing": "не задан"}
     lines = []
     for n in status["networks"]:
         addr = n["address"] or "—"
@@ -210,7 +210,7 @@ async def cmd_setwallet(message: Message) -> None:
     parts = (message.text or "").split(maxsplit=2)
     usage = (
         "Формат: <code>/setwallet СЕТЬ АДРЕС</code>\n"
-        "Сети: trc20, bep20, erc20, sol\n"
+        "Сети: trc20, bep20, erc20, sol, btc\n"
         "Пример: <code>/setwallet trc20 TYourTronUsdtAddress</code>"
     )
     if len(parts) < 3:

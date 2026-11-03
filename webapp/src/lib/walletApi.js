@@ -97,14 +97,16 @@ const ADDRESS_RE = {
   erc20: /^0x[0-9a-fA-F]{40}$/,
   trc20: /^T[1-9A-HJ-NP-Za-km-z]{33}$/,
   sol: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
+  btc: /^(bc1[02-9ac-hj-np-z]{11,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/,
 };
 export const validAddress = (network, address) => Boolean(ADDRESS_RE[network]?.test(address.trim()));
 
 export const NETWORKS = {
-  trc20: { short: "TRC20", title: "USDT TRC20", chain: "TRON" },
-  bep20: { short: "BEP20", title: "USDT BEP20", chain: "BNB Smart Chain" },
-  erc20: { short: "ERC20", title: "USDT ERC20", chain: "Ethereum" },
-  sol: { short: "Solana", title: "USDT Solana", chain: "Solana" },
+  trc20: { short: "TRC20", title: "USDT TRC20", chain: "TRON", asset: "USDT" },
+  bep20: { short: "BEP20", title: "USDT BEP20", chain: "BNB Smart Chain", asset: "USDT" },
+  erc20: { short: "ERC20", title: "USDT ERC20", chain: "Ethereum", asset: "USDT" },
+  sol: { short: "Solana", title: "USDT Solana", chain: "Solana", asset: "USDT / SOL" },
+  btc: { short: "BTC", title: "Bitcoin", chain: "Bitcoin", asset: "BTC" },
   gateway: { short: "XMR", title: "Пополнение → XMR", chain: "NOWPayments" },
 };
 

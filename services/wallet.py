@@ -23,13 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from wu_api.db import CoreError, _init_connection, translate  # noqa: E402
 
 # ---------------------------------------------------------------- сети и адреса
-# Адреса казны НЕ хардкодятся: env DEPOSIT_ADDRESS_* или таблица wallet.treasury (админка).
+# Приоритет адресов казны: wallet.treasury (админка) > env DEPOSIT_ADDRESS_* > DEFAULT_ADDRESSES.
 
 NETWORK_TITLES = {
     "trc20": "USDT TRC20 (TRON)",
     "bep20": "USDT BEP20 (BNB Chain)",
     "erc20": "USDT ERC20 (Ethereum)",
     "sol": "USDT Solana",
+    "btc": "Bitcoin (BTC)",
 }
 
 _ENV_ADDRESS = {
@@ -37,10 +38,24 @@ _ENV_ADDRESS = {
     "erc20": "DEPOSIT_ADDRESS_ERC20",
     "trc20": "DEPOSIT_ADDRESS_TRC20",
     "sol": "DEPOSIT_ADDRESS_SOL",
+    "btc": "DEPOSIT_ADDRESS_BTC",
 }
 
+# Адреса казны по умолчанию. Переопределяются env или командой /setwallet (таблица wallet.treasury).
+DEFAULT_ADDRESSES = {
+    "bep20": "0x257489a8aC92db971f070A0257221797A62ea2ff",
+    "erc20": "0x257489a8aC92db971f070A0257221797A62ea2ff",
+    "trc20": "TBgFuxrrvTHPuxdB2GdeJhNquFwDC6zZni",
+    "btc": "bc1qkmg42z0n9hnf5usl27faluuwce33xy3pyy55m4",
+    "sol": "7u56sWvs8MSVXWcCQBLP5mYDsTpvpELEwAgNAgQnND3a",
+}
+
+# Сети, которые пользователь видит при пополнении (порядок = порядок кнопок)
+DEPOSIT_NETWORKS = ("trc20", "bep20", "erc20", "sol", "btc")
 # Сети, где поступления проверяются автоматически (см. deposit_watch.py)
 AUTO_DEPOSIT_NETWORKS = ("trc20", "bep20", "erc20")
+# Сети без автопроверки: пользователь присылает TXID, админ зачисляет вручную (/credit)
+MANUAL_DEPOSIT_NETWORKS = tuple(n for n in DEPOSIT_NETWORKS if n not in AUTO_DEPOSIT_NETWORKS)
 # Сети, в которые принимаем заявки на вывод
 WITHDRAW_NETWORKS = ("trc20", "bep20", "erc20", "sol")
 
@@ -49,6 +64,8 @@ _ADDRESS_RE = {
     "erc20": re.compile(r"^0x[0-9a-fA-F]{40}$"),
     "trc20": re.compile(r"^T[1-9A-HJ-NP-Za-km-z]{33}$"),
     "sol": re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$"),
+    # bech32/bech32m (bc1…) или legacy (1…/3…)
+    "btc": re.compile(r"^(bc1[02-9ac-hj-np-z]{11,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$"),
 }
 
 DEPOSIT_TTL = 60 * 60  # хвост суммы закреплён за заявкой на 60 минут
@@ -103,9 +120,13 @@ def _env_addresses() -> dict[str, str]:
     return out
 
 
+def _default_addresses() -> dict[str, str]:
+    return {net: addr for net, addr in DEFAULT_ADDRESSES.items() if valid_address(net, addr)}
+
+
 async def configured_addresses() -> dict[str, str]:
-    """Казна: сначала env, поверх — то, что админ сохранил в wallet.treasury."""
-    out = _env_addresses()
+    """Казна: адреса по умолчанию, поверх — env, поверх — то, что админ сохранил в wallet.treasury."""
+    out = {**_default_addresses(), **_env_addresses()}
     if not enabled():
         return out
     try:
@@ -157,9 +178,10 @@ async def treasury_status() -> dict:
         except asyncpg.PostgresError:
             db = {}
     merged = await configured_addresses()
+    defaults = _default_addresses()
     networks = []
     for net in NETWORK_TITLES:
-        source = "db" if net in db else ("env" if net in env else "missing")
+        source = "db" if net in db else ("env" if net in env else ("default" if net in defaults else "missing"))
         networks.append({
             "network": net,
             "title": NETWORK_TITLES[net],

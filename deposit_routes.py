@@ -73,17 +73,25 @@ async def deposit_status(deposit_id: int, tg: int = Depends(telegram_id)):
 
 
 class ClaimIn(BaseModel):
-    network: str = Field(pattern="^(bep20|erc20|trc20)$")
-    tx: str = Field(min_length=16, max_length=80)
+    network: str = Field(pattern="^(bep20|erc20|trc20|sol|btc)$")
+    tx: str = Field(min_length=16, max_length=128)
 
 
 @router.post("/api/deposit/claim")
 async def claim_deposit(body: ClaimIn, tg: int = Depends(telegram_id)):
+    tx = body.tx.strip()
+    if body.network in wallet.MANUAL_DEPOSIT_NETWORKS:
+        # Сети без автопроверки (BTC, Solana): уведомляем админа, он зачисляет вручную
+        from handlers.wallet import notify_manual_deposit_claim
+        address = (await wallet.configured_addresses()).get(body.network, "")
+        await notify_manual_deposit_claim(tg, body.network, tx, address)
+        return {"status": "manual", "network": body.network, "tx": tx,
+                "message": "Заявка отправлена. Зачислим после подтверждения перевода."}
     from deposit_watch import find_tx
-    amount = await find_tx(body.network, body.tx.strip())
+    amount = await find_tx(body.network, tx)
     if amount is None:
         raise HTTPException(404, "Перевод на наш адрес не найден. Проверьте сеть и TXID")
-    dep = await wallet.claim_tx(tg, body.network, body.tx.strip(), amount)
+    dep = await wallet.claim_tx(tg, body.network, tx, amount)
     from services.paper_sync import credit_usdt
 
     await credit_usdt(tg, amount, f"deposit:{dep['id']}")
@@ -102,6 +110,7 @@ class TreasuryIn(BaseModel):
     erc20: str | None = None
     trc20: str | None = None
     sol: str | None = None
+    btc: str | None = None
     xmr: str | None = None
 
 
@@ -163,7 +172,7 @@ async def get_deposit_wallets(_admin: int = Depends(admin_id)):
 @router.put("/api/admin/deposit-wallets")
 async def put_deposit_wallets(body: TreasuryIn, admin: int = Depends(admin_id)):
     saved = []
-    for net in ("bep20", "erc20", "trc20", "sol"):
+    for net in ("bep20", "erc20", "trc20", "sol", "btc"):
         value = getattr(body, net)
         if value is None or not str(value).strip():
             continue
@@ -196,7 +205,12 @@ async def wallet_overview(offset: int = 0, limit: int = 20, tg: int = Depends(te
         "withdraw": {"min": _money(wallet.RULES.min_amount),
                      "fees": {n: _money(f) for n, f in wallet.RULES.fees.items()}},
         "history": {"total": int(h["total"]), "items": items},
-        "networks": {"deposit": list(wallet.AUTO_DEPOSIT_NETWORKS), "withdraw": list(wallet.WITHDRAW_NETWORKS)},
+        "networks": {
+            "deposit": list(wallet.DEPOSIT_NETWORKS),
+            "auto": list(wallet.AUTO_DEPOSIT_NETWORKS),
+            "manual": list(wallet.MANUAL_DEPOSIT_NETWORKS),
+            "withdraw": list(wallet.WITHDRAW_NETWORKS),
+        },
     }
 
 

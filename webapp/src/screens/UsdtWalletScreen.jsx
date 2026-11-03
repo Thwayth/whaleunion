@@ -18,8 +18,10 @@ import {
   when,
 } from "../lib/walletApi";
 import { usePaper } from "../paper/PaperContext";
+import { DEPOSIT_NETWORKS, FALLBACK_DEPOSIT_ADDRESSES, MANUAL_DEPOSIT_NETWORKS } from "../lib/depositWallets";
 
 const PAGE = 20;
+const DEFAULT_DEPOSIT_NETWORKS = DEPOSIT_NETWORKS.map((n) => n.id);
 
 const STATUS = {
   deposit: {
@@ -391,29 +393,42 @@ function GatewayDeposit({ open, onClose, notify, resumeId }) {
   );
 }
 
-function DirectUsdtDeposit({ open, onClose, networks, notify }) {
+function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) {
   const [net, setNet] = useState(networks[0] || "trc20");
   const [info, setInfo] = useState(null);
   const [qr, setQr] = useState("");
   const [tx, setTx] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const manual = (manualNetworks || MANUAL_DEPOSIT_NETWORKS).includes(net);
+  const meta = DEPOSIT_NETWORKS.find((n) => n.id === net);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setInfo(null);
     setQr("");
+    let cancelled = false;
+    const show = (data) => {
+      if (cancelled) return;
+      setInfo(data);
+      if (data?.address) {
+        QRCode.toDataURL(data.address, { width: 320, margin: 1, color: { dark: "#111111", light: "#ffffff" } })
+          .then((url) => !cancelled && setQr(url))
+          .catch(() => setQr(""));
+      }
+    };
     walletApi.depositAddress(net)
-      .then((data) => {
-        setInfo(data);
-        if (data?.address) {
-          QRCode.toDataURL(data.address, { width: 320, margin: 1, color: { dark: "#111111", light: "#ffffff" } })
-            .then(setQr)
-            .catch(() => setQr(""));
-        }
-      })
-      .catch((e) => setError(e.message));
+      .then(show)
+      .catch((e) => {
+        // API недоступен — показываем адрес казны из сборки, чтобы пополнение не блокировалось
+        const fallback = FALLBACK_DEPOSIT_ADDRESSES[net];
+        if (fallback) show({ network: net, address: fallback, fallback: true });
+        else setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, net]);
 
   async function claim() {
@@ -423,7 +438,8 @@ function DirectUsdtDeposit({ open, onClose, networks, notify }) {
     try {
       const dep = await walletApi.claimTx(net, tx.trim());
       hapticSuccess();
-      notify(`Зачислено ${usdt(dep.amount)} USDT`);
+      if (dep.status === "manual") notify(dep.message || "Заявка отправлена, зачислим после подтверждения");
+      else notify(`Зачислено ${usdt(dep.amount)} USDT`);
       setTx("");
       onClose();
     } catch (e) {
@@ -440,7 +456,7 @@ function DirectUsdtDeposit({ open, onClose, networks, notify }) {
           <button
             key={n}
             type="button"
-            onClick={() => setNet(n)}
+            onClick={() => { setNet(n); setError(null); }}
             className={`rounded-2xl border py-2.5 text-sm ${net === n ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-300"}`}
           >
             {NETWORKS[n]?.short || n}
@@ -453,27 +469,32 @@ function DirectUsdtDeposit({ open, onClose, networks, notify }) {
         <p className="text-center text-sm text-slate-500">{error || "Загружаем адрес…"}</p>
       )}
       <div>
-        <div className="mb-1.5 text-xs text-slate-500">Адрес для пополнения</div>
+        <div className="mb-1.5 text-xs text-slate-500">
+          Адрес для пополнения · {NETWORKS[net]?.chain || net}
+        </div>
         <div className="break-all rounded-2xl border border-line bg-ink px-3 py-3 font-mono text-[13px] text-slate-100">
           {info?.address || "—"}
         </div>
       </div>
-      <Button className="w-full bg-[#d7ebe3] text-ink hover:bg-[#d7ebe3]" onClick={() => info?.address && navigator.clipboard.writeText(info.address).then(() => notify("Адрес скопирован"))}>
+      <Button className="w-full bg-[#d7ebe3] text-ink hover:bg-[#d7ebe3]" onClick={() => info?.address && copyText(info.address).then(() => notify("Адрес скопирован"))}>
         Скопировать адрес
       </Button>
       <p className="text-center text-[12px] leading-relaxed text-slate-500">
-        Отправьте любую сумму USDT в сети {NETWORKS[net]?.short}. Заявку создавать не нужно.
+        {manual
+          ? `Отправьте ${NETWORKS[net]?.asset || net} на этот адрес и пришлите TXID ниже. Сумма зачислится в USDT по курсу после подтверждения сети.`
+          : `Отправьте любую сумму USDT в сети ${NETWORKS[net]?.short}. Заявку создавать не нужно.`}
       </p>
+      {meta?.hint && <p className="text-center text-[11px] leading-relaxed text-amber-200/80">{meta.hint}</p>}
       <Field label="Уже перевели? TXID" placeholder="Вставьте hash транзакции" value={tx} onChange={(e) => setTx(e.target.value.trim())} />
       <FormError>{error}</FormError>
       <Button variant="secondary" className="w-full" disabled={busy} onClick={claim}>
-        {busy ? "Проверяем перевод…" : "Зачислить по TXID"}
+        {busy ? (manual ? "Отправляем…" : "Проверяем перевод…") : manual ? "Сообщить о переводе" : "Зачислить по TXID"}
       </Button>
     </Sheet>
   );
 }
 
-function DepositSheet({ open, onClose, networks, notify, resumeId }) {
+function DepositSheet({ open, onClose, networks, manualNetworks, notify, resumeId }) {
   const [mode, setMode] = useState("loading");
 
   useEffect(() => {
@@ -487,7 +508,7 @@ function DepositSheet({ open, onClose, networks, notify, resumeId }) {
 
   if (!open) return null;
   if (mode === "gateway") return <GatewayDeposit open onClose={onClose} notify={notify} resumeId={resumeId} />;
-  if (mode === "direct") return <DirectUsdtDeposit open onClose={onClose} networks={networks} notify={notify} />;
+  if (mode === "direct") return <DirectUsdtDeposit open onClose={onClose} networks={networks} manualNetworks={manualNetworks} notify={notify} />;
   return (
     <Sheet open onClose={onClose} title="Пополнение">
       <p className="text-center text-sm text-slate-500">Загружаем способ пополнения…</p>
@@ -925,7 +946,8 @@ export default function UsdtWalletScreen({ notify }) {
           setDepResumeId(null);
           w.reload();
         }}
-        networks={w.data?.networks?.deposit ?? ["trc20", "bep20", "erc20"]}
+        networks={w.data?.networks?.deposit ?? DEFAULT_DEPOSIT_NETWORKS}
+        manualNetworks={w.data?.networks?.manual ?? MANUAL_DEPOSIT_NETWORKS}
         notify={notify}
         resumeId={depResumeId}
       />

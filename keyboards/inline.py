@@ -102,7 +102,7 @@ def admin_cancel_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-NET_SHORT = {"trc20": "TRC20", "bep20": "BEP20", "erc20": "ERC20", "sol": "Solana", "gateway": "XMR"}
+NET_SHORT = {"trc20": "TRC20", "bep20": "BEP20", "erc20": "ERC20", "sol": "Solana", "btc": "BTC", "gateway": "XMR"}
 
 
 def wallet_kb() -> InlineKeyboardMarkup:

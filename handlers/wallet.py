@@ -567,6 +567,22 @@ async def cb_withdraw_cancel(call: CallbackQuery, callback_data: WalletCB) -> No
     await notify_withdrawal_cancelled(w)
 
 
+async def notify_manual_deposit_claim(tg_id: int, network: str, tx: str, address: str) -> None:
+    """Пользователь прислал TXID в сети без автопроверки (BTC, Solana) — админ зачисляет вручную."""
+    bot = _bot
+    if not bot or not config.admin_id:
+        log.error("Заявка на ручное зачисление (%s, tx %s) не доставлена админу: бот или ADMIN_ID не заданы", network, tx)
+        return
+    await bot.send_message(
+        config.admin_id,
+        f"💰 <b>Пополнение {NET_SHORT.get(network, network)} — проверь и зачисли</b>\n"
+        f"Пользователь id:<code>{tg_id}</code>\n"
+        f"Адрес казны: <code>{escape(address or '—')}</code>\n"
+        f"TXID: <code>{escape(tx)}</code>\n\n"
+        f"Сумму укажи в USDT по курсу:\n<code>/credit {tg_id} СУММА {network} {escape(tx)}</code>",
+    )
+
+
 async def notify_withdrawal_cancelled(w: dict) -> None:
     if config.admin_id and _bot:
         await _bot.send_message(

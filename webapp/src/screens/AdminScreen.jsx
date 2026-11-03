@@ -71,7 +71,7 @@ export default function AdminScreen({ onBack, notify }) {
   const [userId, setUserId] = useState("");
   const [balance, setBalance] = useState("");
   const [rate, setRate] = useState("");
-  const [treasury, setTreasury] = useState({ trc20: "", bep20: "", erc20: "", sol: "", xmr: "" });
+  const [treasury, setTreasury] = useState({ trc20: "", bep20: "", erc20: "", sol: "", btc: "", xmr: "" });
   const [treasuryMeta, setTreasuryMeta] = useState({});
   const [gateway, setGateway] = useState(null);
   const [treasuryBusy, setTreasuryBusy] = useState(false);
@@ -79,7 +79,7 @@ export default function AdminScreen({ onBack, notify }) {
   const loadTreasury = useCallback(async () => {
     try {
       const data = await walletApi.treasury();
-      const next = { trc20: "", bep20: "", erc20: "", sol: "", xmr: "" };
+      const next = { trc20: "", bep20: "", erc20: "", sol: "", btc: "", xmr: "" };
       const meta = {};
       for (const n of data.networks || []) {
         next[n.network] = n.address || "";
@@ -229,19 +229,21 @@ export default function AdminScreen({ onBack, notify }) {
         </section>
 
         <section className="wu-card space-y-3 p-4">
-          <h2 className="text-sm font-semibold text-white">Запасной приём USDT напрямую</h2>
+          <h2 className="text-sm font-semibold text-white">Приём напрямую на кошельки</h2>
           <p className="text-xs leading-relaxed text-slate-400">
-            Если NOWPayments не настроен, Mini App показывает эти адреса. Приватные ключи в приложение не кладём.
+            Если NOWPayments не настроен, Mini App показывает эти адреса. TRC20/BEP20/ERC20 зачисляются автоматически,
+            Solana и BTC — вручную по TXID (/credit). Приватные ключи в приложение не кладём.
           </p>
           {[
             ["trc20", "USDT TRC20 (TRON)", "T…"],
             ["bep20", "USDT BEP20 (BNB Chain)", "0x…"],
             ["erc20", "USDT ERC20 (Ethereum)", "0x…"],
             ["sol", "USDT Solana", "адрес Solana"],
+            ["btc", "Bitcoin (BTC)", "bc1…"],
           ].map(([id, label, ph]) => (
             <Field
               key={id}
-              label={`${label}${treasuryMeta[id] === "env" ? " · из .env" : treasuryMeta[id] === "db" ? " · сохранено" : ""}`}
+              label={`${label}${treasuryMeta[id] === "env" ? " · из .env" : treasuryMeta[id] === "db" ? " · сохранено" : treasuryMeta[id] === "default" ? " · по умолчанию" : ""}`}
               value={treasury[id]}
               placeholder={ph}
               onChange={(e) => setTreasury((s) => ({ ...s, [id]: e.target.value }))}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { DEPOSIT_NETWORKS } from "../lib/depositWallets";
+import { DEPOSIT_NETWORKS, FALLBACK_DEPOSIT_ADDRESSES } from "../lib/depositWallets";
 import { walletApi } from "../lib/walletApi";
 
 function copyText(value) {
@@ -30,7 +30,7 @@ function fallback(value, tg) {
 }
 
 export default function DepositSheet({ open, onClose, onPaid }) {
-  const [net, setNet] = useState("bep20");
+  const [net, setNet] = useState(DEPOSIT_NETWORKS[0].id);
   const [qr, setQr] = useState("");
   const [showQr, setShowQr] = useState(false);
   const [tx, setTx] = useState("");
@@ -42,14 +42,16 @@ export default function DepositSheet({ open, onClose, onPaid }) {
     if (!open) return;
     setAddress("");
     setQr("");
+    const show = (addr) => {
+      setAddress(addr);
+      if (addr) QRCode.toDataURL(addr, { width: 280, margin: 1 }).then(setQr).catch(() => setQr(""));
+    };
     walletApi
       .depositAddress(net)
-      .then((data) => {
-        const addr = data?.address || "";
-        setAddress(addr);
-        if (addr) QRCode.toDataURL(addr, { width: 280, margin: 1 }).then(setQr).catch(() => setQr(""));
-      })
+      .then((data) => show(data?.address || ""))
       .catch((e) => {
+        const fallback = FALLBACK_DEPOSIT_ADDRESSES[net];
+        if (fallback) return show(fallback);
         setAddress("");
         setNote(e.message || "Адрес ещё не настроен");
       });
@@ -74,7 +76,7 @@ export default function DepositSheet({ open, onClose, onPaid }) {
           <button type="button" onClick={onClose} className="rounded-full bg-white/5 px-3 py-1 text-sm text-slate-300">Закрыть</button>
         </div>
 
-        <div className="mb-4 grid grid-cols-4 gap-2">
+        <div className="mb-4 grid grid-cols-5 gap-2">
           {DEPOSIT_NETWORKS.map((n) => (
             <button
               key={n.id}
