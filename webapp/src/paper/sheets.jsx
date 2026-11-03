@@ -2,7 +2,7 @@
 // Каждая: форма → подтверждение → экран успеха. Никаких сетей, адресов и транзакций.
 
 import { useEffect, useMemo, useState } from "react";
-import { Button, Field } from "../components/ui";
+import { Button, Field, Segmented } from "../components/ui";
 import { haptic, hapticSuccess } from "../lib/telegram";
 import { usePaper } from "./PaperContext";
 import {
@@ -423,6 +423,166 @@ export function SwapSheet({ open, onClose, initialFrom = "BTC", initialTo = "USD
           lines={[
             `${fmtAmount(s.result.fromAsset, s.result.fromAmount)} ${s.result.fromAsset} → ${fmtAmount(s.result.toAsset, s.result.toAmount)} ${s.result.toAsset}`,
             "Изменён только портфель",
+          ]}
+          onDone={onClose}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+// ---------- Купить / продать на споте (USDT ↔ монета) ----------
+
+const BUY_COINS = PAPER_ASSETS.map((a) => a.symbol).filter((s) => s !== "USDT");
+
+export function BuySheet({ open, onClose, initialCoin = "BTC", initialSide = "buy" }) {
+  const { run, busy, holdings, now } = usePaper();
+  const s = useSteps(open);
+  const [side, setSide] = useState(initialSide);
+  const [coin, setCoin] = useState(initialCoin === "USDT" ? "BTC" : initialCoin);
+  const [raw, setRaw] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      setSide(initialSide);
+      setCoin(initialCoin === "USDT" ? "BTC" : initialCoin);
+      setRaw("");
+    }
+  }, [open, initialCoin, initialSide]);
+
+  const from = side === "buy" ? "USDT" : coin;
+  const to = side === "buy" ? coin : "USDT";
+  const have = holdings[from] ?? 0;
+  const parsed = parseAmount(raw, from);
+
+  let quote = null;
+  let quoteError = null;
+  try {
+    quote = quoteSwap({ fromAsset: from, toAsset: to, amount: parsed.value || 0, now });
+  } catch (e) {
+    quoteError = e instanceof PaperError ? e.message : "Расчёт недоступен";
+  }
+
+  const formError =
+    quoteError ||
+    (raw
+      ? parsed.error ||
+        (parsed.value > have + 1e-12 ? `Недостаточно ${from}: доступно ${fmtAmount(from, have)}` : null) ||
+        (quote && parsed.value < quote.minFrom ? `Минимум — ${fmtAmount(from, quote.minFrom)} ${from}` : null)
+      : null);
+  const canNext = raw && !formError && quote?.toAmount > 0;
+
+  const confirm = async () => {
+    const r = await run("swap", { fromAsset: from, toAsset: to, amount: parsed.value });
+    if (r.ignored) return;
+    if (!r.ok) {
+      haptic("medium");
+      s.setError(r.error);
+      s.setStep("form");
+      return;
+    }
+    hapticSuccess();
+    s.setResult(r.record);
+    s.setStep("done");
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={side === "buy" ? "Купить" : "Продать"} locked={busy}>
+      {s.step === "form" && (
+        <>
+          <Segmented
+            options={[
+              { id: "buy", label: "Купить", tone: "up" },
+              { id: "sell", label: "Продать", tone: "down" },
+            ]}
+            value={side}
+            onChange={(id) => {
+              setSide(id);
+              setRaw("");
+              s.setError(null);
+            }}
+          />
+          <AssetPicker
+            assets={BUY_COINS}
+            value={coin}
+            onChange={(v) => {
+              setCoin(v);
+              setRaw("");
+              s.setError(null);
+            }}
+            balances={holdings}
+          />
+          <Field
+            label={side === "buy" ? "Потратить USDT" : `Продать ${coin}`}
+            inputMode="decimal"
+            placeholder="0"
+            suffix={from}
+            value={raw}
+            onChange={(e) => {
+              setRaw(cleanInput(e.target.value));
+              s.setError(null);
+            }}
+            error={formError || undefined}
+            hint={`Доступно ${fmtAmount(from, have)} ${from}`}
+            right={
+              <button
+                type="button"
+                onClick={() => setRaw(toInput(from, have))}
+                className="text-xs font-semibold text-accent-soft"
+              >
+                Макс
+              </button>
+            }
+          />
+          <div className="rounded-xl bg-ink/60 px-3 py-2.5 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Получите ≈</span>
+              <span className="font-semibold text-white">
+                {quote && parsed.value ? `${fmtAmount(to, quote.toAmount)} ${to}` : `0 ${to}`}
+              </span>
+            </div>
+            <div className="mt-1.5 flex justify-between">
+              <span className="text-slate-500">Курс</span>
+              <span className="text-slate-200">{quote ? `1 ${coin} ≈ ${fmtUsd(unitPrice(coin, now))} USDT` : "—"}</span>
+            </div>
+            <div className="mt-1.5 flex justify-between">
+              <span className="text-slate-500">Комиссия</span>
+              <span className="text-slate-200">{(SWAP_FEE * 100).toFixed(2).replace(".", ",")}%</span>
+            </div>
+          </div>
+          <FormError>{s.error}</FormError>
+          <Button
+            className="w-full"
+            disabled={!canNext}
+            onClick={() => {
+              haptic("light");
+              s.setStep("confirm");
+            }}
+          >
+            {side === "buy" ? "Купить" : "Продать"}
+          </Button>
+        </>
+      )}
+      {s.step === "confirm" && quote && (
+        <ConfirmBlock
+          title={
+            side === "buy"
+              ? `Купить ≈ ${fmtAmount(to, quote.toAmount)} ${to} за ${fmtAmount(from, parsed.value)} USDT?`
+              : `Продать ${fmtAmount(from, parsed.value)} ${from} за ≈ ${fmtAmount(to, quote.toAmount)} USDT?`
+          }
+          lines={["Монета сразу появится на спотовом балансе.", "Курс пересчитается в момент подтверждения."]}
+          busy={busy}
+          onConfirm={confirm}
+          onBack={() => s.setStep("form")}
+          confirmLabel={side === "buy" ? "Подтвердить покупку" : "Подтвердить продажу"}
+        />
+      )}
+      {s.step === "done" && s.result && (
+        <SuccessView
+          title={side === "buy" ? "Куплено" : "Продано"}
+          lines={[
+            `${fmtAmount(s.result.fromAsset, s.result.fromAmount)} ${s.result.fromAsset} → ${fmtAmount(s.result.toAsset, s.result.toAmount)} ${s.result.toAsset}`,
+            "Баланс спота обновлён",
           ]}
           onDone={onClose}
         />

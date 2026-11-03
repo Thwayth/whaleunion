@@ -454,33 +454,52 @@ async def get_depth(kind: str, base: str, contract_base: str, limit: int = 12) -
     return {"symbol": sym, "asks": asks, "bids": bids, "source": "MEXC"}
 
 
+# Native MEXC contract kline intervals only:
+# Min1, Min5, Min15, Min30, Min60, Hour4, Hour8, Day1, Week1, Month1
 _KLINE_TF_FUTURES = {
     "1m": "Min1",
-    "3m": "Min3",
     "5m": "Min5",
     "15m": "Min15",
     "30m": "Min30",
     "1h": "Min60",
-    "2h": "Hour2",
     "4h": "Hour4",
-    "6h": "Hour6",
-    "12h": "Hour12",
+    "8h": "Hour8",
     "1d": "Day1",
     "1w": "Week1",
 }
+# Native MEXC spot klines: 1m, 5m, 15m, 30m, 60m, 4h, 8h, 1d, 1M, 1W
 _KLINE_TF_SPOT = {
     "1m": "1m",
-    "3m": "3m",
     "5m": "5m",
     "15m": "15m",
     "30m": "30m",
-    "1h": "1h",
-    "2h": "2h",
+    "1h": "60m",
     "4h": "4h",
-    "6h": "6h",
-    "12h": "12h",
+    "8h": "8h",
     "1d": "1d",
-    "1w": "1w",
+    "1w": "1W",
+}
+_KLINE_MS = {
+    "1m": 60_000,
+    "3m": 180_000,
+    "5m": 300_000,
+    "15m": 900_000,
+    "30m": 1_800_000,
+    "1h": 3_600_000,
+    "2h": 7_200_000,
+    "4h": 14_400_000,
+    "6h": 21_600_000,
+    "8h": 28_800_000,
+    "12h": 43_200_000,
+    "1d": 86_400_000,
+    "1w": 604_800_000,
+}
+# TFs MEXC does not serve natively → fetch this native TF, then resample.
+_KLINE_AGG_FROM = {
+    "3m": "1m",
+    "2h": "1h",
+    "6h": "1h",
+    "12h": "4h",
 }
 
 _contract_size_by_base: dict[str, float] = {}
@@ -525,6 +544,42 @@ def _candles_from_spot_kline(rows: list, mult: float = 1.0) -> list[dict]:
     return out
 
 
+def _aggregate_candles(candles: list[dict], bucket_ms: int) -> list[dict]:
+    if not candles or bucket_ms <= 0:
+        return candles
+    buckets: dict[int, dict] = {}
+    order: list[int] = []
+    for c in candles:
+        try:
+            t = int(c["t"])
+            o, h, l, cl = float(c["o"]), float(c["h"]), float(c["l"]), float(c["c"])
+            v = float(c.get("v") or 0.0)
+        except (TypeError, ValueError, KeyError):
+            continue
+        bucket = (t // bucket_ms) * bucket_ms
+        prev = buckets.get(bucket)
+        if prev is None:
+            buckets[bucket] = {"t": bucket, "o": o, "h": h, "l": l, "c": cl, "v": v}
+            order.append(bucket)
+        else:
+            prev["h"] = max(prev["h"], h)
+            prev["l"] = min(prev["l"], l)
+            prev["c"] = cl
+            prev["v"] = float(prev.get("v") or 0.0) + v
+    return [buckets[k] for k in order]
+
+
+def _resolve_kline_interval(kind: str, interval: str) -> tuple[str, str | None]:
+    """Native TF to fetch, and optional TF to resample into."""
+    native = _KLINE_TF_FUTURES if kind == "futures" else _KLINE_TF_SPOT
+    if interval in native:
+        return interval, None
+    src = _KLINE_AGG_FROM.get(interval)
+    if src and src in native:
+        return src, interval
+    return "15m", None
+
+
 async def get_klines(
     kind: str,
     base: str,
@@ -539,10 +594,17 @@ async def get_klines(
     aiohttp = __import__("aiohttp")
     limit = max(20, min(int(limit), 1000))
     m = float(mult) if mult and mult > 0 else 1.0
+    fetch_iv, agg_to = _resolve_kline_interval(kind, interval)
+    fetch_limit = limit
+    if agg_to:
+        src_ms = _KLINE_MS.get(fetch_iv) or 60_000
+        dst_ms = _KLINE_MS.get(agg_to) or src_ms
+        ratio = max(1, int(dst_ms // src_ms))
+        fetch_limit = min(1000, max(limit * ratio, 20))
     async with aiohttp.ClientSession(headers={"User-Agent": "WhaleUnion/1.0"}) as session:
         if kind == "futures":
             sym = f"{contract_base}_USDT"
-            mexc_iv = _KLINE_TF_FUTURES.get(interval, "Min15")
+            mexc_iv = _KLINE_TF_FUTURES.get(fetch_iv, "Min15")
             url = f"https://contract.mexc.com/api/v1/contract/kline/{sym}?interval={mexc_iv}"
             if end_ms is not None:
                 url += f"&end={int(end_ms // 1000)}"
@@ -552,24 +614,22 @@ async def get_klines(
             if not isinstance(raw, dict) or not raw.get("success"):
                 raise RuntimeError("kline unavailable")
             candles = _candles_from_futures_kline(raw.get("data") or {}, m)
-            if end_ms is not None:
-                candles = [c for c in candles if c["t"] < end_ms]
-            if len(candles) > limit:
-                candles = candles[-limit:]
         else:
             sym = f"{base}USDT"
-            spot_iv = _KLINE_TF_SPOT.get(interval, "15m")
-            url = f"https://api.mexc.com/api/v3/klines?symbol={sym}&interval={spot_iv}&limit={limit}"
+            spot_iv = _KLINE_TF_SPOT.get(fetch_iv, "15m")
+            url = f"https://api.mexc.com/api/v3/klines?symbol={sym}&interval={spot_iv}&limit={fetch_limit}"
             if end_ms is not None:
                 url += f"&endTime={int(end_ms - 1)}"
             if start_ms is not None:
                 url += f"&startTime={int(start_ms)}"
             rows = await _fetch_json(session, url)
             candles = _candles_from_spot_kline(rows if isinstance(rows, list) else [], m)
-            if end_ms is not None:
-                candles = [c for c in candles if c["t"] < end_ms]
-            if len(candles) > limit:
-                candles = candles[-limit:]
+        if end_ms is not None:
+            candles = [c for c in candles if c["t"] < end_ms]
+        if agg_to:
+            candles = _aggregate_candles(candles, _KLINE_MS.get(agg_to) or 0)
+        if len(candles) > limit:
+            candles = candles[-limit:]
     return {
         "symbol": sym,
         "interval": interval,

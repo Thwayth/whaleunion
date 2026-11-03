@@ -147,6 +147,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   depthLive,
 }) {
   const [tf, setTf] = useState("15m");
+  const tfUserPickedRef = useRef(false);
   const [tfExtraOpen, setTfExtraOpen] = useState(false);
   const [chartType, setChartType] = useState("candle");
   const [drawHLineMode, setDrawHLineMode] = useState(false);
@@ -176,10 +177,21 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   const chartMark = effectiveMarkPrice(markBase, liveMark > 0 ? liveMark : lastClose > 0 ? lastClose : 0);
 
   useEffect(() => {
+    let cancelled = false;
     loadChartTf().then((saved) => {
+      if (cancelled || tfUserPickedRef.current) return;
       if (saved && TIMEFRAMES.some((t) => t.id === saved)) setTf(saved);
     });
-  }, [pairKey]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const pickTf = useCallback((id) => {
+    tfUserPickedRef.current = true;
+    setTf(id);
+    saveChartTf(id);
+  }, []);
 
   useEffect(() => {
     loadDrawings(seriesKey).then(setUserLines);
@@ -221,10 +233,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           <button
             key={t.id}
             type="button"
-            onClick={() => {
-              setTf(t.id);
-              saveChartTf(t.id);
-            }}
+            onClick={() => pickTf(t.id)}
             className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
             style={{
               background: tf === t.id ? TERMINAL.chip : "transparent",
@@ -248,8 +257,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
                 key={t.id}
                 type="button"
                 onClick={() => {
-                  setTf(t.id);
-                  saveChartTf(t.id);
+                  pickTf(t.id);
                   setTfExtraOpen(false);
                 }}
                 className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
@@ -297,7 +305,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
         ) : null}
         <div className={loadingTf ? "opacity-80 transition-opacity" : ""}>
           <CandleChart
-            key={`${pairKey}:${pairPriceTick(pair)}`}
+            key={`${pairKey}:${pairPriceTick(pair)}:${tf}`}
             candles={candles}
             tfId={tf}
             tickSize={pairPriceTick(pair)}

@@ -236,7 +236,6 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
         const snap = pairRef.current;
         if (list.length && !candlesPlausibleForPair(list, snap)) {
           console.warn("[useMexcKlines] kline price mismatch", snap?.base, list[list.length - 1]?.c, snap?.price);
-          return;
         }
         if (list.length) {
           setCandles((prev) => {
@@ -255,6 +254,9 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
               next = mergeKlinePoll(prev, list);
             }
             next = applyAllSpikeEffects(next, snap, tfId);
+            if (!candlesPlausibleForPair(next, snap)) {
+              next = clampCandlesToPair(next, snap);
+            }
             if (!candlesPlausibleForPair(next, snap)) return prev.length ? prev : [];
             if (next === prev) return prev;
             b.candles = next;

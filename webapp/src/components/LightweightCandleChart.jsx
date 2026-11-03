@@ -154,6 +154,7 @@ function LightweightCandleChart({
   const historyBusyRef = useRef(false);
   const lastDataLenRef = useRef(0);
   const lastTailTimeRef = useRef(null);
+  const lastPushedTfRef = useRef(tfId);
   const clickHandlerRef = useRef(null);
   const tfIdRef = useRef(tfId);
   tfIdRef.current = tfId;
@@ -404,7 +405,23 @@ function LightweightCandleChart({
 
   const pushMainData = useCallback(
     (chart, main, forceFull = false) => {
-      if (!main || !lwcBars.length) return;
+      if (!main) return;
+      if (lastPushedTfRef.current !== tfId) {
+        forceFull = true;
+        lastPushedTfRef.current = tfId;
+        lastDataLenRef.current = 0;
+        lastTailTimeRef.current = null;
+      }
+      if (!lwcBars.length) {
+        try {
+          main.setData([]);
+        } catch {
+          /* ignore */
+        }
+        lastDataLenRef.current = 0;
+        lastTailTimeRef.current = null;
+        return;
+      }
       const tailTime = lwcBars[lwcBars.length - 1]?.time;
       const prevLen = lastDataLenRef.current;
       const tailTick = !forceFull && lwcBars.length === prevLen && tailTime === lastTailTimeRef.current;
@@ -490,7 +507,7 @@ function LightweightCandleChart({
           minBarSpacing: 1,
           fixLeftEdge: false,
           fixRightEdge: false,
-          lockVisibleTimeRangeOnResize: true,
+          lockVisibleTimeRangeOnResize: false,
           shiftVisibleRangeOnNewBar: true,
           timeVisible: true,
           secondsVisible: false,

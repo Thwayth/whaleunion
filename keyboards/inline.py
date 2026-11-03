@@ -2,7 +2,7 @@
 Inline-клавиатуры WhaleUnion.
 """
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardMarkup, WebAppInfo
+from aiogram.types import InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import config
@@ -17,15 +17,56 @@ class AdminCB(CallbackData, prefix="adm"):
     user_id: int
 
 
+class WalletCB(CallbackData, prefix="wal"):
+    action: str
+    net: str = ""
+    id: int = 0
+    page: int = 0
+
+
+class WdAdminCB(CallbackData, prefix="wda"):
+    action: str
+    id: int
+
+
+WALLET_BTN = "💳 Кошелёк"
+DEPOSIT_BTN = "➕ Пополнить"
+WITHDRAW_BTN = "➖ Вывести"
+HISTORY_BTN = "📜 История"
+SUPPORT_BTN = "💬 Поддержка"
+MENU_BTN = "🏠 Меню"
+
+REPLY_MENU_TEXTS = frozenset({WALLET_BTN, DEPOSIT_BTN, WITHDRAW_BTN, HISTORY_BTN, SUPPORT_BTN, MENU_BTN})
+
+
+def main_reply_kb() -> ReplyKeyboardMarkup:
+    """Постоянная клавиатура внизу чата — внутренний кошелёк всегда на виду."""
+    row1 = [KeyboardButton(text=WALLET_BTN)]
+    if config.webapp_url:
+        row1.append(KeyboardButton(text="🐋 Терминал", web_app=WebAppInfo(url=config.webapp_url)))
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            row1,
+            [KeyboardButton(text=DEPOSIT_BTN), KeyboardButton(text=WITHDRAW_BTN)],
+            [KeyboardButton(text=HISTORY_BTN), KeyboardButton(text=SUPPORT_BTN)],
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="Кошелёк внутри биржи",
+    )
+
+
 def main_menu_kb(bot_running: bool = False) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if config.webapp_url:
-        kb.button(text="🐋 Открыть WhaleUnion", web_app=WebAppInfo(url=config.webapp_url))
-    kb.button(text="💳 Пополнить", callback_data=MenuCB(action="wallet"))
-    kb.button(text="📜 История", callback_data=MenuCB(action="history"))
+        kb.button(text="🐋 Открыть терминал", web_app=WebAppInfo(url=config.webapp_url))
+    kb.button(text="💳 Кошелёк", callback_data=MenuCB(action="wallet"))
+    kb.button(text="➕ Пополнить", callback_data=WalletCB(action="dep"))
+    kb.button(text="➖ Вывести", callback_data=WalletCB(action="wd"))
+    kb.button(text="📜 История", callback_data=WalletCB(action="hist"))
     kb.button(text="❓ О проекте", callback_data=MenuCB(action="about"))
     kb.button(text="💬 Поддержка", callback_data=MenuCB(action="support"))
-    kb.adjust(1, 2, 2)
+    kb.adjust(1, 2, 2, 2)
     return kb.as_markup()
 
 
@@ -61,19 +102,7 @@ def admin_cancel_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-class WalletCB(CallbackData, prefix="wal"):
-    action: str
-    net: str = ""
-    id: int = 0
-    page: int = 0
-
-
-class WdAdminCB(CallbackData, prefix="wda"):
-    action: str
-    id: int
-
-
-NET_SHORT = {"trc20": "TRC20", "bep20": "BEP20", "erc20": "ERC20", "sol": "Solana"}
+NET_SHORT = {"trc20": "TRC20", "bep20": "BEP20", "erc20": "ERC20", "sol": "Solana", "gateway": "XMR"}
 
 
 def wallet_kb() -> InlineKeyboardMarkup:

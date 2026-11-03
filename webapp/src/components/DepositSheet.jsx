@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { DEPOSIT_NETWORKS, DEPOSIT_WALLETS } from "../lib/depositWallets";
+import { DEPOSIT_NETWORKS } from "../lib/depositWallets";
+import { walletApi } from "../lib/walletApi";
 
 function copyText(value) {
   const tg = window.Telegram?.WebApp;
@@ -34,13 +35,25 @@ export default function DepositSheet({ open, onClose, onPaid }) {
   const [showQr, setShowQr] = useState(false);
   const [tx, setTx] = useState("");
   const [note, setNote] = useState("");
+  const [address, setAddress] = useState("");
   const current = DEPOSIT_NETWORKS.find((n) => n.id === net);
-  const address = DEPOSIT_WALLETS[net];
 
   useEffect(() => {
     if (!open) return;
-    QRCode.toDataURL(address, { width: 280, margin: 1 }).then(setQr).catch(() => setQr(""));
-  }, [open, address]);
+    setAddress("");
+    setQr("");
+    walletApi
+      .depositAddress(net)
+      .then((data) => {
+        const addr = data?.address || "";
+        setAddress(addr);
+        if (addr) QRCode.toDataURL(addr, { width: 280, margin: 1 }).then(setQr).catch(() => setQr(""));
+      })
+      .catch((e) => {
+        setAddress("");
+        setNote(e.message || "Адрес ещё не настроен");
+      });
+  }, [open, net]);
 
   if (!open) return null;
 

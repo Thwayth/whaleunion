@@ -23,19 +23,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from wu_api.db import CoreError, _init_connection, translate  # noqa: E402
 
 # ---------------------------------------------------------------- сети и адреса
-
-ADDRESSES = {
-    "bep20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
-    "erc20": "0x9A8f5a769E497e865a1c51179f8A9be1aBfA62a8",
-    "trc20": "TFqgnafWUGYMgRKbCeahAkTZpqHTuPrMZw",
-    "sol": "7jaNmT29binqvTtpPA8F28EJYZSXdW9G1wpELFqwgNjr",
-}
+# Адреса казны НЕ хардкодятся: env DEPOSIT_ADDRESS_* или таблица wallet.treasury (админка).
 
 NETWORK_TITLES = {
     "trc20": "USDT TRC20 (TRON)",
     "bep20": "USDT BEP20 (BNB Chain)",
     "erc20": "USDT ERC20 (Ethereum)",
     "sol": "USDT Solana",
+}
+
+_ENV_ADDRESS = {
+    "bep20": "DEPOSIT_ADDRESS_BEP20",
+    "erc20": "DEPOSIT_ADDRESS_ERC20",
+    "trc20": "DEPOSIT_ADDRESS_TRC20",
+    "sol": "DEPOSIT_ADDRESS_SOL",
 }
 
 # Сети, где поступления проверяются автоматически (см. deposit_watch.py)
@@ -91,6 +92,81 @@ def parse_amount(text: str) -> Decimal | None:
 def valid_address(network: str, address: str) -> bool:
     rx = _ADDRESS_RE.get(network)
     return bool(rx and rx.match(address.strip()))
+
+
+def _env_addresses() -> dict[str, str]:
+    out: dict[str, str] = {}
+    for net, key in _ENV_ADDRESS.items():
+        val = os.getenv(key, "").strip()
+        if val and valid_address(net, val):
+            out[net] = val
+    return out
+
+
+async def configured_addresses() -> dict[str, str]:
+    """Казна: сначала env, поверх — то, что админ сохранил в wallet.treasury."""
+    out = _env_addresses()
+    if not enabled():
+        return out
+    try:
+        async with (await pool()).acquire() as c:
+            rows = await c.fetch("select network, address from wallet.treasury")
+    except asyncpg.PostgresError:
+        return out
+    for row in rows:
+        net, addr = row["network"], (row["address"] or "").strip()
+        if net in NETWORK_TITLES and valid_address(net, addr):
+            out[net] = addr
+    return out
+
+
+async def address_for(network: str) -> str:
+    if network not in NETWORK_TITLES:
+        raise CoreError("WU400", "Неизвестная сеть")
+    addrs = await configured_addresses()
+    addr = addrs.get(network)
+    if not addr:
+        raise CoreError("WU403", "Кошелёк пополнения ещё не настроен. Админ должен указать адрес.")
+    return addr
+
+
+async def set_treasury(network: str, address: str, admin_id: int) -> dict:
+    if network not in NETWORK_TITLES:
+        raise CoreError("WU400", "Неизвестная сеть")
+    addr = (address or "").strip()
+    if not valid_address(network, addr):
+        raise CoreError("WU400", f"Это не адрес сети {NETWORK_TITLES[network]}")
+    async with (await pool()).acquire() as c:
+        row = await c.fetchrow(
+            "insert into wallet.treasury (network, address, updated_by) values ($1, $2, $3) "
+            "on conflict (network) do update set address = excluded.address, "
+            "updated_at = now(), updated_by = excluded.updated_by returning *",
+            network, addr, admin_id,
+        )
+    return dict(row)
+
+
+async def treasury_status() -> dict:
+    env = _env_addresses()
+    db: dict[str, str] = {}
+    if enabled():
+        try:
+            async with (await pool()).acquire() as c:
+                rows = await c.fetch("select network, address, updated_at, updated_by from wallet.treasury")
+            db = {r["network"]: dict(r) for r in rows}
+        except asyncpg.PostgresError:
+            db = {}
+    merged = await configured_addresses()
+    networks = []
+    for net in NETWORK_TITLES:
+        source = "db" if net in db else ("env" if net in env else "missing")
+        networks.append({
+            "network": net,
+            "title": NETWORK_TITLES[net],
+            "address": merged.get(net, ""),
+            "source": source,
+        })
+    return {"networks": networks, "ready": all(n["address"] for n in networks if n["network"] in AUTO_DEPOSIT_NETWORKS)}
 
 
 # ---------------------------------------------------------------- пул
@@ -158,11 +234,10 @@ async def open_withdrawals(tg_id: int) -> list[dict]:
 # ---------------------------------------------------------------- пополнения
 
 async def create_deposit(tg_id: int, network: str, amount: Decimal) -> dict:
-    if network not in ADDRESSES:
-        raise CoreError("WU400", "Неизвестная сеть")
+    addr = await address_for(network)
     return await _row(
         "select * from wallet.create_deposit($1::bigint, $2::text, $3::numeric, $4::text, $5::int)",
-        tg_id, network, amount, ADDRESSES[network], DEPOSIT_TTL)
+        tg_id, network, amount, addr, DEPOSIT_TTL)
 
 
 async def ensure_wallet_tables(c) -> None:
@@ -179,8 +254,7 @@ async def ensure_wallet_tables(c) -> None:
 
 async def open_channel(tg_id: int, network: str) -> dict:
     """Пользователь открыл пополнение: любая сумма на адрес этой сети зачислится ему."""
-    if network not in ADDRESSES:
-        raise CoreError("WU400", "Неизвестная сеть")
+    addr = await address_for(network)
     async with (await pool()).acquire() as c:
         await ensure_wallet_tables(c)
         await c.execute(
@@ -188,12 +262,13 @@ async def open_channel(tg_id: int, network: str) -> dict:
             "on conflict (telegram_id, network) do update set opened_at = now()",
             tg_id, network,
         )
-    return {"network": network, "address": ADDRESSES[network], "title": NETWORK_TITLES.get(network, network)}
+    return {"network": network, "address": addr, "title": NETWORK_TITLES.get(network, network)}
 
 
 async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> dict | None:
     """Зачислить перевод только если на эту сеть сейчас ждёт ровно один человек."""
-    if not tx_hash or amount <= 0 or network not in ADDRESSES:
+    addrs = await configured_addresses()
+    if not tx_hash or amount <= 0 or network not in addrs:
         return None
     async with (await pool()).acquire() as c:
         await ensure_wallet_tables(c)
@@ -212,7 +287,7 @@ async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> di
         credited = await c.fetchrow(
             "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
             "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
-            rows[0]["telegram_id"], network, amount, ADDRESSES[network], tx_hash,
+            rows[0]["telegram_id"], network, amount, addrs[network], tx_hash,
         )
         await c.execute("delete from wallet.listeners where network = $1 and telegram_id = $2", network, rows[0]["telegram_id"])
     return dict(credited) if credited else None
@@ -220,7 +295,8 @@ async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> di
 
 async def claim_tx(tg_id: int, network: str, tx_hash: str, amount: Decimal) -> dict:
     """Зачислить конкретный перевод тому, кто прислал его hash. Один tx — один человек."""
-    if network not in ADDRESSES or not tx_hash or amount <= 0:
+    addr = await address_for(network)
+    if not tx_hash or amount <= 0:
         raise CoreError("WU400", "Неверный перевод")
     async with (await pool()).acquire() as c:
         await ensure_wallet_tables(c)
@@ -235,7 +311,7 @@ async def claim_tx(tg_id: int, network: str, tx_hash: str, amount: Decimal) -> d
         row = await c.fetchrow(
             "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
             "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
-            tg_id, network, amount, ADDRESSES[network], tx_hash,
+            tg_id, network, amount, addr, tx_hash,
         )
         await c.execute(
             "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing",

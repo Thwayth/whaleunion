@@ -62,14 +62,37 @@ async def debit_usdt(telegram_id: int, amount: Decimal, idempotency_key: str) ->
 
 
 async def paper_usdt_balance(telegram_id: int) -> Decimal:
+    holdings = await spot_holdings(telegram_id)
+    return holdings.get("USDT", Decimal("0"))
+
+
+async def ensure_paper_account(telegram_id: int, username: str | None = None, first_name: str | None = None) -> None:
     paper = await _paper_provider()
     if not paper:
-        return Decimal("0")
+        return
+    try:
+        await paper.ensure_account(int(telegram_id), username, first_name)
+    except Exception:
+        log.exception("paper_sync: не удалось создать счёт tg=%s", telegram_id)
+
+
+async def spot_holdings(telegram_id: int) -> dict[str, Decimal]:
+    """Доступные спотовые балансы внутреннего счёта (asset → amount)."""
+    paper = await _paper_provider()
+    if not paper:
+        return {}
     try:
         account_id = await paper.ensure_account(int(telegram_id), None, None)
         snapshot = await paper.state(account_id)
         balances = snapshot.get("balances") or {}
-        return Decimal(str((balances.get("USDT") or {}).get("available") or "0"))
+        out: dict[str, Decimal] = {}
+        for asset, info in balances.items():
+            if not isinstance(info, dict):
+                continue
+            amt = Decimal(str(info.get("available") or "0"))
+            if amt > 0:
+                out[str(asset)] = amt
+        return out
     except Exception:
-        log.exception("paper_sync: не удалось прочитать баланс tg=%s", telegram_id)
-        return Decimal("0")
+        log.exception("paper_sync: не удалось прочитать спот tg=%s", telegram_id)
+        return {}

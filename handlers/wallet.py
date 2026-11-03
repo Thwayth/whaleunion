@@ -31,10 +31,11 @@ from aiogram.types import CallbackQuery, Message
 from config import config
 from handlers.common import safe_edit
 from keyboards.inline import (
-    NET_SHORT, MenuCB, WalletCB, deposit_invoice_kb, history_kb, networks_kb,
-    wallet_cancel_kb, wallet_kb, withdraw_confirm_kb, withdrawal_admin_kb,
+    NET_SHORT, MenuCB, WalletCB, deposit_invoice_kb, history_kb,
+    networks_kb, wallet_cancel_kb, wallet_kb, withdraw_confirm_kb, withdrawal_admin_kb,
 )
 from services import wallet
+from services.paper_sync import ensure_paper_account, spot_holdings
 from wu_api.db import CoreError
 
 router = Router(name="wallet")
@@ -102,23 +103,47 @@ STATUS = {
 }
 
 
-def render_wallet(b: dict) -> str:
+def render_wallet(b: dict, holdings: dict | None = None) -> str:
     lines = [
-        "💳 <b>Кошелёк USDT</b>",
+        "💳 <b>Внутренний кошелёк</b>",
         "",
-        f"💵 <b>Доступно к выводу:</b> <code>{money(b['available'])}</code> USDT",
+        f"💵 <b>Доступно:</b> <code>{money(b['available'])}</code> USDT",
     ]
-    if b["pending_out"] > 0:
+    if b.get("pending_out") and b["pending_out"] > 0:
         lines.append(f"⏳ <b>Выводы в обработке:</b> <code>{money(b['pending_out'])}</code> USDT")
+    spot = holdings or {}
+    if spot:
+        lines.append("")
+        lines.append("<b>Спот</b>")
+        for asset in sorted(spot, key=lambda a: (str(a) != "USDT", str(a))):
+            lines.append(f"• {escape(str(asset))}: <code>{money(spot[asset])}</code>")
     lines += [
         "",
-        f"➕ Пополнено всего: <code>{money(b['deposited'])}</code> USDT",
-        f"➖ Выведено всего: <code>{money(b['withdrawn'])}</code> USDT",
+        f"➕ Пополнено: <code>{money(b.get('deposited'))}</code> USDT",
+        f"➖ Выведено: <code>{money(b.get('withdrawn'))}</code> USDT",
         "",
-        "<i>Здесь реальные USDT, которые ты перевёл на платформу. "
-        "К выводу доступен USDT на едином счёте (депозиты, начисления, торговля). Маржа в открытых позициях и ордерах не выводится.</i>",
+        "<i>Это счёт внутри биржи. Пополни любой монетой — на баланс зачислятся USDT. "
+        "Маржа в открытых позициях и ордерах к выводу не входит.</i>",
     ]
     return "\n".join(lines)
+
+
+async def wallet_text(tg_id: int) -> str:
+    try:
+        await ensure_paper_account(tg_id)
+        b = await wallet.balance(tg_id)
+        return render_wallet(b, await spot_holdings(tg_id))
+    except Exception as e:
+        if not isinstance(e, CoreError):
+            log.exception("wallet balance")
+        return f"💳 <b>Внутренний кошелёк</b>\n\n⚠️ {escape(_err(e))}"
+
+
+async def _send(target: Message | CallbackQuery, text: str, kb) -> None:
+    if isinstance(target, CallbackQuery):
+        await safe_edit(target, text, kb)
+    else:
+        await target.answer(text, reply_markup=kb)
 
 
 def render_history_item(it: dict) -> str:
@@ -155,16 +180,7 @@ def _err(e: Exception) -> str:
 # ---------------------------------------------------------------- экран кошелька
 
 async def show_wallet(target: Message | CallbackQuery, tg_id: int) -> None:
-    try:
-        text = render_wallet(await wallet.balance(tg_id))
-    except Exception as e:
-        if not isinstance(e, CoreError):
-            log.exception("wallet balance")
-        text = f"💳 <b>Кошелёк USDT</b>\n\n⚠️ {escape(_err(e))}"
-    if isinstance(target, CallbackQuery):
-        await safe_edit(target, text, wallet_kb())
-    else:
-        await target.answer(text, reply_markup=wallet_kb())
+    await _send(target, await wallet_text(tg_id), wallet_kb())
 
 
 @router.message(Command("wallet"))
@@ -216,12 +232,7 @@ async def _open_deposit(target: Message, tg_id: int, network: str, amount: Decim
 @router.callback_query(WalletCB.filter(F.action == "dep"))
 async def cb_deposit(call: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    await safe_edit(
-        call,
-        "➕ <b>Пополнение USDT</b>\n\nВыбери сеть, из которой будешь переводить.\n"
-        "<i>Комиссию сети платит отправитель.</i>",
-        networks_kb("dep_net", wallet.AUTO_DEPOSIT_NETWORKS),
-    )
+    await prompt_deposit(call)
     await call.answer()
 
 
@@ -262,7 +273,7 @@ async def cb_deposit_check(call: CallbackQuery, callback_data: WalletCB) -> None
         await safe_edit(
             call,
             f"✅ <b>Пополнение зачислено</b>\n\n<code>{money(dep['amount'])}</code> USDT · "
-            f"{NET_SHORT[dep['network']]}\ntx <code>{escape(short(dep['tx_hash'], 10))}</code>",
+            f"{NET_SHORT.get(dep['network'], dep['network'])}\ntx <code>{escape(short(dep['tx_hash'], 10))}</code>",
             wallet_cancel_kb(),
         )
         await call.answer("Зачислено ✅")
@@ -310,7 +321,7 @@ async def notify_deposit_credited(dep: dict) -> None:
         await _bot.send_message(
             dep["telegram_id"],
             f"✅ <b>Пополнение зачислено</b>\n\n<b>+{money(dep['amount'])} USDT</b> · "
-            f"{NET_SHORT[dep['network']]}\ntx <code>{escape(short(dep['tx_hash'], 10))}</code>\n\n"
+            f"{NET_SHORT.get(dep['network'], dep['network'])}\ntx <code>{escape(short(dep['tx_hash'], 10))}</code>\n\n"
             "Баланс — в разделе 💳 Кошелёк (/wallet).",
         )
     except TelegramAPIError as e:
@@ -319,7 +330,7 @@ async def notify_deposit_credited(dep: dict) -> None:
         await _bot.send_message(
             config.admin_id,
             f"💰 <b>Автозачисление #{dep['id']}</b>\nid:<code>{dep['telegram_id']}</code> "
-            f"+{money(dep['amount'])} USDT · {NET_SHORT[dep['network']]}\n"
+            f"+{money(dep['amount'])} USDT · {NET_SHORT.get(dep['network'], dep['network'])}\n"
             f"tx <code>{escape(dep['tx_hash'] or '')}</code>",
         )
 
@@ -342,26 +353,8 @@ def render_withdraw_confirm(net: str, amount: Decimal, address: str) -> str:
 @router.callback_query(WalletCB.filter(F.action == "wd"))
 async def cb_withdraw(call: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
-    if not config.admin_id:
-        await call.answer("Вывод временно недоступен", show_alert=True)
-        return
-    try:
-        b = await wallet.balance(call.from_user.id)
-    except Exception as e:
-        await call.answer(_err(e), show_alert=True)
-        return
-    if b["available"] < wallet.RULES.min_amount:
-        await call.answer(
-            f"Доступно {money(b['available'])} USDT. Минимальная сумма вывода — "
-            f"{money(wallet.RULES.min_amount)} USDT.", show_alert=True)
-        return
-    await safe_edit(
-        call,
-        f"➖ <b>Вывод USDT</b>\n\nДоступно: <code>{money(b['available'])}</code> USDT\n"
-        f"Минимум: {money(wallet.RULES.min_amount)} USDT\n\nВыбери сеть получателя.",
-        networks_kb("wd_net", wallet.WITHDRAW_NETWORKS),
-    )
-    await call.answer()
+    if await prompt_withdraw(call):
+        await call.answer()
 
 
 @router.callback_query(WalletCB.filter(F.action == "wd_net"))
@@ -422,7 +415,8 @@ async def on_withdraw_address(message: Message, state: FSMContext) -> None:
             f"⚠️ Это не похоже на адрес сети <b>{NET_SHORT[net]}</b>. Проверь и отправь ещё раз.",
             reply_markup=wallet_cancel_kb())
         return
-    if address.lower() == wallet.ADDRESSES.get(net, "").lower():
+    platform = (await wallet.configured_addresses()).get(net, "")
+    if platform and address.lower() == platform.lower():
         await message.answer("⚠️ Это адрес платформы для пополнений. Укажи свой кошелёк.", reply_markup=wallet_cancel_kb())
         return
     # ключ создаётся один раз на подтверждение — двойное нажатие не создаст две заявки
@@ -484,10 +478,16 @@ async def notify_new_withdrawal(w: dict, user=None) -> None:
 
 # ---------------------------------------------------------------- история
 
-async def show_history(call: CallbackQuery, page: int) -> None:
-    tg = call.from_user.id
+async def show_history(target: Message | CallbackQuery, page: int = 0) -> None:
+    tg = target.from_user.id
     page = max(0, page)
-    h = await wallet.history(tg, PAGE, page * PAGE)
+    try:
+        h = await wallet.history(tg, PAGE, page * PAGE)
+    except Exception as e:
+        if not isinstance(e, CoreError):
+            log.exception("wallet history")
+        await _send(target, f"💳 <b>История</b>\n\n⚠️ {escape(_err(e))}", wallet_kb())
+        return
     total, items = int(h["total"]), h["items"]
     if not items and page > 0:
         page = 0
@@ -502,7 +502,50 @@ async def show_history(call: CallbackQuery, page: int) -> None:
             + "\n\n".join(render_history_item(it) for it in items)
         )
     cancellable = [int(it["id"]) for it in items if it["kind"] == "withdrawal" and it["status"] == "pending"]
-    await safe_edit(call, text, history_kb(page, page > 0, (page + 1) * PAGE < total, cancellable))
+    await _send(target, text, history_kb(page, page > 0, (page + 1) * PAGE < total, cancellable))
+
+
+async def prompt_deposit(target: Message | CallbackQuery) -> None:
+    await _send(
+        target,
+        "➕ <b>Пополнение</b>\n\nВыбери сеть, из которой будешь переводить.\n"
+        "<i>Комиссию сети платит отправитель. Если подключён NOWPayments — в Mini App можно платить любой монетой, сюда придёт XMR.</i>",
+        networks_kb("dep_net", wallet.AUTO_DEPOSIT_NETWORKS),
+    )
+
+
+async def prompt_withdraw(target: Message | CallbackQuery) -> bool:
+    if not config.admin_id:
+        if isinstance(target, CallbackQuery):
+            await target.answer("Вывод временно недоступен", show_alert=True)
+        else:
+            await target.answer("⚠️ Вывод временно недоступен.")
+        return False
+    try:
+        b = await wallet.balance(target.from_user.id)
+    except Exception as e:
+        if isinstance(target, CallbackQuery):
+            await target.answer(_err(e), show_alert=True)
+        else:
+            await target.answer(f"⚠️ {escape(_err(e))}")
+        return False
+    if b["available"] < wallet.RULES.min_amount:
+        msg = (
+            f"Доступно {money(b['available'])} USDT. Минимум вывода — "
+            f"{money(wallet.RULES.min_amount)} USDT."
+        )
+        if isinstance(target, CallbackQuery):
+            await target.answer(msg, show_alert=True)
+        else:
+            await target.answer(f"⚠️ {msg}")
+        return False
+    await _send(
+        target,
+        f"➖ <b>Вывод USDT</b>\n\nДоступно: <code>{money(b['available'])}</code> USDT\n"
+        f"Минимум: {money(wallet.RULES.min_amount)} USDT\n\nВыбери сеть получателя.",
+        networks_kb("wd_net", wallet.WITHDRAW_NETWORKS),
+    )
+    return True
 
 
 @router.callback_query(WalletCB.filter(F.action == "hist"))

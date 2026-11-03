@@ -161,7 +161,7 @@ async def cmd_credit(message: Message, bot: Bot) -> None:
     net = parts[3].lower() if len(parts) > 3 else "trc20"
     tx = parts[4] if len(parts) > 4 and parts[4] not in ("-", "—") else None
     note = parts[5] if len(parts) > 5 else None
-    if amount is None or net not in wallet.ADDRESSES:
+    if amount is None or net not in wallet.NETWORK_TITLES:
         await message.answer(usage)
         return
     try:
@@ -184,6 +184,48 @@ async def cmd_credit(message: Message, bot: Bot) -> None:
     await message.answer(
         f"✅ Зачислено #{dep['id']}: +{money(dep['amount'])} USDT → <code>{dep['telegram_id']}</code> "
         f"({NET_SHORT[net]}, tx {escape(short(tx))}) · {delivered}")
+
+
+@router.message(Command("wallets"))
+async def cmd_wallets(message: Message) -> None:
+    status = await wallet.treasury_status()
+    src_label = {"db": "админка", "env": ".env", "missing": "не задан"}
+    lines = []
+    for n in status["networks"]:
+        addr = n["address"] or "—"
+        src = src_label.get(n["source"], n["source"])
+        lines.append(
+            f"<b>{NET_SHORT.get(n['network'], n['network'])}</b> · {src}\n<code>{escape(addr)}</code>"
+        )
+    hint = (
+        "Пополнения принимаются на эти адреса."
+        if status["ready"]
+        else "Задайте хотя бы TRC20 / BEP20 / ERC20: /setwallet trc20 T…"
+    )
+    await message.answer("💼 <b>Кошельки пополнения</b>\n\n" + "\n\n".join(lines) + f"\n\n{hint}")
+
+
+@router.message(Command("setwallet"))
+async def cmd_setwallet(message: Message) -> None:
+    parts = (message.text or "").split(maxsplit=2)
+    usage = (
+        "Формат: <code>/setwallet СЕТЬ АДРЕС</code>\n"
+        "Сети: trc20, bep20, erc20, sol\n"
+        "Пример: <code>/setwallet trc20 TYourTronUsdtAddress</code>"
+    )
+    if len(parts) < 3:
+        await message.answer(usage)
+        return
+    net, addr = parts[1].lower(), parts[2].strip()
+    try:
+        await wallet.set_treasury(net, addr, message.from_user.id)
+    except Exception as e:
+        await message.answer(f"⚠️ {escape(_err(e))}")
+        return
+    await message.answer(
+        f"✅ {NET_SHORT.get(net, net)}: <code>{escape(addr)}</code>\n"
+        "Пользователи увидят этот адрес при пополнении."
+    )
 
 
 @router.message(Command("wallet_of"))

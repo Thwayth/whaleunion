@@ -4,17 +4,15 @@
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
-from keyboards.inline import main_menu_kb
-from services.exchange import fetch_balance
+from keyboards.inline import main_menu_kb, main_reply_kb
 
 
 def render_welcome(name: str = "") -> str:
     return (
         "🐋 <b>Ваш личный океан</b>\n\n"
-        "Здесь можно торговать криптовалютой, следить за рынком и управлять балансом — "
-        "всё внутри Telegram.\n\n"
-        "Нажмите «Открыть WhaleUnion», чтобы начать. "
-        "При первом входе мы коротко покажем, что тут есть."
+        "Внизу чата — внутренний кошелёк биржи. Пополнить, вывести и смотреть баланс "
+        "можно сразу, без отдельного приложения.\n\n"
+        "Терминал открывается кнопкой «Терминал»."
     )
 
 
@@ -32,9 +30,10 @@ async def safe_edit(call: CallbackQuery, text: str, reply_markup: InlineKeyboard
 
 
 async def show_home(target: Message | CallbackQuery, user_id: int) -> None:
-    text = render_welcome()
-    kb = main_menu_kb()
+    from handlers.wallet import wallet_text
+
+    text = await wallet_text(user_id)
     if isinstance(target, CallbackQuery):
-        await safe_edit(target, text, kb)
+        await safe_edit(target, text, main_menu_kb())
     else:
-        await target.answer(text, reply_markup=kb)
+        await target.answer(text, reply_markup=main_reply_kb())

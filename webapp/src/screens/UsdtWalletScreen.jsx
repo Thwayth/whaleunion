@@ -231,7 +231,167 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
   );
 }
 
-function DepositSheet({ open, onClose, networks, notify }) {
+const GATEWAY_STATUS = {
+  waiting: "Ждём перевод",
+  confirming: "Подтверждается в сети",
+  confirmed: "Получено, меняем на XMR",
+  sending: "Отправляем XMR",
+  finished: "Зачислено",
+  failed: "Не прошло",
+  expired: "Истекло",
+  refunded: "Возврат",
+  partially_paid: "Недоплата — дошлите сумму",
+};
+
+function GatewayDeposit({ open, onClose, notify, resumeId }) {
+  const [coins, setCoins] = useState([]);
+  const [minUsd, setMinUsd] = useState("25");
+  const [payCurrency, setPayCurrency] = useState("usdttrc20");
+  const [amount, setAmount] = useState("25");
+  const [invoice, setInvoice] = useState(null);
+  const [qr, setQr] = useState("");
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setInvoice(null);
+    setQr("");
+    setAmount("25");
+    walletApi
+      .gatewayInfo()
+      .then((data) => {
+        const list = data.coins || [];
+        setCoins(list);
+        setMinUsd(data.minUsd || "25");
+        if (list[0]?.id) setPayCurrency(list[0].id);
+      })
+      .catch((e) => setError(e.message));
+    if (resumeId) {
+      walletApi.gatewayStatus(resumeId).then(setInvoice).catch((e) => setError(e.message));
+    }
+  }, [open, resumeId]);
+
+  useEffect(() => {
+    if (!invoice?.address) {
+      setQr("");
+      return;
+    }
+    QRCode.toDataURL(invoice.address, { width: 320, margin: 1, color: { dark: "#111111", light: "#ffffff" } })
+      .then(setQr)
+      .catch(() => setQr(""));
+  }, [invoice?.address]);
+
+  useEffect(() => {
+    if (!open || !invoice?.id || invoice.depositStatus === "credited" || ["failed", "expired", "refunded"].includes(invoice.status)) {
+      return undefined;
+    }
+    const tick = async () => {
+      try {
+        const next = await walletApi.gatewayStatus(invoice.id);
+        setInvoice(next);
+        if (next.depositStatus === "credited") {
+          hapticSuccess();
+          notify(`Зачислено ${usdt(next.amount)} USDT`);
+          onClose();
+        }
+      } catch {
+        /* сеть — следующая попытка */
+      }
+    };
+    const id = setInterval(tick, 5000);
+    return () => clearInterval(id);
+  }, [open, invoice?.id, invoice?.status, invoice?.depositStatus, notify, onClose]);
+
+  async function create() {
+    const parsed = cleanAmount(amount, 2);
+    if (!parsed) {
+      setError("Укажите сумму в USDT");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const inv = await walletApi.createGatewayDeposit(payCurrency, parsed);
+      setInvoice(inv);
+      hapticSuccess();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const current = coins.find((c) => c.id === payCurrency);
+
+  if (invoice?.address) {
+    return (
+      <Sheet open={open} onClose={onClose} title="Пополнение">
+        <p className="text-center text-sm text-slate-400">
+          {GATEWAY_STATUS[invoice.status] || invoice.status}
+        </p>
+        {qr ? (
+          <img src={qr} alt="QR адреса" className="mx-auto h-52 w-52 rounded-2xl bg-white p-2" />
+        ) : null}
+        <div>
+          <div className="mb-1.5 text-xs text-slate-500">
+            Отправьте ровно {invoice.payAmount || "указанную сумму"} {current?.title || invoice.payCurrency} ({current?.network || ""})
+          </div>
+          <div className="break-all rounded-2xl border border-line bg-ink px-3 py-3 font-mono text-[13px] text-slate-100">
+            {invoice.address}
+          </div>
+        </div>
+        {invoice.extraId ? (
+          <div>
+            <div className="mb-1.5 text-xs text-slate-500">Memo / extra ID — обязательно</div>
+            <div className="break-all rounded-2xl border border-amber-400/30 bg-ink px-3 py-3 font-mono text-[13px] text-amber-200">
+              {invoice.extraId}
+            </div>
+          </div>
+        ) : null}
+        <Button
+          className="w-full bg-[#d7ebe3] text-ink hover:bg-[#d7ebe3]"
+          onClick={() => invoice.address && copyText(invoice.address).then(() => notify("Адрес скопирован"))}
+        >
+          Скопировать адрес
+        </Button>
+        <p className="text-center text-[12px] leading-relaxed text-slate-500">
+          На спот зачислим {usdt(invoice.amount)} USDT. Вам на казну уйдёт XMR после обмена. Не отправляйте с биржи, если она режет memo.
+        </p>
+        <FormError>{error}</FormError>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Пополнение">
+      <p className="text-[12px] leading-relaxed text-slate-500">
+        Платите любой монетой из списка. На ваш счёт зачислятся USDT, на казну биржи — Monero. Минимум {usdt(minUsd)} USDT.
+      </p>
+      <div className="grid grid-cols-3 gap-2">
+        {coins.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            onClick={() => setPayCurrency(c.id)}
+            className={`rounded-2xl border py-2.5 text-sm ${payCurrency === c.id ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-300"}`}
+          >
+            {c.title}
+            <span className="mt-0.5 block text-[10px] opacity-70">{c.network}</span>
+          </button>
+        ))}
+      </div>
+      <Field label="Сумма, USDT" placeholder={minUsd} value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <FormError>{error}</FormError>
+      <Button className="w-full" disabled={busy || !coins.length} onClick={create}>
+        {busy ? "Создаём счёт…" : "Показать адрес"}
+      </Button>
+    </Sheet>
+  );
+}
+
+function DirectUsdtDeposit({ open, onClose, networks, notify }) {
   const [net, setNet] = useState(networks[0] || "trc20");
   const [info, setInfo] = useState(null);
   const [qr, setQr] = useState("");
@@ -309,6 +469,28 @@ function DepositSheet({ open, onClose, networks, notify }) {
       <Button variant="secondary" className="w-full" disabled={busy} onClick={claim}>
         {busy ? "Проверяем перевод…" : "Зачислить по TXID"}
       </Button>
+    </Sheet>
+  );
+}
+
+function DepositSheet({ open, onClose, networks, notify, resumeId }) {
+  const [mode, setMode] = useState("loading");
+
+  useEffect(() => {
+    if (!open) return;
+    setMode("loading");
+    walletApi
+      .gatewayInfo()
+      .then((data) => setMode(data.configured ? "gateway" : "direct"))
+      .catch(() => setMode("direct"));
+  }, [open]);
+
+  if (!open) return null;
+  if (mode === "gateway") return <GatewayDeposit open onClose={onClose} notify={notify} resumeId={resumeId} />;
+  if (mode === "direct") return <DirectUsdtDeposit open onClose={onClose} networks={networks} notify={notify} />;
+  return (
+    <Sheet open onClose={onClose} title="Пополнение">
+      <p className="text-center text-sm text-slate-500">Загружаем способ пополнения…</p>
     </Sheet>
   );
 }
@@ -518,7 +700,7 @@ function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
           <span className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
             <span className="truncate">
               {when(it.ts)} · {net}
-              {it.source === "manual" ? " · вручную" : ""}
+              {it.source === "manual" ? " · вручную" : it.source === "gateway" ? " → XMR" : ""}
             </span>
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${st.cls}`}>{st.label}</span>
           </span>
@@ -551,11 +733,11 @@ function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
 
 // ---------------------------------------------------------------- экран
 
-export default function UsdtWalletScreen({ closeScreen, notify }) {
+export default function UsdtWalletScreen({ notify }) {
   const w = useWallet();
   const paper = usePaper();
   const [depOpen, setDepOpen] = useState(false);
-  const [depInvoice, setDepInvoice] = useState(null);
+  const [depResumeId, setDepResumeId] = useState(null);
   const [wdOpen, setWdOpen] = useState(false);
   const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false);
@@ -588,9 +770,9 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
   return (
     <>
       <ScreenHeader
-        title="Кошелёк USDT"
+        title="Кошелёк"
         subtitle="Пополнение, вывод и история"
-        onBack={closeScreen}
+        onBack={undefined}
         right={
           <button
             type="button"
@@ -650,7 +832,7 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
                 <Button
                   onClick={() => {
                     haptic("light");
-                    setDepInvoice(null);
+                    setDepResumeId(null);
                     setDepOpen(true);
                   }}
                 >
@@ -701,12 +883,8 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
                       busy={busy}
                       onCancel={cancelWithdrawal}
                       onOpenInvoice={async (dep) => {
-                        try {
-                          setDepInvoice(await walletApi.depositStatus(dep.id));
-                          setDepOpen(true);
-                        } catch (e) {
-                          notify(e.message);
-                        }
+                        setDepResumeId(dep.id);
+                        setDepOpen(true);
                       }}
                     />
                   ))}
@@ -744,10 +922,12 @@ export default function UsdtWalletScreen({ closeScreen, notify }) {
         open={depOpen}
         onClose={() => {
           setDepOpen(false);
+          setDepResumeId(null);
           w.reload();
         }}
         networks={w.data?.networks?.deposit ?? ["trc20", "bep20", "erc20"]}
         notify={notify}
+        resumeId={depResumeId}
       />
       <WithdrawSheet open={wdOpen} onClose={() => setWdOpen(false)} info={w.data && { ...w.data, balance: { ...w.data.balance, available: withdrawAvailable } }} onDone={w.reload} notify={notify} />
     </>

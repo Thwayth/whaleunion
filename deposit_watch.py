@@ -13,7 +13,6 @@ from decimal import Decimal
 import aiohttp
 
 from services import wallet
-from services.wallet import ADDRESSES
 
 log = logging.getLogger("deposit_watch")
 _seen: set[str] = set()
@@ -49,12 +48,15 @@ async def check_bep20_tx(session: aiohttp.ClientSession, tx_hash: str) -> Decima
     """Проверить одну транзакцию BEP20 через BSC RPC."""
     if not tx_hash or not tx_hash.startswith("0x"):
         return None
+    addrs = await wallet.configured_addresses()
+    our = (addrs.get("bep20") or "").lower()
+    if not our:
+        return None
     try:
         receipt = await _post_rpc(session, BSC_RPC, "eth_getTransactionReceipt", [tx_hash])
         result = receipt.get("result")
         if not result or not result.get("logs"):
             return None
-        our = ADDRESSES.get("bep20", "").lower()
         usdt = USDT["bep20"].lower()
         for log_entry in result.get("logs", []):
             if log_entry.get("address", "").lower() != usdt:
@@ -74,6 +76,11 @@ async def check_bep20_tx(session: aiohttp.ClientSession, tx_hash: str) -> Decima
 
 
 async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[str, Decimal, datetime]]:
+    addrs = await wallet.configured_addresses()
+    ours = addrs.get(network)
+    if not ours:
+        return []
+
     if network == "bep20":
         return []
 
@@ -84,7 +91,7 @@ async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[s
         url = (
             "https://api.etherscan.io/v2/api?chainid=1&module=account&action=tokentx"
             "&contractaddress=%s&address=%s&page=1&offset=100&sort=desc&apikey=%s"
-            % (USDT["erc20"], ADDRESSES["erc20"], key)
+            % (USDT["erc20"], ours, key)
         )
         data = await _get(session, url)
         rows = data.get("result")
@@ -92,7 +99,7 @@ async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[s
             return []
         out = []
         for row in rows:
-            if (row.get("to") or "").lower() != ADDRESSES["erc20"].lower():
+            if (row.get("to") or "").lower() != ours.lower():
                 continue
             ts = datetime.fromtimestamp(int(row.get("timeStamp") or 0), tz=timezone.utc)
             out.append((row.get("hash"), _amount(row.get("value"), "erc20"), ts))
@@ -101,13 +108,13 @@ async def incoming(session: aiohttp.ClientSession, network: str) -> list[tuple[s
     if network == "trc20":
         url = (
             "https://api.trongrid.io/v1/accounts/%s/transactions/trc20?limit=100&only_to=true&contract_address=%s"
-            % (ADDRESSES["trc20"], USDT["trc20"])
+            % (ours, USDT["trc20"])
         )
         key = os.getenv("TRONGRID_API_KEY", "")
         data = await _get(session, url, {"TRON-PRO-API-KEY": key} if key else None)
         out = []
         for row in data.get("data") or []:
-            if row.get("to") != ADDRESSES["trc20"]:
+            if row.get("to") != ours:
                 continue
             ts = datetime.fromtimestamp(int(row.get("block_timestamp") or 0) / 1000, tz=timezone.utc)
             out.append((row.get("transaction_id"), _amount(row.get("value"), "trc20"), ts))

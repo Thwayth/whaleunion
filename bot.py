@@ -88,7 +88,7 @@ async def set_commands(bot: Bot) -> None:
     await bot.set_my_commands([
         BotCommand(command="start", description="🐳 Запустить WhaleUnion"),
         BotCommand(command="menu", description="💰 Главная и баланс"),
-        BotCommand(command="wallet", description="💳 Кошелёк: пополнить, вывести, история"),
+        BotCommand(command="wallet", description="💳 Внутренний кошелёк"),
         BotCommand(command="users", description="👥 Пользователи"),
     ])
     if config.webapp_url:

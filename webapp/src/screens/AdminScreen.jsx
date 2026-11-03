@@ -4,6 +4,7 @@ import { unitPrice } from "../data/markets";
 import { ingestSingleSpike } from "../lib/admin";
 import { liveUnitPrice } from "../lib/liveMarks";
 import { getInitData, hapticSuccess } from "../lib/telegram";
+import { walletApi } from "../lib/walletApi";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const SPIKE_MS = 700;
@@ -70,6 +71,46 @@ export default function AdminScreen({ onBack, notify }) {
   const [userId, setUserId] = useState("");
   const [balance, setBalance] = useState("");
   const [rate, setRate] = useState("");
+  const [treasury, setTreasury] = useState({ trc20: "", bep20: "", erc20: "", sol: "", xmr: "" });
+  const [treasuryMeta, setTreasuryMeta] = useState({});
+  const [gateway, setGateway] = useState(null);
+  const [treasuryBusy, setTreasuryBusy] = useState(false);
+
+  const loadTreasury = useCallback(async () => {
+    try {
+      const data = await walletApi.treasury();
+      const next = { trc20: "", bep20: "", erc20: "", sol: "", xmr: "" };
+      const meta = {};
+      for (const n of data.networks || []) {
+        next[n.network] = n.address || "";
+        meta[n.network] = n.source;
+      }
+      if (data.gateway?.payoutAddress) next.xmr = data.gateway.payoutAddress;
+      setTreasury(next);
+      setTreasuryMeta(meta);
+      setGateway(data.gateway || null);
+    } catch {
+      /* нет прав или API недоступен */
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTreasury();
+  }, [loadTreasury]);
+
+  const saveTreasury = async () => {
+    setTreasuryBusy(true);
+    try {
+      await walletApi.saveTreasury(treasury);
+      hapticSuccess();
+      notify("Адреса казны сохранены");
+      await loadTreasury();
+    } catch (e) {
+      notify(e.message || "Не удалось сохранить адреса");
+    } finally {
+      setTreasuryBusy(false);
+    }
+  };
 
   const callUser = async (extra = {}) => {
     const id = userId.trim();
@@ -162,8 +203,55 @@ export default function AdminScreen({ onBack, notify }) {
 
   return (
     <>
-      <ScreenHeader title="Админ" subtitle="График, балансы и проценты" onBack={onBack} />
+      <ScreenHeader title="Админ" subtitle="Казна, график, балансы" onBack={onBack} />
       <main className="mt-5 space-y-3">
+        <section className="wu-card space-y-3 p-4">
+          <h2 className="text-sm font-semibold text-white">Казна: входящие → Monero</h2>
+          <p className="text-xs leading-relaxed text-slate-400">
+            Пользователь платит USDT/BTC/ETH/SOL и т.д. через NOWPayments, вам на этот адрес приходит XMR. Ключ API
+            задаётся только в .env (`NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `PUBLIC_API_URL`).
+          </p>
+          <div className="rounded-xl bg-ink px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+            API-ключ: {gateway?.apiKey ? "задан" : "нет"} · IPN: {gateway?.ipnSecret ? "задан" : "нет"} · шлюз:{" "}
+            {gateway?.configured ? "готов" : "не готов"}
+            {gateway?.sandbox ? " · sandbox" : ""}
+            {gateway?.minUsd ? ` · минимум $${gateway.minUsd}` : ""}
+          </div>
+          <Field
+            label={`XMR-адрес${gateway?.payoutSource === "env" ? " · из .env" : gateway?.payoutSource === "db" ? " · сохранено" : ""}`}
+            value={treasury.xmr}
+            placeholder="4… или 8…"
+            onChange={(e) => setTreasury((s) => ({ ...s, xmr: e.target.value }))}
+          />
+          <Button disabled={treasuryBusy} onClick={saveTreasury}>
+            {treasuryBusy ? "Сохраняем…" : "Сохранить XMR-адрес"}
+          </Button>
+        </section>
+
+        <section className="wu-card space-y-3 p-4">
+          <h2 className="text-sm font-semibold text-white">Запасной приём USDT напрямую</h2>
+          <p className="text-xs leading-relaxed text-slate-400">
+            Если NOWPayments не настроен, Mini App показывает эти адреса. Приватные ключи в приложение не кладём.
+          </p>
+          {[
+            ["trc20", "USDT TRC20 (TRON)", "T…"],
+            ["bep20", "USDT BEP20 (BNB Chain)", "0x…"],
+            ["erc20", "USDT ERC20 (Ethereum)", "0x…"],
+            ["sol", "USDT Solana", "адрес Solana"],
+          ].map(([id, label, ph]) => (
+            <Field
+              key={id}
+              label={`${label}${treasuryMeta[id] === "env" ? " · из .env" : treasuryMeta[id] === "db" ? " · сохранено" : ""}`}
+              value={treasury[id]}
+              placeholder={ph}
+              onChange={(e) => setTreasury((s) => ({ ...s, [id]: e.target.value }))}
+            />
+          ))}
+          <Button disabled={treasuryBusy} onClick={saveTreasury}>
+            {treasuryBusy ? "Сохраняем…" : "Сохранить адреса"}
+          </Button>
+        </section>
+
         <section className="wu-card space-y-3 p-4">
           <Field
             label="Монета из пула MEXC"

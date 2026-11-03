@@ -56,6 +56,12 @@ export const walletApi = {
   withdraw: (network, amount, address, idempotencyKey) =>
     call("/api/withdraw", { method: "POST", body: { network, amount, address }, idempotencyKey }),
   cancelWithdrawal: (id) => call(`/api/withdraw/${id}/cancel`, { method: "POST" }),
+  treasury: () => call("/api/admin/deposit-wallets"),
+  saveTreasury: (body) => call("/api/admin/deposit-wallets", { method: "PUT", body }),
+  gatewayInfo: () => call("/api/gateway"),
+  createGatewayDeposit: (payCurrency, amount) =>
+    call("/api/gateway", { method: "POST", body: { payCurrency, amount } }),
+  gatewayStatus: (id) => call(`/api/gateway/${id}`),
 };
 
 export function newKey() {
@@ -99,6 +105,7 @@ export const NETWORKS = {
   bep20: { short: "BEP20", title: "USDT BEP20", chain: "BNB Smart Chain" },
   erc20: { short: "ERC20", title: "USDT ERC20", chain: "Ethereum" },
   sol: { short: "Solana", title: "USDT Solana", chain: "Solana" },
+  gateway: { short: "XMR", title: "Пополнение → XMR", chain: "NOWPayments" },
 };
 
 export function shortHash(s, keep = 6) {

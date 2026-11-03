@@ -1,16 +1,17 @@
 """
 /start, /menu и навигация.
 """
-from html import escape
-
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from database import db
-from handlers.common import render_welcome, safe_edit, show_home
-from keyboards.inline import MenuCB, main_menu_kb, section_kb, cancel_support_kb
+from handlers.common import safe_edit, show_home
+from keyboards.inline import (
+    DEPOSIT_BTN, HISTORY_BTN, MENU_BTN, SUPPORT_BTN, WALLET_BTN, WITHDRAW_BTN,
+    MenuCB, cancel_support_kb, section_kb,
+)
 
 router = Router(name="start")
 
@@ -46,7 +47,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         )
         return
 
-    await message.answer(render_welcome(), reply_markup=main_menu_kb())
+    await show_home(message, user.id)
 
 
 @router.message(Command("menu"))
@@ -87,10 +88,58 @@ async def cb_about(call: CallbackQuery) -> None:
 
 
 @router.callback_query(MenuCB.filter(F.action == "history"))
-async def cb_history(call: CallbackQuery) -> None:
-    text = (
-        "📜 <b>История</b>\n\n"
-        "Пополнения, выводы и сделки доступны в терминале."
-    )
-    await safe_edit(call, text, section_kb())
+async def cb_history(call: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    from handlers.wallet import show_history
+    await show_history(call, 0)
     await call.answer()
+
+
+@router.message(F.text == WALLET_BTN)
+async def text_wallet(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    from handlers.wallet import show_wallet
+    await show_wallet(message, message.from_user.id)
+
+
+@router.message(F.text == DEPOSIT_BTN)
+async def text_deposit(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    from handlers.wallet import prompt_deposit
+    await prompt_deposit(message)
+
+
+@router.message(F.text == WITHDRAW_BTN)
+async def text_withdraw(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    from handlers.wallet import prompt_withdraw
+    await prompt_withdraw(message)
+
+
+@router.message(F.text == HISTORY_BTN)
+async def text_history(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    from handlers.wallet import show_history
+    await show_history(message, 0)
+
+
+@router.message(F.text == MENU_BTN)
+async def text_menu(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await show_home(message, message.from_user.id)
+
+
+@router.message(F.text == SUPPORT_BTN)
+async def text_support(message: Message, state: FSMContext) -> None:
+    from config import ADMIN_ID
+    from handlers.support import SupportStates
+    if not ADMIN_ID:
+        await message.answer("Поддержка временно недоступна.")
+        return
+    await state.set_state(SupportStates.waiting_message)
+    await message.answer(
+        "💬 <b>Связь с поддержкой</b>\n\n"
+        "Опиши свой вопрос одним сообщением — можно приложить скриншот.\n"
+        "Администратор ответит прямо в этот чат.",
+        reply_markup=cancel_support_kb(),
+    )

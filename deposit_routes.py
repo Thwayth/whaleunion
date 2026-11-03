@@ -3,13 +3,17 @@
 
 Все маршруты требуют  Authorization: tma <Telegram initData>: пользователь берётся
 только из проверенной подписи, а не из тела запроса.
-"""
-from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+Исключение: POST /api/nowpayments/ipn — сервер-сервер вебхук NOWPayments.
+"""
+import json
+import os
+from decimal import Decimal, InvalidOperation
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from services import wallet
+from services import nowpayments, wallet
 from wu_api.auth import AuthError, verify_init_data
 from wu_api.config import settings
 
@@ -23,6 +27,13 @@ def telegram_id(authorization: str | None = Header(default=None)) -> int:
         return verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age).id
     except AuthError as e:
         raise HTTPException(401, f"Недействительные данные Telegram: {e}")
+
+
+def admin_id(tg: int = Depends(telegram_id)) -> int:
+    aid = int(os.getenv("ADMIN_ID", "0") or "0")
+    if not aid or tg != aid:
+        raise HTTPException(403, "Только админ")
+    return tg
 
 
 def _money(v) -> str:
@@ -81,9 +92,94 @@ async def claim_deposit(body: ClaimIn, tg: int = Depends(telegram_id)):
 
 @router.get("/api/deposit-address/{network}")
 async def deposit_address(network: str, tg: int = Depends(telegram_id)):
-    if network not in wallet.ADDRESSES:
+    if network not in wallet.NETWORK_TITLES:
         raise HTTPException(404, "Сеть не найдена")
     return await wallet.open_channel(tg, network)
+
+
+class TreasuryIn(BaseModel):
+    bep20: str | None = None
+    erc20: str | None = None
+    trc20: str | None = None
+    sol: str | None = None
+    xmr: str | None = None
+
+
+class GatewayDepositIn(BaseModel):
+    payCurrency: str = Field(min_length=3, max_length=24)
+    amount: str = Field(pattern=r"^\d{1,6}(\.\d{1,2})?$")
+
+
+class XmrPayoutIn(BaseModel):
+    address: str = Field(min_length=90, max_length=110)
+
+
+@router.get("/api/gateway")
+async def gateway_info(_tg: int = Depends(telegram_id)):
+    st = await nowpayments.status()
+    return {**st, "coins": await nowpayments.coins()}
+
+
+@router.post("/api/gateway")
+async def open_gateway_deposit(body: GatewayDepositIn, tg: int = Depends(telegram_id)):
+    try:
+        amount = Decimal(body.amount)
+    except InvalidOperation as e:
+        raise HTTPException(400, "Неверная сумма") from e
+    return await nowpayments.create_invoice(tg, body.payCurrency, amount)
+
+
+@router.get("/api/gateway/{deposit_id}")
+async def gateway_deposit_status(deposit_id: int, tg: int = Depends(telegram_id)):
+    inv = await nowpayments.refresh_invoice(deposit_id, tg)
+    if not inv:
+        raise HTTPException(404, "Заявка не найдена")
+    return inv
+
+
+@router.post("/api/nowpayments/ipn")
+async def nowpayments_ipn(request: Request):
+    raw = await request.body()
+    try:
+        payload = json.loads(raw.decode("utf-8") or "{}")
+    except json.JSONDecodeError as e:
+        raise HTTPException(400, "Неверный JSON") from e
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Неверный JSON")
+    sig = request.headers.get("x-nowpayments-sig", "")
+    if not nowpayments.verify_ipn(payload, sig):
+        raise HTTPException(400, "Неверная подпись IPN")
+    await nowpayments.apply_nowpayments(payload)
+    return {"ok": True}
+
+
+@router.get("/api/admin/deposit-wallets")
+async def get_deposit_wallets(_admin: int = Depends(admin_id)):
+    data = await wallet.treasury_status()
+    data["gateway"] = await nowpayments.status()
+    return data
+
+
+@router.put("/api/admin/deposit-wallets")
+async def put_deposit_wallets(body: TreasuryIn, admin: int = Depends(admin_id)):
+    saved = []
+    for net in ("bep20", "erc20", "trc20", "sol"):
+        value = getattr(body, net)
+        if value is None or not str(value).strip():
+            continue
+        saved.append(await wallet.set_treasury(net, str(value).strip(), admin))
+    if body.xmr is not None and str(body.xmr).strip():
+        await nowpayments.set_payout_address(str(body.xmr).strip(), admin)
+        saved.append("xmr")
+    data = await wallet.treasury_status()
+    data["gateway"] = await nowpayments.status()
+    data["saved"] = len(saved)
+    return data
+
+
+@router.put("/api/admin/xmr-payout")
+async def put_xmr_payout(body: XmrPayoutIn, admin: int = Depends(admin_id)):
+    return await nowpayments.set_payout_address(body.address, admin)
 
 
 @router.get("/api/wallet")

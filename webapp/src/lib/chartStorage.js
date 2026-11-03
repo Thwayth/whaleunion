@@ -62,7 +62,7 @@ export async function saveDrawings(seriesKey, lines) {
 
 export async function loadChartTf() {
   const v = await chartStoreGet("tf");
-  return v || "15m";
+  return v || null;
 }
 
 export async function saveChartTf(tf) {
