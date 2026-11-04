@@ -19,8 +19,8 @@ class Settings:
     cors_origins: list[str] = field(
         default_factory=lambda: _list("CORS_ORIGINS", "https://whaleunion-app.onrender.com")
     )
-    # Интервал проверки TP/SL/ликвидаций, секунд
-    trigger_interval: float = field(default_factory=lambda: float(os.getenv("TRIGGER_INTERVAL", "3")))
+    # Интервал проверки TP/SL/ликвидаций и опроса живых цен MEXC, секунд
+    trigger_interval: float = field(default_factory=lambda: float(os.getenv("TRIGGER_INTERVAL", "2")))
 
 
 settings = Settings()
