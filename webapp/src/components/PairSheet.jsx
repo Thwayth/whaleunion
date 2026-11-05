@@ -7,6 +7,7 @@ import { IconCheck } from "./Icons";
 import { Segmented } from "./ui";
 import BottomSheet from "./ui/BottomSheet";
 import { allMarketPairs, findPairByKey, normalizeMarketPool } from "../lib/marketPool.js";
+import { AssetIcon } from "../paper/ui";
 
 /** Нижняя шторка выбора пары: поиск + вкладки «Избранное / Основные / Мем». */
 export default function PairSheet({ open, onClose, pairs, value, onSelect, kind, exchange }) {
@@ -116,9 +117,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
                     }}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pr-2 text-left"
                   >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-ink text-[10px] font-bold text-slate-300">
-                      {p.base.slice(0, 4)}
-                    </span>
+                    <AssetIcon symbol={p.base} size={36} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-white">
                         {p.contractBase}

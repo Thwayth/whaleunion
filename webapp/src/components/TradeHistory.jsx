@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { signed, tone, tradeTime } from "../lib/format";
+import { AssetIcon } from "../paper/ui";
 
 const FILTERS = [
   { id: "all", label: "Все" },
@@ -19,7 +20,7 @@ function TradeRow({ t, index }) {
   const base = symbol.replace("USDT", "");
   return (
     <li className="flex items-center gap-3 rounded-xl px-2 py-3" style={{ animationDelay: `${index * 40}ms` }}>
-      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-ink text-[11px] font-bold text-slate-300">{base.slice(0, 4)}</div>
+      <AssetIcon symbol={base} size={40} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="text-sm font-semibold text-white">{symbol}</span>

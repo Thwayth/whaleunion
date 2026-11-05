@@ -1,7 +1,8 @@
 // UI-примитивы счёта: иконки активов, шторка, экран успеха.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { IconCheck, IconAlert } from "../components/Icons";
+import { logoCandidates, logoStartIndex, rememberLogoResult } from "../lib/coinLogo";
 import { decimalsOf } from "./services";
 
 /** Форматирование количества актива по его точности (без хвостовых нулей). */
@@ -30,13 +31,43 @@ const TINT = {
   BNB: "text-yellow-300 bg-yellow-400/10 border-yellow-400/20",
 };
 
+/** Логотип монеты (CDN) с запасным текстовым бейджем, если картинки нет. */
 export function AssetIcon({ symbol, size = 40 }) {
+  const candidates = logoCandidates(symbol);
+  const [idx, setIdx] = useState(() => logoStartIndex(symbol));
+  const src = idx >= 0 && idx < candidates.length ? candidates[idx] : null;
+
+  if (src) {
+    return (
+      <span
+        className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-white/5"
+        style={{ width: size, height: size }}
+      >
+        <img
+          src={src}
+          alt={symbol}
+          width={size}
+          height={size}
+          loading="lazy"
+          draggable={false}
+          className="h-full w-full object-contain"
+          onLoad={() => rememberLogoResult(symbol, idx)}
+          onError={() => {
+            const next = idx + 1 < candidates.length ? idx + 1 : -1;
+            rememberLogoResult(symbol, next);
+            setIdx(next);
+          }}
+        />
+      </span>
+    );
+  }
+
   return (
     <span
-      className={`grid shrink-0 place-items-center rounded-xl border font-bold ${TINT[symbol] ?? "border-line bg-ink text-slate-300"}`}
+      className={`grid shrink-0 place-items-center rounded-full border font-bold ${TINT[symbol] ?? "border-line bg-ink text-slate-300"}`}
       style={{ width: size, height: size, fontSize: size < 34 ? 9 : 11 }}
     >
-      {symbol.slice(0, 4)}
+      {String(symbol || "").slice(0, 4)}
     </span>
   );
 }
