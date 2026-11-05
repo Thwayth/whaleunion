@@ -9,7 +9,7 @@ from aiogram.types import CallbackQuery, Message
 from database import db
 from handlers.common import safe_edit, show_home
 from keyboards.inline import (
-    DEPOSIT_BTN, HISTORY_BTN, MENU_BTN, SUPPORT_BTN, WALLET_BTN, WITHDRAW_BTN,
+    DEPOSIT_BTN, HISTORY_BTN, LEGACY_HISTORY_BTN, MENU_BTN, SUPPORT_BTN, WALLET_BTN, WITHDRAW_BTN,
     MenuCB, cancel_support_kb, section_kb,
 )
 
@@ -116,7 +116,7 @@ async def text_withdraw(message: Message, state: FSMContext) -> None:
     await prompt_withdraw(message)
 
 
-@router.message(F.text == HISTORY_BTN)
+@router.message(F.text.in_({HISTORY_BTN, LEGACY_HISTORY_BTN}))
 async def text_history(message: Message, state: FSMContext) -> None:
     await state.clear()
     from handlers.wallet import show_history

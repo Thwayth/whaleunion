@@ -93,7 +93,7 @@ async def set_commands(bot: Bot) -> None:
     ])
     if config.webapp_url:
         await bot.set_chat_menu_button(
-            menu_button=MenuButtonWebApp(text="Терминал", web_app=WebAppInfo(url=config.webapp_url))
+            menu_button=MenuButtonWebApp(text="Торговый терминал", web_app=WebAppInfo(url=config.webapp_url))
         )
 
 

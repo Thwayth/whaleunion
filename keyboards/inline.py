@@ -29,44 +29,40 @@ class WdAdminCB(CallbackData, prefix="wda"):
     id: int
 
 
+TERMINAL_BTN = "🐋 Торговый терминал"
 WALLET_BTN = "💳 Кошелёк"
 DEPOSIT_BTN = "➕ Пополнить"
 WITHDRAW_BTN = "➖ Вывести"
-HISTORY_BTN = "📜 История"
+HISTORY_BTN = "📜 История пополнений"
 SUPPORT_BTN = "💬 Поддержка"
 MENU_BTN = "🏠 Меню"
+# Старые подписи — чтобы кнопки с уже отрисованных клавиатур продолжали работать
+LEGACY_HISTORY_BTN = "📜 История"
 
-REPLY_MENU_TEXTS = frozenset({WALLET_BTN, DEPOSIT_BTN, WITHDRAW_BTN, HISTORY_BTN, SUPPORT_BTN, MENU_BTN})
+REPLY_MENU_TEXTS = frozenset({WALLET_BTN, DEPOSIT_BTN, WITHDRAW_BTN, HISTORY_BTN, LEGACY_HISTORY_BTN, SUPPORT_BTN, MENU_BTN})
 
 
 def main_reply_kb() -> ReplyKeyboardMarkup:
-    """Постоянная клавиатура внизу чата — внутренний кошелёк всегда на виду."""
-    row1 = [KeyboardButton(text=WALLET_BTN)]
+    """Постоянная клавиатура внизу чата: торговый терминал, история пополнений, поддержка."""
+    rows = []
     if config.webapp_url:
-        row1.append(KeyboardButton(text="🐋 Терминал", web_app=WebAppInfo(url=config.webapp_url)))
+        rows.append([KeyboardButton(text=TERMINAL_BTN, web_app=WebAppInfo(url=config.webapp_url))])
+    rows.append([KeyboardButton(text=HISTORY_BTN), KeyboardButton(text=SUPPORT_BTN)])
     return ReplyKeyboardMarkup(
-        keyboard=[
-            row1,
-            [KeyboardButton(text=DEPOSIT_BTN), KeyboardButton(text=WITHDRAW_BTN)],
-            [KeyboardButton(text=HISTORY_BTN), KeyboardButton(text=SUPPORT_BTN)],
-        ],
+        keyboard=rows,
         resize_keyboard=True,
         is_persistent=True,
-        input_field_placeholder="Кошелёк внутри биржи",
+        input_field_placeholder="WhaleUnion",
     )
 
 
 def main_menu_kb(bot_running: bool = False) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if config.webapp_url:
-        kb.button(text="🐋 Открыть терминал", web_app=WebAppInfo(url=config.webapp_url))
-    kb.button(text="💳 Кошелёк", callback_data=MenuCB(action="wallet"))
-    kb.button(text="➕ Пополнить", callback_data=WalletCB(action="dep"))
-    kb.button(text="➖ Вывести", callback_data=WalletCB(action="wd"))
-    kb.button(text="📜 История", callback_data=WalletCB(action="hist"))
-    kb.button(text="❓ О проекте", callback_data=MenuCB(action="about"))
-    kb.button(text="💬 Поддержка", callback_data=MenuCB(action="support"))
-    kb.adjust(1, 2, 2, 2)
+        kb.button(text=TERMINAL_BTN, web_app=WebAppInfo(url=config.webapp_url))
+    kb.button(text=HISTORY_BTN, callback_data=WalletCB(action="hist"))
+    kb.button(text=SUPPORT_BTN, callback_data=MenuCB(action="support"))
+    kb.adjust(1, 2)
     return kb.as_markup()
 
 
@@ -106,13 +102,11 @@ NET_SHORT = {"trc20": "TRC20", "bep20": "BEP20", "erc20": "ERC20", "sol": "Solan
 
 
 def wallet_kb() -> InlineKeyboardMarkup:
+    """Под сообщением кошелька: пополнение/вывод — в Mini App, здесь только история и поддержка."""
     kb = InlineKeyboardBuilder()
-    kb.button(text="➕ Пополнить", callback_data=WalletCB(action="dep"))
-    kb.button(text="➖ Вывести", callback_data=WalletCB(action="wd"))
-    kb.button(text="📜 История транзакций", callback_data=WalletCB(action="hist"))
-    kb.button(text="🔄 Обновить", callback_data=WalletCB(action="home"))
-    kb.button(text="⬅️ На главную", callback_data=MenuCB(action="home"))
-    kb.adjust(2, 1, 1, 1)
+    kb.button(text=HISTORY_BTN, callback_data=WalletCB(action="hist"))
+    kb.button(text=SUPPORT_BTN, callback_data=MenuCB(action="support"))
+    kb.adjust(1, 1)
     return kb.as_markup()
 
 
