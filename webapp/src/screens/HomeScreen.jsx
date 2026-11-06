@@ -46,7 +46,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     realizedPnl,
     openPositions: paper.positions.length,
     tradesToday: (paper.history || []).filter((h) => h.type === "fut_close" && new Date(h.timestamp).toDateString() === today).length,
-    trades: closedTradesFromHistory(paper.history, 10),
+    trades: closedTradesFromHistory(paper.history, 300),
   };
   const loading = paper.busy;
   const updatedAt = new Date(paper.now);

@@ -220,7 +220,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
 
       <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "200ms" }}>
         <h2 className="mb-3 text-[15px] font-semibold text-white">История</h2>
-        <PaperHistory limit={50} />
+        <PaperHistory limit={300} />
       </section>
 
       </>

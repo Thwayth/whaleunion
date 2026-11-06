@@ -96,7 +96,7 @@ class PaperExecutionProvider:
             async with self.pool.acquire() as c:
                 async with c.transaction():
                     result = await c.fetchval(sql, *args)
-                    snapshot = await c.fetchval("select wu.paper_state($1::bigint)", account_id)
+                    snapshot = await c.fetchval("select wu.paper_state($1::bigint, 300)", account_id)
                     return result, snapshot
         except asyncpg.PostgresError as e:
             raise translate(e) from e
@@ -111,7 +111,7 @@ class PaperExecutionProvider:
             raise translate(e) from e
 
     async def state(self, account_id: int) -> dict:
-        return await self._call("select wu.paper_state($1::bigint)", account_id)
+        return await self._call("select wu.paper_state($1::bigint, 300)", account_id)
 
     # ---------- портфель ----------
 
