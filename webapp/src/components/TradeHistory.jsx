@@ -38,9 +38,14 @@ function TradeRow({ t, index }) {
 
 const PAGE = 15;
 
-export default function TradeHistory({ trades = [], emptyText = "Сделок нет" }) {
+/**
+ * Список закрытых сделок.
+ * - pageSize: сколько показывать сразу;
+ * - onShowAll: если задан — вместо «Показать ещё» рисуем кнопку «Посмотреть все сделки» (переход на полный экран).
+ */
+export default function TradeHistory({ trades = [], emptyText = "Сделок нет", title = "Последние сделки", pageSize = PAGE, onShowAll }) {
   const [filter, setFilter] = useState("all");
-  const [shown, setShown] = useState(PAGE);
+  const [shown, setShown] = useState(pageSize);
   const safe = Array.isArray(trades) ? trades : [];
   const list = useMemo(() => {
     if (filter === "win") return safe.filter((t) => Number(t.pnl) > 0);
@@ -50,12 +55,12 @@ export default function TradeHistory({ trades = [], emptyText = "Сделок н
   const visible = list.slice(0, shown);
   const pick = (id) => {
     setFilter(id);
-    setShown(PAGE);
+    setShown(pageSize);
   };
   return (
     <section className="wu-card p-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[15px] font-semibold text-white">Последние сделки</h2>
+        <h2 className="text-[15px] font-semibold text-white">{title}</h2>
         {safe.length > 0 && <span className="text-[11px] text-slate-500">{safe.length} сделок</span>}
       </div>
       <div className="mt-3 grid grid-cols-3 rounded-xl bg-ink p-1">
@@ -68,15 +73,23 @@ export default function TradeHistory({ trades = [], emptyText = "Сделок н
       ) : (
         <div className="py-10 text-center text-sm text-slate-500">{emptyText}</div>
       )}
-      {list.length > shown && (
+      {list.length > shown && (onShowAll ? (
         <button
           type="button"
-          onClick={() => setShown((n) => n + PAGE)}
+          onClick={onShowAll}
+          className="mt-2 w-full rounded-xl bg-ink py-2.5 text-xs font-semibold text-accent-soft"
+        >
+          Посмотреть все сделки ({list.length})
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShown((n) => n + pageSize)}
           className="mt-2 w-full rounded-xl bg-ink py-2.5 text-xs font-medium text-slate-300"
         >
           Показать ещё ({list.length - shown})
         </button>
-      )}
+      ))}
     </section>
   );
 }

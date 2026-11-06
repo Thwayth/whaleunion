@@ -18,6 +18,7 @@ import HomeScreen from "./screens/HomeScreen";
 import AdminScreen from "./screens/AdminScreen";
 import ReferralScreen from "./screens/ReferralScreen";
 import TradeScreen from "./screens/TradeScreen";
+import TradeHistoryScreen from "./screens/TradeHistoryScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
@@ -146,6 +147,7 @@ function Shell() {
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
   else if (screen === "referral") content = <ReferralScreen {...nav} onBack={closeScreen} />;
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
+  else if (screen === "history") content = <TradeHistoryScreen {...nav} />;
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
   else if (tab === "referral") content = <ReferralScreen {...nav} />;

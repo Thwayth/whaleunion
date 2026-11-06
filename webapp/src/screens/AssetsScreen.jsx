@@ -5,7 +5,8 @@ import { checkServerAdmin } from "../lib/admin";
 import { haptic } from "../lib/telegram";
 import { usePaper } from "../paper/PaperContext";
 import { BuySheet, SwapSheet } from "../paper/sheets";
-import { PaperHistory } from "../paper/lists";
+import TradeHistory from "../components/TradeHistory";
+import { closedTradesFromHistory } from "../lib/tradeHistory";
 import { AssetIcon, PaperStatusNotice, fmtAmount, fmtUsd } from "../paper/ui";
 import { PAPER_ASSETS } from "../paper/services";
 
@@ -71,7 +72,7 @@ function CoinSheet({ row, onClose, onBuy, onSell, onConvert }) {
   );
 }
 
-export default function AssetsScreen({ openScreen, notify, goTab }) {
+export default function AssetsScreen({ openScreen, notify }) {
   const paper = usePaper();
   const { total, rows, holdings, status, statusMessage, refresh } = paper;
   const [admin, setAdmin] = useState(false);
@@ -86,6 +87,7 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
   }, []);
 
   const cash = holdings?.USDT ?? 0;
+  const trades = useMemo(() => closedTradesFromHistory(paper.history, 300), [paper.history]);
   const listed = useMemo(() => {
     const q = query.trim().toUpperCase();
     return rows.filter((r) => {
@@ -173,15 +175,13 @@ export default function AssetsScreen({ openScreen, notify, goTab }) {
           </ul>
         </section>
 
-        <section className="wu-card p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[15px] font-semibold text-white">История спота</h2>
-            <button type="button" onClick={() => goTab?.("trade")} className="text-xs font-medium text-accent-soft">
-              Торговать фьючерсы →
-            </button>
-          </div>
-          <PaperHistory limit={20} />
-        </section>
+        <TradeHistory
+          title="История сделок"
+          trades={trades}
+          pageSize={20}
+          onShowAll={() => openScreen("history")}
+          emptyText="Закрытых сделок пока нет"
+        />
 
         {admin && (
           <button
