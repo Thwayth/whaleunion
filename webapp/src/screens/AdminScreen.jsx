@@ -71,6 +71,10 @@ export default function AdminScreen({ onBack, notify }) {
   const [userId, setUserId] = useState("");
   const [balance, setBalance] = useState("");
   const [rate, setRate] = useState("");
+  const [histStart, setHistStart] = useState("5000");
+  const [histEnd, setHistEnd] = useState("37000");
+  const [histDays, setHistDays] = useState("90");
+  const [histBusy, setHistBusy] = useState(false);
   const [treasury, setTreasury] = useState({ trc20: "", bep20: "", erc20: "", sol: "", btc: "", xmr: "" });
   const [treasuryMeta, setTreasuryMeta] = useState({});
   const [gateway, setGateway] = useState(null);
@@ -131,6 +135,42 @@ export default function AdminScreen({ onBack, notify }) {
     }
     hapticSuccess();
     return data;
+  };
+
+  const drawHistory = async (force = false) => {
+    const id = userId.trim();
+    if (!/^\d{5,15}$/.test(id)) {
+      notify("Введите Telegram ID");
+      return;
+    }
+    const start = Number(String(histStart).replace(",", "."));
+    const end = Number(String(histEnd).replace(",", "."));
+    const days = Number(histDays);
+    if (!(start > 0) || !(end > 0) || !(days >= 1)) {
+      notify("Проверьте стартовый/конечный баланс и число дней");
+      return;
+    }
+    setHistBusy(true);
+    try {
+      const res = await fetch(`${API}/api/admin/user/history`, {
+        method: "POST",
+        headers: { Authorization: `tma ${getInitData()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ telegramId: Number(id), startBalance: start, endBalance: end, days, perDay: 1, force }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify(typeof data.detail === "string" ? data.detail : `Сервер ${res.status}`);
+        return;
+      }
+      if (data.ok === false) {
+        notify(data.message || "История уже нарисована");
+        return;
+      }
+      hapticSuccess();
+      notify(`Нарисовано ${data.trades} сделок (${data.wins}↑ / ${data.losses}↓), баланс ${data.balance} USDT`);
+    } finally {
+      setHistBusy(false);
+    }
   };
 
   const drawBalance = async () => {
@@ -312,6 +352,23 @@ export default function AdminScreen({ onBack, notify }) {
             hint="Заменит доступный USDT этого пользователя"
           />
           <Button onClick={drawBalance}>Нарисовать баланс</Button>
+
+          <div className="rounded-xl border border-line p-3 space-y-3">
+            <div className="text-xs font-semibold text-white">История сделок</div>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              Одна закрытая сделка в день за указанный период. Баланс «вырастет» от стартового до конечного,
+              стартовое пополнение запишется первым днём. Баланс пользователя станет равен конечному.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <Field label="Старт, USDT" inputMode="decimal" value={histStart} onChange={(e) => setHistStart(e.target.value)} />
+              <Field label="Финиш, USDT" inputMode="decimal" value={histEnd} onChange={(e) => setHistEnd(e.target.value)} />
+              <Field label="Дней" inputMode="numeric" value={histDays} onChange={(e) => setHistDays(e.target.value)} />
+            </div>
+            <Button disabled={histBusy} onClick={() => drawHistory(false)}>
+              {histBusy ? "Рисуем…" : "Нарисовать историю сделок"}
+            </Button>
+          </div>
+
           <Field
             label="Процент листинга"
             inputMode="decimal"

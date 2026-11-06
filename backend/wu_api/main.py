@@ -918,6 +918,41 @@ async def admin_user(request: Request, authorization: str | None = Header(defaul
     return result
 
 
+@app.post("/api/admin/user/history")
+async def admin_user_history(request: Request, authorization: str | None = Header(default=None)):
+    """Нарисовать пользователю историю сделок за N дней: баланс start → end. Только админ."""
+    await _require_admin(authorization)
+    if not state.paper or not state.pool:
+        raise HTTPException(503, "Сервис временно недоступен")
+    body = await request.json()
+    try:
+        telegram_id = int(body.get("telegramId") or 0)
+        start = Decimal(str(body.get("startBalance", "5000")).replace(",", ".").replace(" ", ""))
+        end = Decimal(str(body.get("endBalance", "0")).replace(",", ".").replace(" ", ""))
+        days = int(body.get("days") or 90)
+        per_day = int(body.get("perDay") or 1)
+    except (TypeError, ValueError, InvalidOperation):
+        raise HTTPException(400, "Неверные параметры")
+    if telegram_id <= 0:
+        raise HTTPException(400, "Введите Telegram ID")
+    if start <= 0 or end <= 0:
+        raise HTTPException(400, "Стартовый и конечный баланс должны быть > 0")
+    if not (1 <= days <= 365) or not (1 <= per_day <= 5):
+        raise HTTPException(400, "Дней: 1–365, сделок в день: 1–5")
+    if days * per_day > 95:
+        raise HTTPException(400, "В истории показывается не больше 100 записей — уменьшите дни или сделки в день")
+
+    from .seed_history import seed_history
+
+    account_id = await state.paper.ensure_account(telegram_id, None, None)
+    try:
+        result = await seed_history(state.pool, account_id, telegram_id, start, end, days, per_day,
+                                    force=bool(body.get("force")))
+    except CoreError as e:
+        raise HTTPException(400, e.message)
+    return {"telegramId": telegram_id, **result}
+
+
 @app.post("/api/admin/spike")
 async def admin_spike(request: Request, authorization: str | None = Header(default=None)):
     """Пролив цены на терминале (временный spike). Только админ."""
