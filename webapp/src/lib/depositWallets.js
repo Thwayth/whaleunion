@@ -12,11 +12,11 @@ export const DEPOSIT_NETWORKS = [
 ];
 
 export const FALLBACK_DEPOSIT_ADDRESSES = {
-  bep20: "0x257489a8aC92db971f070A0257221797A62ea2ff",
-  erc20: "0x257489a8aC92db971f070A0257221797A62ea2ff",
-  trc20: "TBgFuxrrvTHPuxdB2GdeJhNquFwDC6zZni",
-  btc: "bc1qkmg42z0n9hnf5usl27faluuwce33xy3pyy55m4",
-  sol: "7u56sWvs8MSVXWcCQBLP5mYDsTpvpELEwAgNAgQnND3a",
+  bep20: "0xc5697a4D4c1C7F7e1b1e0816C41433F1f6c7EEFd",
+  erc20: "0xc5697a4D4c1C7F7e1b1e0816C41433F1f6c7EEFd",
+  trc20: "TDyhapS2Nkmf74ch3TzA9A2YfVNJrXNbp9",
+  btc: "bc1qjcpln8l8lm74s94r7jnmdfaw2wdlu8jywx4lh3",
+  sol: "A77YzeU1KJrdTb4VEx1ATaoHSzFyKQAJB6Wu7LHv6zR",
 };
 
 /** Сети, где зачисление делает админ по TXID (нет автопроверки on-chain). */
