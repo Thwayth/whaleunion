@@ -145,6 +145,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   pair,
   depth,
   depthLive,
+  desktop = false,
 }) {
   const [tf, setTf] = useState("15m");
   const tfUserPickedRef = useRef(false);
@@ -155,11 +156,31 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   const [fullscreen, setFullscreen] = useState(false);
   const [chartInd, setChartInd] = useState(loadChartInd);
   const [, setSpikeRev] = useState(0);
+  const wrapRef = useRef(null);
+  const [measuredH, setMeasuredH] = useState(0);
   useEffect(() => subscribeMarketSpikes(() => setSpikeRev((n) => n + 1)), []);
   const kind = isFutures ? "futures" : "spot";
   const liveMarkRef = useRef(liveMark);
   liveMarkRef.current = liveMark;
-  const chartH = useMemo(() => Math.max(280, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * (CHART_HEIGHT_VH / 100))), []);
+  const chartH = useMemo(() => {
+    if (desktop && measuredH > 120) return measuredH;
+    const vh = desktop ? 62 : CHART_HEIGHT_VH;
+    return Math.max(280, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * (vh / 100)));
+  }, [desktop, measuredH]);
+
+  useEffect(() => {
+    if (!desktop || !wrapRef.current) return undefined;
+    const el = wrapRef.current;
+    const measure = () => setMeasuredH(Math.max(200, Math.floor(el.clientHeight)));
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [desktop]);
 
   const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory, showEmpty, loadingTf } =
     useMexcKlines(pairKey, tf, kind, pairSnapshot, liveMarkRef);
@@ -220,7 +241,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   };
 
   return (
-    <>
+    <div className={desktop ? "flex min-h-0 flex-1 flex-col" : undefined}>
       {loadingTf ? (
         <div className="flex justify-end px-3 pt-1.5">
           <span className="text-[10px]" style={{ color: TERMINAL.muted }}>
@@ -295,8 +316,9 @@ export const MarketChartPanel = memo(function MarketChartPanel({
         </>
       ) : null}
       <div
-        className={`relative min-h-[280px] ${fullscreen ? "fixed inset-0 z-[90] bg-[#0B1120] pt-2" : ""}`}
-        style={{ minHeight: fullscreen ? undefined : `${CHART_HEIGHT_VH}vh` }}
+        ref={wrapRef}
+        className={`relative min-h-[280px] ${desktop ? "min-h-0 flex-1" : ""} ${fullscreen ? "fixed inset-0 z-[90] bg-[#0B1120] pt-2" : ""}`}
+        style={{ minHeight: fullscreen || desktop ? undefined : `${CHART_HEIGHT_VH}vh`, height: desktop && !fullscreen ? "100%" : undefined }}
       >
         {showEmpty ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
@@ -331,7 +353,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           />
         </div>
       </div>
-    </>
+    </div>
   );
 }, (a, b) =>
   a.pairKey === b.pairKey &&
@@ -344,15 +366,16 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   a.chartSplitDepth === b.chartSplitDepth &&
   a.pair === b.pair &&
   a.depth === b.depth &&
-  a.depthLive === b.depthLive);
+  a.depthLive === b.depthLive &&
+  a.desktop === b.desktop);
 
-function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, onLevelDragEnd, depth, depthLive, onLastPrice, liveMark }) {
+function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, onLevelDragEnd, depth, depthLive, onLastPrice, liveMark, desktop = false }) {
   const [centerTab, setCenterTab] = useState("chart");
   const [chartSplitDepth, setChartSplitDepth] = useState(false);
 
   return (
-    <section style={{ background: TERMINAL.bg }}>
-      <div className="flex items-center justify-between gap-2 border-b px-3 py-2" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
+    <section className={desktop ? "flex h-full min-h-0 flex-col" : undefined} style={{ background: TERMINAL.bg }}>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
         <Segmented
           size="sm"
           value={centerTab}
@@ -365,7 +388,10 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, onLevelD
           ]}
         />
       </div>
-      <div className={centerTab === "chart" ? "" : "hidden"} aria-hidden={centerTab !== "chart"}>
+      <div
+        className={`${centerTab === "chart" ? "" : "hidden"} ${desktop ? "flex min-h-0 flex-1 flex-col" : ""}`}
+        aria-hidden={centerTab !== "chart"}
+      >
         <MarketChartPanel
           pair={pair}
           pairKey={pairKey}
@@ -378,6 +404,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, onLevelD
           depth={depth}
           depthLive={depthLive}
           chartSplitDepth={chartSplitDepth}
+          desktop={desktop}
           onOpenDepth={() => {
             setChartSplitDepth((v) => !v);
             setCenterTab("chart");

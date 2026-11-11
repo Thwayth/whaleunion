@@ -20,6 +20,7 @@ import { useConnections } from "../state/connection";
 import { useTradeChrome } from "../context/TradeChromeContext.jsx";
 import { BUILD_LABEL } from "../lib/buildInfo.js";
 import { allMarketPairs, findPairByKey } from "../lib/marketPool.js";
+import { useIsWebDesktop } from "../hooks/useIsWebDesktop.js";
 
 // ---------- Вспомогательное ----------
 
@@ -581,6 +582,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
 export default function TradeScreen({ openScreen, notify, goTab }) {
   const { exchange } = useConnections();
   const { prefHide, setHideTradeTabBar } = useTradeChrome();
+  const desktop = useIsWebDesktop();
   const { now, positions, status, statusMessage, refresh, holdings } = usePaper();
   const { futures: mexcFutures, spot: mexcSpot, source: mexcSource } = useMexcMarkets();
   const [addOpen, setAddOpen] = useState(false);
@@ -650,27 +652,91 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     [isFutures],
   );
 
+  if (desktop && useLedger && isFutures && pair) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-[#0B1120] px-3 py-1.5">
+          <Segmented
+            size="sm"
+            value={market}
+            onChange={(v) => {
+              haptic("light");
+              setMarket(v);
+            }}
+            options={[
+              { id: "futures", label: "Фьючерсы" },
+              { id: "spot", label: "Спот" },
+            ]}
+          />
+          <div className="flex items-center gap-3">
+            {status === "ready" ? (
+              <span className="text-xs text-slate-400">
+                Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                haptic("light");
+                openScreen("usdt");
+              }}
+              className="rounded-md bg-accent/15 px-2.5 py-1 text-[11px] font-semibold text-accent-soft"
+            >
+              + Пополнить
+            </button>
+          </div>
+        </div>
+        {status !== "ready" ? (
+          <div className="p-3">
+            <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />
+          </div>
+        ) : null}
+        <div className="min-h-0 flex-1">
+          <FuturesTerminal
+            pair={pair}
+            positions={openPositions}
+            onOpenPicker={() => setPickerOpen(true)}
+            onCyclePair={cyclePair}
+            notify={notify}
+          />
+        </div>
+        <PairSheet
+          key={market}
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          pairs={pairs}
+          value={selectedKey}
+          onSelect={pickPair}
+          kind={market}
+          exchange={exchange}
+        />
+      </div>
+    );
+  }
+
   return (
     <>
-      <ScreenHeader
-        title="Торговля"
-        right={
-          <button
-            type="button"
-            title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
-            aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
-            onClick={() => {
-              haptic("light");
-              setHideTradeTabBar(!prefHide);
-            }}
-          >
-            {prefHide ? "⤒" : "⤓"}
-          </button>
-        }
-      />
+      {!desktop ? (
+        <ScreenHeader
+          title="Торговля"
+          right={
+            <button
+              type="button"
+              title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
+              aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
+              className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
+              onClick={() => {
+                haptic("light");
+                setHideTradeTabBar(!prefHide);
+              }}
+            >
+              {prefHide ? "⤒" : "⤓"}
+            </button>
+          }
+        />
+      ) : null}
 
-      <main className="mt-3 space-y-0">
+      <main className={`${desktop ? "mt-0" : "mt-3"} space-y-0`}>
         {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
         {useLedger && status === "ready" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">

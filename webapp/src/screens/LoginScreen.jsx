@@ -47,7 +47,7 @@ export default function LoginScreen() {
   }, []);
 
   return (
-    <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col justify-center overflow-hidden px-5 py-10">
+    <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center overflow-hidden px-5 py-10">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(56,189,248,0.14),transparent_55%),radial-gradient(ellipse_at_90%_20%,rgba(99,102,241,0.12),transparent_45%),linear-gradient(180deg,#0B1120_0%,#0f172a_100%)]"

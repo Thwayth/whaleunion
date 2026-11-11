@@ -4,12 +4,12 @@ import CompactOrderBook from "./CompactOrderBook";
 import TradesTape from "./TradesTape";
 import { TERMINAL } from "./terminalTheme";
 
-function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify }) {
+function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify, fillHeight = false }) {
   const [tab, setTab] = useState("book");
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-1 grid grid-cols-2 gap-0.5 rounded-lg bg-ink p-0.5">
+    <div className={`flex min-h-0 flex-1 flex-col ${fillHeight ? "h-full p-2" : ""}`}>
+      <div className="mb-1 grid shrink-0 grid-cols-2 gap-0.5 rounded-lg bg-ink p-0.5">
         {[
           { id: "book", label: t("book") },
           { id: "tape", label: t("tape") },
@@ -29,7 +29,16 @@ function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify }) {
         ))}
       </div>
       {tab === "book" ? (
-        <CompactOrderBook pair={pair} depth={depth} live={live} levels={6} onPickPrice={onPickPrice} notify={notify} />
+        <div className={fillHeight ? "min-h-0 flex-1 overflow-auto" : undefined}>
+          <CompactOrderBook
+            pair={pair}
+            depth={depth}
+            live={live}
+            levels={fillHeight ? 16 : 6}
+            onPickPrice={onPickPrice}
+            notify={notify}
+          />
+        </div>
       ) : (
         <TradesTape pair={pair} trades={trades} live={live} className="flex-1" />
       )}
@@ -44,5 +53,6 @@ export default memo(
     a.trades === b.trades &&
     a.pair?.key === b.pair?.key &&
     a.live === b.live &&
-    a.onPickPrice === b.onPickPrice,
+    a.onPickPrice === b.onPickPrice &&
+    a.fillHeight === b.fillHeight,
 );

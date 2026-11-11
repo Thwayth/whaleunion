@@ -22,9 +22,11 @@ import TradeScreen from "./screens/TradeScreen";
 import TradeHistoryScreen from "./screens/TradeHistoryScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import LoginScreen from "./screens/LoginScreen";
+import WebTopNav from "./components/WebTopNav";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
+import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
 
 class ScreenGuard extends Component {
@@ -100,8 +102,10 @@ function Shell() {
 
   const closeOnboarding = () => setOnboarding(null);
   const [screen, setScreen] = useState(null);
-  const [tab, setTab] = useState("home");
+  const [tab, setTab] = useState(() => (isWebBrowser() ? "trade" : "home"));
   const tradeChrome = useTradeTabBar(tab);
+  const desktop = useIsWebDesktop();
+  const web = isWebBrowser();
 
   const [toast, setToast] = useState(null);
   const timer = useRef();
@@ -158,47 +162,65 @@ function Shell() {
 
   const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
 
-  const mainPb = screen
-    ? "pb-[calc(env(safe-area-inset-bottom)+28px)]"
-    : tab === "trade"
-      ? `pb-[calc(env(safe-area-inset-bottom)+${tradeChrome.tabBarVisible ? TAB_NAV_HEIGHT : 0}px)]`
-      : "pb-[calc(env(safe-area-inset-bottom)+96px)]";
+  const tradeDesktop = desktop && tab === "trade" && !screen;
+  const mainPb = tradeDesktop
+    ? "pb-0"
+    : screen
+      ? "pb-[calc(env(safe-area-inset-bottom)+28px)]"
+      : tab === "trade"
+        ? `pb-[calc(env(safe-area-inset-bottom)+${tradeChrome.tabBarVisible && !web ? TAB_NAV_HEIGHT : 0}px)]`
+        : web
+          ? "pb-8"
+          : "pb-[calc(env(safe-area-inset-bottom)+96px)]";
+
+  const shellClass = tradeDesktop
+    ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-ink ${mainPb}`
+    : desktop
+      ? `mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-x-hidden px-6 pt-4 ${mainPb}`
+      : web
+        ? `mx-auto min-h-0 w-full max-w-md flex-1 overflow-x-hidden px-4 pt-4 ${mainPb}`
+        : `mx-auto min-h-screen w-full max-w-md overflow-x-hidden px-4 pt-4 ${mainPb}`;
 
   return (
     <TradeChromeContext.Provider value={tradeChrome}>
-      <div className={`mx-auto min-h-screen w-full max-w-md overflow-x-hidden px-4 pt-4 ${mainPb}`}>
-        <div key={screen || tab}>
-          <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
-        </div>
+      <div className={web ? "flex h-[100dvh] flex-col overflow-hidden bg-ink" : undefined}>
+        {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
+        <div className={shellClass || undefined}>
+          <div key={screen || tab} className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
+            <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
+          </div>
 
-        {splash && <Splash />}
-        {onboarding?.open ? (
-          <OceanOnboarding
-            mode={onboarding.mode || "carousel"}
-            preview={onboarding.preview}
-            onDone={closeOnboarding}
-            onGoHome={() => {
-              closeOnboarding();
-              goTab("home");
-            }}
-            onOpenWallet={() => {
-              closeOnboarding();
-              openScreen("usdt");
-            }}
-            onStartDemo={() => {
-              setDemoMode(true);
-              closeOnboarding();
-              goTab("trade");
-            }}
-            onStartTrade={() => {
-              closeOnboarding();
-              goTab("trade");
-            }}
-          />
-        ) : null}
-        {tabGuideId && <TabGuide id={tabGuideId} />}
-        {!screen && <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />}
-        <Toast message={toast} raised={!screen} />
+          {splash && <Splash />}
+          {onboarding?.open ? (
+            <OceanOnboarding
+              mode={onboarding.mode || "carousel"}
+              preview={onboarding.preview}
+              onDone={closeOnboarding}
+              onGoHome={() => {
+                closeOnboarding();
+                goTab("home");
+              }}
+              onOpenWallet={() => {
+                closeOnboarding();
+                openScreen("usdt");
+              }}
+              onStartDemo={() => {
+                setDemoMode(true);
+                closeOnboarding();
+                goTab("trade");
+              }}
+              onStartTrade={() => {
+                closeOnboarding();
+                goTab("trade");
+              }}
+            />
+          ) : null}
+          {tabGuideId && !web ? <TabGuide id={tabGuideId} /> : null}
+          {!screen && !web ? (
+            <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
+          ) : null}
+          <Toast message={toast} raised={!screen} />
+        </div>
       </div>
     </TradeChromeContext.Provider>
   );

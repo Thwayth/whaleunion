@@ -23,8 +23,10 @@ import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
 import { logPairPriceTick } from "../../lib/pairPriceTick.js";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { effectiveMarkPrice, subscribeMarketSpikes } from "../../lib/marketSpikes.js";
+import { useIsWebDesktop } from "../../hooks/useIsWebDesktop.js";
 
 export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify }) {
+  const desktop = useIsWebDesktop();
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
   const { pairKey, snapshot } = useChartPair(pair, "futures");
   const { run, busy, orders: pendingOrdersFromCtx } = usePaper();
@@ -182,6 +184,127 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const markPx = effectiveMarkPrice(pair.base, marketPx);
   const chartLiveMark = markPx > 0 ? markPx : bookMark;
 
+  const sheets = (
+    <>
+      <OrderSheet
+        open={!!orderSheet}
+        side={orderSheet || "long"}
+        onSideChange={setOrderSheet}
+        onClose={() => setOrderSheet(null)}
+        pair={pairLive}
+        notify={notify}
+        bookPick={bookPick}
+        bestAsk={bestAsk}
+        bestBid={bestBid}
+      />
+      <PriceAlertSheet
+        open={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        symbol={pair.symbol}
+        markPrice={markPx}
+        notify={notify}
+      />
+      <BottomSheet
+        open={!!levelConfirm}
+        onClose={() => setLevelConfirm(null)}
+        title="Подтверждение"
+        zIndex={75}
+        footer={
+          levelConfirm ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="rounded-lg bg-ink py-2.5 text-xs" onClick={() => setLevelConfirm(null)}>
+                Отмена
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-accent py-2.5 text-xs font-semibold text-white"
+                disabled={busy}
+                onClick={commitLevel}
+              >
+                Подтвердить
+              </button>
+            </div>
+          ) : null
+        }
+      >
+        {levelConfirm ? (
+          <p className="text-sm text-white">
+            Изменить {levelConfirm.level.label} на {fmtPrice(levelConfirm.newPrice)}?
+          </p>
+        ) : null}
+      </BottomSheet>
+    </>
+  );
+
+  // Полноэкранный терминал сайта: график | стакан | ордер — как у Bybit
+  if (desktop) {
+    return (
+      <div
+        className="flex h-full min-h-0 flex-col overflow-hidden"
+        style={{ background: TERMINAL.bg, color: TERMINAL.text }}
+      >
+        <InstrumentBar
+          pair={pair}
+          isFutures
+          onOpenPicker={onOpenPicker}
+          onCyclePair={onCyclePair}
+          onAlerts={() => {
+            setOrderSheet(null);
+            setAlertsOpen(true);
+          }}
+          lastPrice={markPx}
+          markPrice={markPx > 0 ? markPx : bookMark ?? pair.markPrice ?? pair.price}
+        />
+        {openPos ? (
+          <PositionBanner
+            position={openPos}
+            onClose={() => run("closeFutures", { positionId: openPos.id, pct: 100 }).then((r) => r.ok && notify?.("Позиция закрыта"))}
+            onTpsl={() => notify?.("TP/SL — вкладка Позиции или перетащите линию на графике")}
+            onReverse={reversePos}
+            onShare={sharePos}
+          />
+        ) : null}
+
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_260px_320px] border-b" style={terminalBorderStyle}>
+          <section className="min-h-0 min-w-0 overflow-hidden border-r" style={terminalBorderStyle}>
+            <MarketCenter
+              pair={pairLive}
+              pairKey={pairKey}
+              pairSnapshot={snapshot}
+              isFutures
+              levels={levels}
+              onLevelDragEnd={handleLevelDragEnd}
+              onLastPrice={onLastPrice}
+              liveMark={chartLiveMark}
+              depth={depth}
+              depthLive={bookLive}
+              desktop
+            />
+          </section>
+          <section className="min-h-0 overflow-hidden border-r" style={{ ...terminalBorderStyle, background: TERMINAL.panel }}>
+            <MarketBookColumn
+              pair={pairLive}
+              depth={depth}
+              trades={trades}
+              live={bookLive}
+              notify={notify}
+              onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
+              fillHeight
+            />
+          </section>
+          <section className="min-h-0 overflow-y-auto" style={{ background: TERMINAL.panel }}>
+            <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} />
+          </section>
+        </div>
+
+        <div className="max-h-[28vh] min-h-[140px] shrink-0 overflow-auto border-t" style={terminalBorderStyle}>
+          <BottomDock notify={notify} filterSymbol={null} activeTab={dockTab} onTabChange={setDockTab} />
+        </div>
+        {sheets}
+      </div>
+    );
+  }
+
   return (
     <div
       className="-mx-4 flex flex-col overscroll-contain md:pb-0"
@@ -280,54 +403,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
           setOrderSheet("short");
         }}
       />
-      <OrderSheet
-        open={!!orderSheet}
-        side={orderSheet || "long"}
-        onSideChange={setOrderSheet}
-        onClose={() => setOrderSheet(null)}
-        pair={pairLive}
-        notify={notify}
-        bookPick={bookPick}
-        bestAsk={bestAsk}
-        bestBid={bestBid}
-      />
-      <PriceAlertSheet
-        open={alertsOpen}
-        onClose={() => setAlertsOpen(false)}
-        symbol={pair.symbol}
-        markPrice={markPx}
-        notify={notify}
-      />
-
-      <BottomSheet
-        open={!!levelConfirm}
-        onClose={() => setLevelConfirm(null)}
-        title="Подтверждение"
-        zIndex={75}
-        footer={
-          levelConfirm ? (
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="rounded-lg bg-ink py-2.5 text-xs" onClick={() => setLevelConfirm(null)}>
-                Отмена
-              </button>
-              <button
-                type="button"
-                className="rounded-lg bg-accent py-2.5 text-xs font-semibold text-white"
-                disabled={busy}
-                onClick={commitLevel}
-              >
-                Подтвердить
-              </button>
-            </div>
-          ) : null
-        }
-      >
-        {levelConfirm ? (
-          <p className="text-sm text-white">
-            Изменить {levelConfirm.level.label} на {fmtPrice(levelConfirm.newPrice)}?
-          </p>
-        ) : null}
-      </BottomSheet>
+      {sheets}
     </div>
   );
 }
