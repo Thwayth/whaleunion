@@ -2,17 +2,16 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from services import referral
-from wu_api.auth import AuthError, verify_init_data
-from wu_api.config import settings
+from wu_api.auth import AuthError, user_from_authorization
 
 router = APIRouter()
 
 
 def telegram_id(authorization: str | None = Header(default=None)) -> int:
-    if not authorization or not authorization.startswith("tma "):
+    if not authorization:
         raise HTTPException(401, "Требуется авторизация Telegram")
     try:
-        return verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age).id
+        return user_from_authorization(authorization).id
     except AuthError as e:
         raise HTTPException(401, f"Недействительные данные Telegram: {e}")
 

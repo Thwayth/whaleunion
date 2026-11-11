@@ -1,3 +1,4 @@
+import { isTelegram, logoutWeb } from "../lib/auth";
 import { Logo } from "./Icons";
 
 /** Шапка: логотип слева, название, подзаголовок, аватар. */
@@ -14,17 +15,28 @@ export default function Header({ user, exchange }) {
         </div>
       </div>
 
-      {user?.photo_url ? (
-        <img
-          src={user.photo_url}
-          alt=""
-          className="h-9 w-9 rounded-full border border-line object-cover"
-        />
-      ) : (
-        <div className="grid h-9 w-9 place-items-center rounded-full border border-line bg-card text-sm font-semibold text-accent-soft">
-          {initial}
-        </div>
-      )}
+      <div className="flex items-center gap-2">
+        {!isTelegram ? (
+          <button
+            type="button"
+            onClick={logoutWeb}
+            className="rounded-lg border border-line px-2.5 py-1.5 text-[11px] font-medium text-slate-400 transition hover:border-slate-500 hover:text-slate-200"
+          >
+            Выйти
+          </button>
+        ) : null}
+        {user?.photo_url ? (
+          <img
+            src={user.photo_url}
+            alt=""
+            className="h-9 w-9 rounded-full border border-line object-cover"
+          />
+        ) : (
+          <div className="grid h-9 w-9 place-items-center rounded-full border border-line bg-card text-sm font-semibold text-accent-soft">
+            {initial}
+          </div>
+        )}
+      </div>
     </header>
   );
 }

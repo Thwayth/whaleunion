@@ -1,7 +1,9 @@
 """
 WhaleUnion Core API (FastAPI).
 
-Все маршруты /api/* требуют заголовок  Authorization: tma <Telegram initData>.
+Все маршруты /api/* требуют заголовок Authorization:
+  tma <Telegram initData>  — Mini App;
+  web <токен сессии>       — сайт, после входа через POST /api/auth/telegram.
 Подпись проверяется на сервере; Telegram ID берётся только из проверенных данных.
 Мутации требуют заголовок  Idempotency-Key  (8–100 символов, рекомендуется UUID).
 Деньги в запросах и ответах — строки.
@@ -16,13 +18,13 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .auth import AuthError, verify_init_data
+from .auth import AuthError, issue_session, user_from_authorization, verify_login_widget
 from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
@@ -379,13 +381,8 @@ def _provider() -> PaperExecutionProvider:
 
 
 async def current_account(authorization: str | None = Header(default=None)) -> int:
-    """Проверить initData и вернуть id счёта. Доверяем ТОЛЬКО проверенным данным."""
-    if not authorization or not authorization.startswith("tma "):
-        raise HTTPException(401, "Требуется авторизация Telegram")
-    try:
-        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
-    except AuthError as e:
-        raise HTTPException(401, f"Недействительные данные Telegram: {e}")
+    """Проверить подпись (Mini App или сайт) и вернуть id счёта. Доверяем ТОЛЬКО проверенным данным."""
+    user = await _telegram_user(authorization)
     return await _provider().ensure_account(user.id, user.username, user.first_name)
 
 
@@ -402,10 +399,11 @@ def _admin_telegram_id() -> int:
 
 
 async def _telegram_user(authorization: str | None):
-    if not authorization or not authorization.startswith("tma "):
+    """Пользователь из заголовка: `tma <initData>` (Mini App) или `web <токен>` (сайт). Иначе 401."""
+    if not authorization:
         raise HTTPException(401, "Требуется авторизация Telegram")
     try:
-        return verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+        return user_from_authorization(authorization)
     except AuthError as e:
         raise HTTPException(401, f"Недействительные данные Telegram: {e}") from e
 
@@ -462,10 +460,8 @@ async def ready():
 
 @app.get("/api/admin/me")
 async def admin_me(authorization: str | None = Header(default=None)):
-    if not authorization or not authorization.startswith("tma "):
-        return {"admin": False}
     try:
-        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+        user = user_from_authorization(authorization)
     except AuthError:
         return {"admin": False}
     admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
@@ -561,12 +557,7 @@ async def market_mexc_kline(
 
 
 async def _require_admin(authorization: str | None):
-    if not authorization or not authorization.startswith("tma "):
-        raise HTTPException(401, "Требуется авторизация Telegram")
-    try:
-        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
-    except AuthError as e:
-        raise HTTPException(401, str(e))
+    user = await _telegram_user(authorization)
     admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
     if not admin_id or user.id != admin_id:
         raise HTTPException(403, "Только админ")
@@ -699,12 +690,27 @@ async def _ensure_bot_sessions():
         log.info("bot_sessions schema ready")
 
 
+@app.post("/api/auth/telegram")
+async def auth_telegram(body: dict = Body(...)):
+    """Вход на сайте: данные кнопки «Войти через Telegram» → токен сессии (Authorization: web <token>)."""
+    try:
+        user = verify_login_widget(body, settings.bot_token)
+        token, exp = issue_session(user, settings.bot_token, settings.web_session_secret, settings.web_session_ttl)
+    except AuthError as e:
+        log.warning("web login rejected: %s", e)
+        raise HTTPException(401, f"Не удалось войти через Telegram: {e}") from e
+    log.info("web login user=%s", user.id)
+    return {
+        "token": token,
+        "expiresAt": exp * 1000,
+        "user": {"id": user.id, "username": user.username, "first_name": user.first_name},
+    }
+
+
 @app.post("/api/me/hello")
 async def hello(authorization: str | None = Header(default=None)):
     """Первый вход: счёт, кошелёк и одно уведомление админу."""
-    if not authorization or not authorization.startswith("tma "):
-        raise HTTPException(401, "Требуется авторизация Telegram")
-    user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+    user = await _telegram_user(authorization)
     account_id = await _provider().ensure_account(user.id, user.username, user.first_name)
     first = False
     async with state.pool.acquire() as c:
@@ -797,10 +803,8 @@ async def onboarding_event(body: OnboardingEventBody, authorization: str | None 
 @app.get("/api/me/override")
 async def my_override(authorization: str | None = Header(default=None)):
     empty = {"listingRate": None, "whaleListEnabled": False}
-    if not authorization or not authorization.startswith("tma "):
-        return empty
     try:
-        user = verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age)
+        user = user_from_authorization(authorization)
     except AuthError:
         return empty
     if not state.pool:

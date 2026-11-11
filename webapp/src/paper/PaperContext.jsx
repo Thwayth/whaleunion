@@ -6,7 +6,7 @@
 // поэтому экраны не меняются.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { getInitData } from "../lib/telegram";
+import { AUTH_EVENT, getAuthHeader } from "../lib/auth";
 import { portfolioValue } from "./services";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
@@ -102,9 +102,9 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = "GET", body, idempotencyKey } = {}) {
-  const initData = getInitData();
-  if (!initData) throw new ApiError("Откройте WhaleUnion в Telegram, чтобы пользоваться Paper-счётом", 401);
-  const headers = { Authorization: `tma ${initData}` };
+  const authorization = getAuthHeader();
+  if (!authorization) throw new ApiError("Войдите через Telegram, чтобы пользоваться счётом", 401);
+  const headers = { Authorization: authorization };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
@@ -254,14 +254,19 @@ export function PaperProvider({ children }) {
     [apply],
   );
 
-  // Первая загрузка
+  // Первая загрузка + повтор при входе/выходе на сайте
   useEffect(() => {
     refresh();
     const onShow = () => {
       if (document.visibilityState === "visible") refresh();
     };
+    const onAuth = () => refresh();
     document.addEventListener("visibilitychange", onShow);
-    return () => document.removeEventListener("visibilitychange", onShow);
+    window.addEventListener(AUTH_EVENT, onAuth);
+    return () => {
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener(AUTH_EVENT, onAuth);
+    };
   }, [refresh]);
 
   // Часы (для живых цен) — по серверному времени

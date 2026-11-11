@@ -1,7 +1,7 @@
 // Кошелёк реальных USDT — клиент Core API (/api/wallet, /api/deposit, /api/withdraw).
 // Пользователь определяется сервером по подписанной initData, а не по данным из браузера.
 
-import { getInitData } from "./telegram";
+import { getAuthHeader } from "./auth";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
@@ -13,9 +13,11 @@ export class WalletApiError extends Error {
 }
 
 async function call(path, { method = "GET", body, idempotencyKey } = {}) {
-  const initData = getInitData();
-  if (!initData) throw new WalletApiError("Откройте WhaleUnion в Telegram, чтобы пользоваться кошельком", 401);
-  const headers = { Authorization: `tma ${initData}` };
+  const authorization = getAuthHeader();
+  if (!authorization) {
+    throw new WalletApiError("Войдите через Telegram, чтобы пользоваться кошельком", 401);
+  }
+  const headers = { Authorization: authorization };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 

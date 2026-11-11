@@ -21,7 +21,17 @@ if "asyncpg" not in sys.modules:
         stub.PostgresError = Exception
         sys.modules["asyncpg"] = stub
 
-from wu_api.auth import AuthError, sign_init_data, verify_init_data  # noqa: E402
+from wu_api.auth import (  # noqa: E402
+    AuthError,
+    TelegramUser,
+    authenticate,
+    issue_session,
+    sign_init_data,
+    sign_login_widget,
+    verify_init_data,
+    verify_login_widget,
+    verify_session,
+)
 from wu_api.core import request_hash  # noqa: E402
 from wu_api.prices import instrument_price, unit_price  # noqa: E402
 from wu_api.triggers import check_conditional_fill, check_limit_fill, check_trigger  # noqa: E402
@@ -77,6 +87,94 @@ class InitDataTest(unittest.TestCase):
     def test_no_server_token(self):
         with self.assertRaises(AuthError):
             verify_init_data(init_data(), "", now=NOW)
+
+
+def login_data(**over):
+    """Данные кнопки «Войти через Telegram» в том виде, как их отдаёт виджет (id и auth_date — числа)."""
+    fields = {"id": "42", "first_name": "Кит", "username": "whale", "photo_url": "https://t.me/i/x.jpg", "auth_date": str(NOW - 60)}
+    fields.update(over)
+    signed = sign_login_widget(fields, TOKEN)
+    return {**signed, "id": int(signed["id"]), "auth_date": int(signed["auth_date"])}
+
+
+class WebLoginTest(unittest.TestCase):
+    def test_valid(self):
+        u = verify_login_widget(login_data(), TOKEN, now=NOW)
+        self.assertEqual((u.id, u.username, u.first_name), (42, "whale", "Кит"))
+
+    def test_tampered_or_wrong_token(self):
+        with self.assertRaises(AuthError):
+            verify_login_widget({**login_data(), "id": 43}, TOKEN, now=NOW)
+        with self.assertRaises(AuthError):
+            verify_login_widget(login_data(), "999:other", now=NOW)
+        with self.assertRaises(AuthError):
+            verify_login_widget({**login_data(), "hash": "ы" * 64}, TOKEN, now=NOW)
+
+    def test_expired_missing_malformed(self):
+        with self.assertRaises(AuthError):
+            verify_login_widget(login_data(auth_date=str(NOW - 90000)), TOKEN, now=NOW)
+        no_hash = login_data()
+        del no_hash["hash"]
+        for data in [{}, no_hash, {"id": 42, "hash": ["x"]}, {**login_data(), "id": True}, "id=42"]:
+            with self.assertRaises(AuthError):
+                verify_login_widget(data, TOKEN, now=NOW)
+        with self.assertRaises(AuthError):
+            verify_login_widget(login_data(), "", now=NOW)
+
+    def test_init_data_is_not_login_data(self):
+        # Подпись Mini App и подпись сайта считаются на разных ключах — одна не подходит вместо другой
+        fields = {"id": "42", "auth_date": str(NOW - 60)}
+        mini_app_hash = sign_init_data(fields, TOKEN).split("hash=")[1]
+        with self.assertRaises(AuthError):
+            verify_login_widget({**fields, "hash": mini_app_hash}, TOKEN, now=NOW)
+
+
+class WebSessionTest(unittest.TestCase):
+    USER = TelegramUser(id=42, username="whale", first_name="Кит")
+
+    def test_roundtrip(self):
+        token, exp = issue_session(self.USER, TOKEN, ttl=3600, now=NOW)
+        self.assertEqual(exp, NOW + 3600)
+        self.assertEqual(verify_session(token, TOKEN, now=NOW + 3599), self.USER)
+
+    def test_expired(self):
+        token, _ = issue_session(self.USER, TOKEN, ttl=3600, now=NOW)
+        with self.assertRaises(AuthError):
+            verify_session(token, TOKEN, now=NOW + 3600)
+
+    def test_forged(self):
+        token, _ = issue_session(self.USER, TOKEN, ttl=3600, now=NOW)
+        body, sig = token.split(".")
+        other, _ = issue_session(TelegramUser(id=43, username=None, first_name=None), "999:other", ttl=3600, now=NOW)
+        for bad in ["", "abc", body, f"{body}.", f"{other.split('.')[0]}.{sig}", other, f"{body}.{'ы' * 64}"]:
+            with self.assertRaises(AuthError):
+                verify_session(bad, TOKEN, now=NOW)
+
+    def test_secret_rotation_logs_everyone_out(self):
+        token, _ = issue_session(self.USER, TOKEN, "old", ttl=3600, now=NOW)
+        self.assertEqual(verify_session(token, TOKEN, "old", now=NOW).id, 42)
+        with self.assertRaises(AuthError):
+            verify_session(token, TOKEN, "new", now=NOW)
+
+    def test_no_server_token(self):
+        with self.assertRaises(AuthError):
+            issue_session(self.USER, "", now=NOW)
+        with self.assertRaises(AuthError):
+            verify_session("a.b", "", now=NOW)
+
+
+class AuthorizationHeaderTest(unittest.TestCase):
+    def test_both_schemes_give_same_user(self):
+        token, _ = issue_session(TelegramUser(id=42, username="whale", first_name="Whale"), TOKEN, now=NOW)
+        mini_app = authenticate("tma " + init_data(), TOKEN, now=NOW)
+        site = authenticate("web " + token, TOKEN, now=NOW)
+        self.assertEqual(mini_app, site)
+
+    def test_rejected(self):
+        token, _ = issue_session(TelegramUser(id=42, username=None, first_name=None), TOKEN, now=NOW)
+        for header in [None, "", token, "Bearer " + token, "tma " + token, "web " + init_data()]:
+            with self.assertRaises(AuthError):
+                authenticate(header, TOKEN, now=NOW)
 
 
 class PricesTest(unittest.TestCase):

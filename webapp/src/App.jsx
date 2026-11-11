@@ -8,7 +8,8 @@ import { fetchMe } from "./lib/onboardingApi.js";
 import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
 import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
-import { getInitData, getTelegramUser, haptic } from "./lib/telegram";
+import { AUTH_EVENT, getAuthHeader, isAuthenticated } from "./lib/auth";
+import { haptic } from "./lib/telegram";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
@@ -20,6 +21,7 @@ import ReferralScreen from "./screens/ReferralScreen";
 import TradeScreen from "./screens/TradeScreen";
 import TradeHistoryScreen from "./screens/TradeHistoryScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
+import LoginScreen from "./screens/LoginScreen";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
@@ -73,13 +75,13 @@ function Shell() {
   }, []);
 
   useEffect(() => {
-    const init = getInitData();
+    const authorization = getAuthHeader();
     const force =
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("onboarding") === "force";
     const api = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
-    if (init) {
-      fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: `tma ${init}` } }).catch(() => {});
+    if (authorization) {
+      fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: authorization } }).catch(() => {});
       fetchMe()
         .then((me) => {
           const stale =
@@ -202,12 +204,37 @@ function Shell() {
   );
 }
 
+function AuthGate({ children }) {
+  const [ready, setReady] = useState(false);
+  const [authed, setAuthed] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setAuthed(isAuthenticated());
+    sync();
+    setReady(true);
+    window.addEventListener(AUTH_EVENT, sync);
+    return () => window.removeEventListener(AUTH_EVENT, sync);
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-ink px-5 text-sm text-slate-400">
+        Загрузка WhaleUnion…
+      </div>
+    );
+  }
+  if (!authed) return <LoginScreen />;
+  return children;
+}
+
 export default function App() {
   return (
     <ConnectionProvider>
-      <PaperProvider>
-        <Shell />
-      </PaperProvider>
+      <AuthGate>
+        <PaperProvider>
+          <Shell />
+        </PaperProvider>
+      </AuthGate>
     </ConnectionProvider>
   );
 }

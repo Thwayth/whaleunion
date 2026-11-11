@@ -1,11 +1,6 @@
-import { getInitData } from "./telegram.js";
+import { authHeaders } from "./auth.js";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
-
-function authHeaders() {
-  const init = getInitData();
-  return init ? { Authorization: `tma ${init}` } : {};
-}
 
 export async function fetchMe() {
   const res = await fetch(`${API_URL}/api/me`, { headers: authHeaders() });

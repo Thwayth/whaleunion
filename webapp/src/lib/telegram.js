@@ -1,5 +1,7 @@
 // Обёртка над Telegram WebApp SDK.
-// Вне Telegram (обычный браузер) всё работает, просто без haptic и initData.
+// Вне Telegram (обычный браузер) — вход через Login Widget (см. webAuth.js).
+
+import { getWebSession } from "./webAuth";
 
 const tg = typeof window !== "undefined" ? window.Telegram?.WebApp : undefined;
 
@@ -40,10 +42,10 @@ export function closingConfirmation(enabled) {
   }
 }
 
-/** Пользователь из initDataUnsafe — ТОЛЬКО для отображения имени/аватара.
- *  Доверять можно лишь initData, проверенной на сервере (этап 2). */
+/** Пользователь для UI (имя/аватар). На сайте — из сессии после Login Widget.
+ *  Для API доверять только заголовку Authorization, проверенному на сервере. */
 export function getTelegramUser() {
-  return tg?.initDataUnsafe?.user ?? null;
+  return tg?.initDataUnsafe?.user ?? getWebSession()?.user ?? null;
 }
 
 /** Сырая строка initData — уйдёт на бэкенд в заголовке для проверки подписи. */

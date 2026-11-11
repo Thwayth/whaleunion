@@ -1,8 +1,9 @@
 """
 Ручки Mini App для кошелька реальных USDT.
 
-Все маршруты требуют  Authorization: tma <Telegram initData>: пользователь берётся
-только из проверенной подписи, а не из тела запроса.
+Все маршруты требуют  Authorization: tma <Telegram initData> (Mini App) или
+web <токен сессии> (сайт): пользователь берётся только из проверенной подписи,
+а не из тела запроса.
 
 Исключение: POST /api/nowpayments/ipn — сервер-сервер вебхук NOWPayments.
 """
@@ -14,17 +15,16 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from services import nowpayments, wallet
-from wu_api.auth import AuthError, verify_init_data
-from wu_api.config import settings
+from wu_api.auth import AuthError, user_from_authorization
 
 router = APIRouter()
 
 
 def telegram_id(authorization: str | None = Header(default=None)) -> int:
-    if not authorization or not authorization.startswith("tma "):
+    if not authorization:
         raise HTTPException(401, "Требуется авторизация Telegram")
     try:
-        return verify_init_data(authorization[4:], settings.bot_token, settings.init_data_max_age).id
+        return user_from_authorization(authorization).id
     except AuthError as e:
         raise HTTPException(401, f"Недействительные данные Telegram: {e}")
 

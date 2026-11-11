@@ -3,7 +3,8 @@ import { Button, Field, ScreenHeader } from "../components/ui";
 import { unitPrice } from "../data/markets";
 import { ingestSingleSpike } from "../lib/admin";
 import { liveUnitPrice } from "../lib/liveMarks";
-import { getInitData, hapticSuccess } from "../lib/telegram";
+import { getAuthHeader } from "../lib/auth";
+import { hapticSuccess } from "../lib/telegram";
 import { walletApi } from "../lib/walletApi";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
@@ -125,7 +126,7 @@ export default function AdminScreen({ onBack, notify }) {
     const body = { telegramId: Number(id), ...extra };
     const res = await fetch(`${API}/api/admin/user`, {
       method: "POST",
-      headers: { Authorization: `tma ${getInitData()}`, "Content-Type": "application/json" },
+      headers: { Authorization: getAuthHeader(), "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
@@ -154,7 +155,7 @@ export default function AdminScreen({ onBack, notify }) {
     try {
       const res = await fetch(`${API}/api/admin/user/history`, {
         method: "POST",
-        headers: { Authorization: `tma ${getInitData()}`, "Content-Type": "application/json" },
+        headers: { Authorization: getAuthHeader(), "Content-Type": "application/json" },
         body: JSON.stringify({ telegramId: Number(id), startBalance: start, endBalance: end, days, perDay: 1, force }),
       });
       const data = await res.json().catch(() => ({}));
@@ -207,7 +208,7 @@ export default function AdminScreen({ onBack, notify }) {
     setSpikeStatus("Проливаем…");
     const res = await fetch(`${API}/api/admin/spike`, {
       method: "POST",
-      headers: { Authorization: `tma ${getInitData()}`, "Content-Type": "application/json" },
+      headers: { Authorization: getAuthHeader(), "Content-Type": "application/json" },
       body: JSON.stringify({ asset: coin, price: to, durationMs: SPIKE_MS }),
     });
     const data = await res.json().catch(() => ({}));

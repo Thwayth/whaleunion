@@ -1,4 +1,4 @@
-import { getInitData } from "./telegram";
+import { getAuthHeader } from "./auth";
 import { humanError } from "./humanError";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
@@ -41,13 +41,13 @@ async function fetchWithRetry(url, options, attempts = 5) {
 }
 
 async function post(path, body, idempotencyKey) {
-  const initData = getInitData();
-  if (!initData) throw new Error("Откройте приложение в Telegram");
+  const authorization = getAuthHeader();
+  if (!authorization) throw new Error("Войдите через Telegram");
   const key = idempotencyKey || crypto.randomUUID();
   const opts = {
     method: "POST",
     headers: {
-      Authorization: `tma ${initData}`,
+      Authorization: authorization,
       "Content-Type": "application/json",
       "Idempotency-Key": key,
     },
@@ -81,12 +81,12 @@ async function post(path, body, idempotencyKey) {
 }
 
 async function getJson(path) {
-  const initData = getInitData();
-  if (!initData) return null;
+  const authorization = getAuthHeader();
+  if (!authorization) return null;
   let res;
   try {
     res = await fetchWithRetry(`${API_URL}${path}`, {
-      headers: { Authorization: `tma ${initData}` },
+      headers: { Authorization: authorization },
     });
   } catch (e) {
     throw new Error(humanError(e, "Не удалось загрузить данные"));

@@ -15,9 +15,11 @@ export function isAdmin(user) {
 
 export async function checkServerAdmin() {
   try {
-    const { getInitData } = await import("./telegram");
+    const { getAuthHeader } = await import("./auth");
+    const authorization = getAuthHeader();
+    if (!authorization) return false;
     const res = await fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/admin/me`, {
-      headers: { Authorization: `tma ${getInitData()}` },
+      headers: { Authorization: authorization },
     });
     const data = await res.json();
     return Boolean(data.admin);

@@ -14,7 +14,8 @@ import { PaperStatusNotice } from "../paper/ui";
 import { isAdmin } from "../lib/admin";
 import { startBotSession, finishBotSession, fetchBotHistory } from "../lib/botApi";
 import { changeLast24h, closedTradesFromHistory, realizedFromHistory } from "../lib/tradeHistory";
-import { getInitData, getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
+import { getAuthHeader } from "../lib/auth";
+import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { shortAddress, useConnections } from "../state/connection";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
@@ -53,8 +54,13 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const refresh = paper.refresh;
 
   useEffect(() => {
+    const authorization = getAuthHeader();
+    if (!authorization) {
+      setRate(null);
+      return;
+    }
     fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/me/override`, {
-      headers: { Authorization: `tma ${getInitData()}` },
+      headers: { Authorization: authorization },
     })
       .then((res) => res.json())
       .then((data) => setRate(data.listingRate ?? null))

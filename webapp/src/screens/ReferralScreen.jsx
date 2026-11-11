@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, ScreenHeader } from "../components/ui";
-import { getInitData, hapticSuccess } from "../lib/telegram";
+import { getAuthHeader } from "../lib/auth";
+import { hapticSuccess } from "../lib/telegram";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
@@ -10,8 +11,10 @@ export default function ReferralScreen({ notify }) {
 
   const load = async () => {
     try {
+      const authorization = getAuthHeader();
+      if (!authorization) throw new Error("auth");
       const res = await fetch(`${API}/api/referral`, {
-        headers: { Authorization: `tma ${getInitData()}` },
+        headers: { Authorization: authorization },
       });
       const json = await res.json();
       setData(json);
@@ -94,9 +97,11 @@ export default function ReferralScreen({ notify }) {
 
         {remaining <= 0 && (
           <Button onClick={async () => {
+            const authorization = getAuthHeader();
+            if (!authorization) return;
             await fetch(`${API}/api/referral/ambassador`, {
               method: "POST",
-              headers: { Authorization: `tma ${getInitData()}` },
+              headers: { Authorization: authorization },
             });
             notify?.("Заявка на амбассадора отправлена");
           }}>Стать амбассадором</Button>
