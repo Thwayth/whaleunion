@@ -5,14 +5,14 @@ export default function BotLegend({ open, onClose }) {
   return (
     <div className="fixed inset-0 z-[60] flex flex-col bg-ink text-slate-100">
       <header className="flex items-center gap-3 px-4 pb-3 pt-4">
-        <button type="button" onClick={onClose} className="text-lg text-slate-300" aria-label="Назад">‹</button>
+        <button type="button" onClick={onClose} className="text-lg text-slate-500" aria-label="Назад">‹</button>
         <h1 className="flex-1 text-lg font-semibold">Подробнее</h1>
       </header>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">
         {BOT_LEGEND_MORE.map((block) => (
           <section key={block.title} className="wu-card px-4 py-4">
             <h2 className="text-sm font-semibold">{block.title}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-300">{block.text}</p>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">{block.text}</p>
           </section>
         ))}
       </div>
@@ -30,7 +30,7 @@ export function BotIntro({ onClose, onMore }) {
         <h1 className="text-2xl font-semibold">Как работает бот</h1>
       </header>
       <div className="flex-1 px-4 pt-4">
-        <section className="wu-card px-4 py-4 text-sm leading-relaxed text-slate-300">
+        <section className="wu-card px-4 py-4 text-sm leading-relaxed text-slate-600">
           {BOT_LEGEND_SHORT.map((line) => <p key={line} className="mt-2 first:mt-0">{line}</p>)}
         </section>
         <button type="button" onClick={onMore} className="mt-4 block w-full text-center text-sm font-medium text-accent-soft underline">Подробнее</button>

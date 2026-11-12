@@ -23,12 +23,12 @@ export function PaperBanner() {
 }
 
 const TINT = {
-  USDT: "text-emerald-300 bg-emerald-400/10 border-emerald-400/20",
-  USDC: "text-sky-300 bg-sky-400/10 border-sky-400/20",
-  BTC: "text-amber-300 bg-amber-400/10 border-amber-400/20",
-  ETH: "text-indigo-300 bg-indigo-400/10 border-indigo-400/20",
-  SOL: "text-fuchsia-300 bg-fuchsia-400/10 border-fuchsia-400/20",
-  BNB: "text-yellow-300 bg-yellow-400/10 border-yellow-400/20",
+  USDT: "text-emerald-700 bg-emerald-400/15 border-emerald-400/30",
+  USDC: "text-sky-700 bg-sky-400/15 border-sky-400/30",
+  BTC: "text-amber-700 bg-amber-400/15 border-amber-400/30",
+  ETH: "text-indigo-700 bg-indigo-400/15 border-indigo-400/30",
+  SOL: "text-fuchsia-700 bg-fuchsia-400/15 border-fuchsia-400/30",
+  BNB: "text-yellow-700 bg-yellow-400/15 border-yellow-400/30",
 };
 
 /** Логотип монеты (CDN) с запасным текстовым бейджем, если картинки нет. */
@@ -40,7 +40,7 @@ export function AssetIcon({ symbol, size = 40 }) {
   if (src) {
     return (
       <span
-        className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-white/5"
+        className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-slate-100"
         style={{ width: size, height: size }}
       >
         <img
@@ -64,7 +64,7 @@ export function AssetIcon({ symbol, size = 40 }) {
 
   return (
     <span
-      className={`grid shrink-0 place-items-center rounded-full border font-bold ${TINT[symbol] ?? "border-line bg-ink text-slate-300"}`}
+      className={`grid shrink-0 place-items-center rounded-full border font-bold ${TINT[symbol] ?? "border-line bg-ink text-slate-600"}`}
       style={{ width: size, height: size, fontSize: size < 34 ? 9 : 11 }}
     >
       {String(symbol || "").slice(0, 4)}
@@ -92,7 +92,7 @@ export function AssetPicker({ assets, value, onChange, disabledSymbol, balances 
             >
               <AssetIcon symbol={s} size={28} />
               <span className="text-left">
-                <span className={`block text-xs font-semibold ${active ? "text-white" : "text-slate-300"}`}>{s}</span>
+                <span className={`block text-xs font-semibold ${active ? "text-slate-900" : "text-slate-600"}`}>{s}</span>
                 {balances && <span className="block text-[10px] text-slate-500">{fmtAmount(s, balances[s] ?? 0)}</span>}
               </span>
             </button>
@@ -123,12 +123,12 @@ export function Sheet({ open, onClose, title, children, locked = false }) {
         onClick={locked ? undefined : onClose}
         className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-[fade-up_0.2s_ease-out_both]"
       />
-      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[90vh] max-w-md flex-col rounded-t-3xl border-t border-line bg-[#0F172A] pb-[calc(env(safe-area-inset-bottom)+12px)] animate-sheet-in">
-        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-700" />
+      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[90vh] max-w-md flex-col rounded-t-3xl border-t border-line bg-white pb-[calc(env(safe-area-inset-bottom)+12px)] animate-sheet-in shadow-2xl">
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-300" />
         <div className="flex items-center justify-between px-4 pb-2 pt-3">
-          <h2 className="text-[17px] font-semibold text-white">{title}</h2>
+          <h2 className="text-[17px] font-semibold text-slate-900">{title}</h2>
           {!locked && (
-            <button type="button" onClick={onClose} className="text-sm font-medium text-slate-400 hover:text-white">
+            <button type="button" onClick={onClose} className="text-sm font-medium text-slate-500 hover:text-slate-800">
               Закрыть
             </button>
           )}
@@ -148,16 +148,16 @@ export function SuccessView({ title, lines = [], onDone, doneLabel = "Готов
           <IconCheck size={38} />
         </span>
       </div>
-      <div className="mt-4 text-lg font-semibold text-white">{title}</div>
+      <div className="mt-4 text-lg font-semibold text-slate-900">{title}</div>
       {lines.map((l, i) => (
-        <div key={i} className={i === 0 ? "mt-1 text-[15px] font-medium text-slate-200" : "mt-1 text-xs text-slate-500"}>
+        <div key={i} className={i === 0 ? "mt-1 text-[15px] font-medium text-slate-700" : "mt-1 text-xs text-slate-500"}>
           {l}
         </div>
       ))}
       <button
         type="button"
         onClick={onDone}
-        className="mt-6 w-full rounded-2xl border border-line bg-card px-4 py-3.5 text-sm font-semibold text-slate-100 transition hover:border-accent/40 active:scale-[0.98]"
+        className="mt-6 w-full rounded-2xl border border-line bg-card px-4 py-3.5 text-sm font-semibold text-slate-800 transition hover:border-accent/40 active:scale-[0.98]"
       >
         {doneLabel}
       </button>
@@ -169,7 +169,7 @@ export function SuccessView({ title, lines = [], onDone, doneLabel = "Готов
 export function FormError({ children }) {
   if (!children) return null;
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-down/30 bg-down/[0.07] px-3 py-2.5 text-xs text-red-200">
+    <div className="flex items-start gap-2 rounded-xl border border-down/30 bg-down/[0.07] px-3 py-2.5 text-xs text-red-700">
       <IconAlert size={14} className="mt-0.5 shrink-0 text-down" />
       {children}
     </div>

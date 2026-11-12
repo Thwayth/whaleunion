@@ -44,7 +44,7 @@ function WalletConnectPending({ uri, onCancel, notify }) {
 
   return (
     <section className="wu-card p-4 text-center animate-fade-up">
-      <div className="text-sm font-semibold text-white">Откройте кошелёк для подтверждения</div>
+      <div className="text-sm font-semibold text-slate-900">Откройте кошелёк для подтверждения</div>
       <p className="mt-1 text-xs text-slate-400">Отсканируйте QR или выберите кошелёк на этом устройстве</p>
 
       <div className="mx-auto mt-4 grid aspect-square w-56 place-items-center rounded-2xl bg-white p-3">
@@ -88,7 +88,7 @@ function WatchAddress({ onConnect }) {
 
   return (
     <section className="wu-card space-y-3 p-4 animate-fade-up" style={{ animationDelay: "160ms" }}>
-      <div className="flex items-center gap-2 text-sm font-semibold text-white">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
         <IconEye size={17} className="text-accent-soft" /> Только просмотр по адресу
       </div>
       <Field
@@ -206,13 +206,13 @@ export default function ConnectWalletScreen({ closeScreen, notify }) {
               <IconWallet size={22} />
             </span>
             <div>
-              <div className="text-[15px] font-semibold text-white">Это не депозит</div>
+              <div className="text-[15px] font-semibold text-slate-900">Это не депозит</div>
               <div className="text-xs text-slate-400">Средства остаются в вашем кошельке</div>
             </div>
           </div>
           <ul className="mt-4 space-y-2">
             {PROMISES.map((p) => (
-              <li key={p.text} className="flex items-center gap-2.5 text-[13px] text-slate-300">
+              <li key={p.text} className="flex items-center gap-2.5 text-[13px] text-slate-600">
                 <span
                   className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${
                     p.ok ? "bg-up/15 text-up" : "bg-slate-500/15 text-slate-400"

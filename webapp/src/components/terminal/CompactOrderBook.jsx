@@ -147,7 +147,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
       {hintOpen && onPickPrice ? (
         <button
           type="button"
-          className="mb-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 py-1.5 text-left text-[9px] leading-snug text-slate-200"
+          className="mb-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 py-1.5 text-left text-[9px] leading-snug text-slate-700"
           onClick={() => setHintOpen(false)}
         >
           Нажмите на цену в стакане — подставится в лимитный ордер

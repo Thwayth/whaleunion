@@ -31,7 +31,7 @@ export default function WalletCard({ wallet, notify, compact = false }) {
             <IconWallet size={20} />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-white">Мой кошелёк</div>
+            <div className="text-sm font-semibold text-slate-900">Мой кошелёк</div>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <span className="h-1.5 w-1.5 rounded-full bg-up" />
               {chain.name} ·{" "}
@@ -42,14 +42,14 @@ export default function WalletCard({ wallet, notify, compact = false }) {
 
         {/* Адрес */}
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-ink px-3 py-2.5">
-          <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-slate-200">
+          <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-slate-700">
             {compact ? shortAddress(wallet.address) : wallet.address}
           </span>
           <button
             type="button"
             onClick={copy}
             aria-label="Скопировать адрес"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-white"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-800"
           >
             {copied ? <IconCheck size={16} className="text-up" /> : <IconCopy size={16} />}
           </button>
@@ -58,7 +58,7 @@ export default function WalletCard({ wallet, notify, compact = false }) {
               type="button"
               onClick={() => openExternal(chain.explorer + wallet.address)}
               aria-label="Открыть в обозревателе"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-white"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-800"
             >
               <IconExternal size={16} />
             </button>
@@ -69,7 +69,7 @@ export default function WalletCard({ wallet, notify, compact = false }) {
         <div className="mt-3 flex items-end justify-between">
           <div>
             <div className="text-[11px] uppercase tracking-wider text-slate-500">Баланс {chain.symbol}</div>
-            <div className="mt-1 text-2xl font-bold tracking-tight text-white">
+            <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
               {loading && amount === null ? (
                 <span className="inline-block h-7 w-28 animate-pulse rounded-lg bg-white/5" />
               ) : error ? (
@@ -86,7 +86,7 @@ export default function WalletCard({ wallet, notify, compact = false }) {
             type="button"
             onClick={reload}
             aria-label="Обновить баланс"
-            className="grid h-9 w-9 place-items-center rounded-xl border border-line text-slate-400 transition hover:border-accent/40 hover:text-white active:scale-95"
+            className="grid h-9 w-9 place-items-center rounded-xl border border-line text-slate-400 transition hover:border-accent/40 hover:text-slate-800 active:scale-95"
           >
             <IconRefresh size={16} className={loading ? "animate-spin" : ""} />
           </button>

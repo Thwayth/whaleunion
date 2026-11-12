@@ -111,7 +111,7 @@ function Guide({ guide, testnet }) {
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft">
           <IconKey size={18} />
         </span>
-        <span className="flex-1 text-sm font-semibold text-white">Как выпустить ключ без права вывода</span>
+        <span className="flex-1 text-sm font-semibold text-slate-900">Как выпустить ключ без права вывода</span>
         <IconChevron size={18} className={`text-slate-500 transition-transform duration-200 ${open ? "rotate-90" : ""}`} />
       </button>
 
@@ -129,7 +129,7 @@ function Guide({ guide, testnet }) {
                   >
                     {i + 1}
                   </span>
-                  <span className={critical ? "font-medium text-red-200" : "text-slate-300"}>{s}</span>
+                  <span className={critical ? "font-medium text-red-700" : "text-slate-600"}>{s}</span>
                 </li>
               );
             })}
@@ -141,7 +141,7 @@ function Guide({ guide, testnet }) {
               <div
                 key={p.label}
                 className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-medium ${
-                  p.on ? "bg-up/10 text-emerald-200" : "bg-down/10 text-red-200"
+                  p.on ? "bg-up/10 text-emerald-700" : "bg-down/10 text-red-700"
                 }`}
               >
                 {p.on ? <IconCheck size={13} className="text-up" /> : <IconLock size={13} className="text-down" />}
@@ -153,7 +153,7 @@ function Guide({ guide, testnet }) {
           <button
             type="button"
             onClick={() => openExternal(testnet && guide.testnetLink ? guide.testnetLink : guide.link)}
-            className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-accent-soft hover:text-white"
+            className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-accent-soft hover:text-slate-800"
           >
             {guide.linkLabel}
             {testnet && guide.testnetLink ? " (testnet)" : ""} <IconExternal size={13} />
@@ -178,7 +178,7 @@ function Connected({ exchange, onDisconnect }) {
             <IconCheck size={20} />
           </span>
           <div>
-            <div className="text-sm font-semibold text-white">
+            <div className="text-sm font-semibold text-slate-900">
               {exchange.name} подключена{exchange.testnet ? " · testnet" : ""}
             </div>
             <div className="text-[11px] text-slate-500">
@@ -261,7 +261,7 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
                         setTouched(false);
                       }}
                       className={`shrink-0 rounded-xl border px-4 py-2.5 text-sm font-semibold transition duration-200 active:scale-95 ${
-                        active ? "border-accent/60 bg-accent/15 text-white" : "border-line bg-card text-slate-400 hover:border-accent/30 hover:text-slate-200"
+                        active ? "border-accent/60 bg-accent/15 text-slate-900" : "border-line bg-card text-slate-400 hover:border-accent/30 hover:text-slate-800"
                       }`}
                     >
                       {ex.name}
@@ -307,7 +307,7 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
                     type="button"
                     onClick={() => setShowSecret(!showSecret)}
                     aria-label={showSecret ? "Скрыть" : "Показать"}
-                    className="text-slate-500 hover:text-white"
+                    className="text-slate-500 hover:text-slate-800"
                   >
                     {showSecret ? <IconEyeOff size={17} /> : <IconEye size={17} />}
                   </button>
@@ -324,7 +324,7 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
                 className="flex w-full items-center justify-between rounded-xl border border-line/80 px-3.5 py-3 text-left"
               >
                 <span>
-                  <span className="block text-sm font-medium text-slate-200">Тестовая сеть (testnet)</span>
+                  <span className="block text-sm font-medium text-slate-800">Тестовая сеть (testnet)</span>
                   <span className="block text-[11px] text-slate-500">Рекомендуем начать с тестовых средств</span>
                 </span>
                 <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${testnet ? "bg-accent" : "bg-line"}`}>
@@ -349,8 +349,8 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
                   onChange={(e) => setNoWithdraw(e.target.checked)}
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[#3B82F6]"
                 />
-                <span className="text-[13px] leading-snug text-slate-300">
-                  Я подтверждаю, что у ключа <b className="text-white">выключено право вывода средств</b>
+                <span className="text-[13px] leading-snug text-slate-600">
+                  Я подтверждаю, что у ключа <b className="text-slate-900">выключено право вывода средств</b>
                 </span>
               </label>
 

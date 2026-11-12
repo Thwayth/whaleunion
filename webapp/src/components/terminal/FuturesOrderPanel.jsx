@@ -1,4 +1,4 @@
-﻿import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
@@ -42,7 +42,7 @@ function Switch({ checked, onChange, label }) {
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-2 py-1 text-[11px] font-medium text-slate-300"
+      className="flex w-full items-center justify-between gap-2 py-1 text-[11px] font-medium text-slate-600"
     >
       <span className="min-w-0">{label}</span>
       <span
@@ -465,7 +465,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
               if (opt.id !== "conditional") setTriggerPrice("");
               setServerError(null);
             }}
-            className={`rounded-md py-1.5 font-semibold ${orderType === opt.id ? "bg-card text-white" : "text-slate-500"}`}
+            className={`rounded-md py-1.5 font-semibold ${orderType === opt.id ? "bg-card text-slate-900" : "text-slate-500"}`}
           >
             {opt.label}
           </button>
@@ -536,7 +536,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           <span>Плечо {lev}×</span>
           <span>Max {levCap}×</span>
         </div>
-        {bracketHint ? <p className="mb-1 text-[10px] text-amber-300/95">{bracketHint}</p> : null}
+        {bracketHint ? <p className="mb-1 text-[10px] text-amber-700">{bracketHint}</p> : null}
         <input
           type="range"
           min={1}
@@ -589,7 +589,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 type="button"
                 onClick={() => setSizeInputMode(m.id)}
                 className={`min-h-[32px] rounded px-2 py-0.5 text-[9px] font-semibold ${
-                  sizeInputMode === m.id ? "bg-card text-white" : "text-slate-500"
+                  sizeInputMode === m.id ? "bg-card text-slate-900" : "text-slate-500"
                 }`}
               >
                 {m.label}
@@ -667,7 +667,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
       <div className="mt-2 space-y-0.5 rounded-md bg-ink/70 px-2 py-1.5">
         <Row label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
         <Row label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
-        <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-300/90" />
+        <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-700" />
         <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />
       </div>
 
@@ -712,7 +712,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 label="Вход ≈"
                 value={orderType === "market" ? fmtPrice(pair.price) : orderType === "limit" ? fmtPrice(num(limitPrice)) : fmtPrice(num(triggerPrice))}
               />
-              <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-300/90" />
+              <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-700" />
               <Row
                 label="TP / SL"
                 value={tpsl ? `${tp || "—"} / ${sl || "—"}` : "—"}

@@ -64,7 +64,7 @@ function SetupCard({ setup, isBest, disabled, onRun }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-base font-semibold text-white">{setup.symbol.replace("USDT", "/USDT")}</span>
+            <span className="text-base font-semibold text-slate-900">{setup.symbol.replace("USDT", "/USDT")}</span>
             <SideBadge side={setup.side} />
             {isBest ? <span className="text-[10px] font-semibold text-accent-soft">лучший</span> : null}
           </div>
@@ -271,7 +271,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
         >
           <div>
             <p className="text-[10px] uppercase tracking-wide text-slate-500">Статус</p>
-            <p className="text-sm font-semibold text-white">{running ? `В работе · ${formatDuration(view.left)}` : "Остановлен"}</p>
+            <p className="text-sm font-semibold text-slate-900">{running ? `В работе · ${formatDuration(view.left)}` : "Остановлен"}</p>
           </div>
           <div className="text-right">
             <p className="text-[10px] uppercase tracking-wide text-slate-500">Доступно</p>
@@ -290,8 +290,8 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
             <p className="mt-2 text-xs text-slate-400">
               Маржа {picked.margin} USDT · {picked.leverage}× · осталось {formatDuration(view.left)}
             </p>
-            <p className="mt-1 text-xs tabular-nums text-slate-300">PnL сессии: {signed(pnl)} USDT</p>
-            <button type="button" onClick={stop} className="mt-3 w-full rounded-xl border border-line py-2.5 text-sm font-medium text-slate-200">
+            <p className="mt-1 text-xs tabular-nums text-slate-600">PnL сессии: {signed(pnl)} USDT</p>
+            <button type="button" onClick={stop} className="mt-3 w-full rounded-xl border border-line py-2.5 text-sm font-medium text-slate-700">
               Остановить сетап
             </button>
           </section>
@@ -307,7 +307,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           type="button"
           disabled={!best || running || starting || !setupsReady}
           onClick={() => start(best)}
-          className="w-full rounded-2xl bg-accent py-4 text-base font-semibold text-white shadow-lg shadow-accent/20 disabled:opacity-50"
+          className="w-full rounded-2xl bg-accent py-4 text-base font-semibold text-slate-900 shadow-lg shadow-accent/20 disabled:opacity-50"
         >
           {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
         </button>
@@ -326,7 +326,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
         {setups.length > 0 && (
           <>
-            <h2 className="px-1 text-sm font-semibold text-slate-200">Сетапы</h2>
+            <h2 className="px-1 text-sm font-semibold text-slate-800">Сетапы</h2>
             <div className="space-y-3">
               {setups.map((setup) => (
                 <SetupCard key={setup.id} setup={setup} isBest={best?.id === setup.id} disabled={running || starting} onRun={start} />
@@ -336,7 +336,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
         )}
 
         {bal < 5 && onDeposit ? (
-          <button type="button" onClick={onDeposit} className="w-full rounded-xl border border-line py-3 text-sm font-semibold text-slate-200">
+          <button type="button" onClick={onDeposit} className="w-full rounded-xl border border-line py-3 text-sm font-semibold text-slate-800">
             Пополнить счёт USDT
           </button>
         ) : null}
@@ -345,7 +345,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           <button
             type="button"
             onClick={() => setHistoryOpen((v) => !v)}
-            className="flex w-full items-center justify-between text-sm font-semibold text-slate-200"
+            className="flex w-full items-center justify-between text-sm font-semibold text-slate-800"
           >
             История и статистика
             <span className="text-slate-500">{historyOpen ? "▲" : "▼"}</span>

@@ -145,7 +145,7 @@ export default function BottomSheet({
           onClick={onClose}
         />
         <div
-          className="relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[#0F172A] shadow-2xl transition-transform duration-200 ease-out"
+          className="relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-white shadow-2xl transition-transform duration-200 ease-out"
           style={{
             height: sheetH,
             maxHeight: sheetH,
@@ -153,7 +153,7 @@ export default function BottomSheet({
           }}
         >
           <div
-            className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-600 touch-none"
+            className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300 touch-none"
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
@@ -166,7 +166,7 @@ export default function BottomSheet({
                   type="button"
                   aria-label="Закрыть"
                   onClick={onClose}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg text-slate-400 active:bg-white/10"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg text-slate-500 active:bg-slate-100"
                 >
                   ×
                 </button>
@@ -174,7 +174,7 @@ export default function BottomSheet({
             </div>
           ) : title ? (
             <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-2">
-              <h3 className="min-w-0 truncate text-sm font-semibold text-white">{title}</h3>
+              <h3 className="min-w-0 truncate text-sm font-semibold text-slate-900">{title}</h3>
               {!isTelegram ? (
                 <button type="button" onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-400">
                   Закрыть
@@ -191,14 +191,14 @@ export default function BottomSheet({
           </div>
           {footer && !hideFooter ? (
             <div
-              className="min-w-0 shrink-0 border-t border-line/60 bg-[#0F172A] px-4 py-3"
+              className="min-w-0 shrink-0 border-t border-line/60 bg-white px-4 py-3"
               style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
             >
               {footer}
             </div>
           ) : null}
           {hideFooter ? (
-            <div className="flex shrink-0 justify-end border-t border-line/50 bg-[#0F172A] px-4 py-2.5">
+            <div className="flex shrink-0 justify-end border-t border-line/50 bg-white px-4 py-2.5">
               <button type="button" className="text-sm font-semibold text-accent-soft" onClick={dismissKeyboard}>
                 Готово
               </button>

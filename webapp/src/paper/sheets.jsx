@@ -42,7 +42,7 @@ function ConfirmBlock({ title, lines, busy, onConfirm, onBack, confirmLabel }) {
   return (
     <div className="space-y-3.5 py-1">
       <div className="rounded-2xl border border-line bg-card p-4 text-center">
-        <div className="text-[15px] font-semibold text-white">{title}</div>
+        <div className="text-[15px] font-semibold text-slate-900">{title}</div>
         {lines.map((l, i) => (
           <div key={i} className="mt-1.5 text-xs leading-relaxed text-slate-400">
             {l}
@@ -126,7 +126,7 @@ export function AddFundsSheet({ open, onClose, initialAsset = "USDT" }) {
                   type="button"
                   onClick={() => { haptic("light"); setRaw(v); s.setError(null); }}
                   className={`rounded-lg py-2 text-xs font-semibold transition active:scale-95 ${
-                    raw === v ? "bg-accent/20 text-accent-soft" : "bg-ink text-slate-400 hover:text-white"
+                    raw === v ? "bg-accent/20 text-accent-soft" : "bg-ink text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   +{Number(v).toLocaleString("ru-RU")}
@@ -135,8 +135,8 @@ export function AddFundsSheet({ open, onClose, initialAsset = "USDT" }) {
             </div>
           )}
           {canNext && (
-            <div className="rounded-xl bg-ink/60 px-3 py-2.5 text-sm text-slate-300">
-              В портфель добавится: <b className="text-white">+{fmtAmount(asset, parsed.value)} {asset}</b>
+            <div className="rounded-xl bg-ink/60 px-3 py-2.5 text-sm text-slate-600">
+              В портфель добавится: <b className="text-slate-900">+{fmtAmount(asset, parsed.value)} {asset}</b>
             </div>
           )}
           <FormError>{s.error}</FormError>
@@ -226,8 +226,8 @@ export function RemoveSheet({ open, onClose, initialAsset = "USDT" }) {
                 }
               />
               {canNext && (
-                <div className="rounded-xl bg-ink/60 px-3 py-2.5 text-sm text-slate-300">
-                  Останется: <b className="text-white">{fmtAmount(asset, Math.max(0, have - parsed.value))} {asset}</b>
+                <div className="rounded-xl bg-ink/60 px-3 py-2.5 text-sm text-slate-600">
+                  Останется: <b className="text-slate-900">{fmtAmount(asset, Math.max(0, have - parsed.value))} {asset}</b>
                 </div>
               )}
               <FormError>{s.error}</FormError>
@@ -339,7 +339,7 @@ export function SwapSheet({ open, onClose, initialFrom = "BTC", initialTo = "USD
                 placeholder="0"
                 value={raw}
                 onChange={(e) => { setRaw(cleanInput(e.target.value)); s.setError(null); }}
-                className="h-12 min-w-0 flex-1 bg-transparent text-2xl font-semibold text-white placeholder:text-slate-700 focus:outline-none"
+                className="h-12 min-w-0 flex-1 bg-transparent text-2xl font-semibold text-slate-900 placeholder:text-slate-700 focus:outline-none"
                 aria-label={`Количество ${from}`}
               />
               <button type="button" onClick={() => setRaw(toInput(from, have))} className="rounded-lg bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accent-soft hover:bg-accent/25">
@@ -354,7 +354,7 @@ export function SwapSheet({ open, onClose, initialFrom = "BTC", initialTo = "USD
               type="button"
               onClick={flip}
               aria-label="Поменять местами"
-              className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-[#0F172A] text-lg text-accent-soft transition hover:rotate-180 hover:border-accent/50 active:scale-90"
+              className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-white text-lg text-accent-soft transition hover:rotate-180 hover:border-accent/50 active:scale-90"
               style={{ transitionDuration: "300ms" }}
             >
               ⇅
@@ -368,7 +368,7 @@ export function SwapSheet({ open, onClose, initialFrom = "BTC", initialTo = "USD
               <span className="text-slate-500">В портфеле: {fmtAmount(to, holdings[to] ?? 0)} {to}</span>
             </div>
             <AssetPicker assets={symbols} value={to} onChange={(v) => { if (v === from) setFrom(to); setTo(v); s.setError(null); }} />
-            <div className="mt-3 h-12 text-2xl font-semibold leading-[48px] text-slate-200">
+            <div className="mt-3 h-12 text-2xl font-semibold leading-[48px] text-slate-800">
               {quote && parsed.value ? fmtAmount(to, quote.toAmount) : <span className="text-slate-700">0</span>}
             </div>
           </div>
@@ -377,19 +377,19 @@ export function SwapSheet({ open, onClose, initialFrom = "BTC", initialTo = "USD
           <div className="space-y-1.5 rounded-xl bg-ink/60 px-3 py-2.5 text-xs">
             <div className="flex justify-between">
               <span className="text-slate-500">Курс</span>
-              <span className="font-medium text-slate-200">{quote ? `1 ${from} ≈ ${fmtAmount(to, quote.rate)} ${to}` : "—"}</span>
+              <span className="font-medium text-slate-800">{quote ? `1 ${from} ≈ ${fmtAmount(to, quote.rate)} ${to}` : "—"}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Источник курса</span>
-              <span className="font-medium text-amber-300">Цена</span>
+              <span className="font-medium text-amber-700">Цена</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Комиссия</span>
-              <span className="font-medium text-slate-200">{(SWAP_FEE * 100).toFixed(2).replace(".", ",")}%</span>
+              <span className="font-medium text-slate-800">{(SWAP_FEE * 100).toFixed(2).replace(".", ",")}%</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Минимум</span>
-              <span className="font-medium text-slate-200">{quote ? `${fmtAmount(from, quote.minFrom)} ${from}` : "—"}</span>
+              <span className="font-medium text-slate-800">{quote ? `${fmtAmount(from, quote.minFrom)} ${from}` : "—"}</span>
             </div>
           </div>
 
@@ -537,17 +537,17 @@ export function BuySheet({ open, onClose, initialCoin = "BTC", initialSide = "bu
           <div className="rounded-xl bg-ink/60 px-3 py-2.5 text-xs">
             <div className="flex justify-between">
               <span className="text-slate-500">Получите ≈</span>
-              <span className="font-semibold text-white">
+              <span className="font-semibold text-slate-900">
                 {quote && parsed.value ? `${fmtAmount(to, quote.toAmount)} ${to}` : `0 ${to}`}
               </span>
             </div>
             <div className="mt-1.5 flex justify-between">
               <span className="text-slate-500">Курс</span>
-              <span className="text-slate-200">{quote ? `1 ${coin} ≈ ${fmtUsd(unitPrice(coin, now))} USDT` : "—"}</span>
+              <span className="text-slate-800">{quote ? `1 ${coin} ≈ ${fmtUsd(unitPrice(coin, now))} USDT` : "—"}</span>
             </div>
             <div className="mt-1.5 flex justify-between">
               <span className="text-slate-500">Комиссия</span>
-              <span className="text-slate-200">{(SWAP_FEE * 100).toFixed(2).replace(".", ",")}%</span>
+              <span className="text-slate-800">{(SWAP_FEE * 100).toFixed(2).replace(".", ",")}%</span>
             </div>
           </div>
           <FormError>{s.error}</FormError>
