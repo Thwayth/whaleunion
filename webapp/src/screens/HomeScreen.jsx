@@ -126,17 +126,17 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
         <button
           type="button"
           onClick={() => openScreen("usdt")}
-          className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left animate-fade-up"
+          className="wu-card wu-press flex w-full items-center gap-3 border-violet-400/30 px-3.5 py-3 text-left animate-fade-up"
           style={{ animationDelay: "40ms" }}
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-600">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-200">
             <IconWallet size={19} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-slate-900">Кошелёк USDT</span>
+            <span className="block text-sm font-semibold text-slate-100">Кошелёк USDT</span>
             <span className="block truncate text-[11px] text-slate-500">Пополнить · Вывести · История транзакций</span>
           </span>
-          <IconChevron size={18} className="text-slate-400" />
+          <IconChevron size={18} className="text-slate-600" />
         </button>
 
         <button
@@ -144,14 +144,14 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
           onClick={() => openScreen("referral")}
           className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-600">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-300">
             <span className="text-lg">🎁</span>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-slate-900">Реферальная программа</span>
+            <span className="block text-sm font-semibold text-slate-100">Реферальная программа</span>
             <span className="block truncate text-[11px] text-slate-500">20 USDT за друга · до 500 USDT</span>
           </span>
-          <IconChevron size={18} className="text-slate-400" />
+          <IconChevron size={18} className="text-slate-600" />
         </button>
 
         <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />
@@ -176,12 +176,12 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               onClick={() => setBotOpen(true)}
               className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
             >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent text-sm font-semibold">B</span>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent-soft text-sm font-semibold">B</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-900">Торговый бот</span>
+                <span className="block text-sm font-semibold text-slate-100">Торговый бот</span>
                 <span className="block text-[11px] text-slate-500">Автоматические сделки по вашему балансу</span>
               </span>
-              <IconChevron size={18} className="text-slate-400" />
+              <IconChevron size={18} className="text-slate-600" />
             </button>
               </>
             )}
@@ -210,10 +210,10 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                 className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-slate-900">Как пользоваться WhaleUnion</span>
+                  <span className="block text-sm font-semibold text-slate-100">Как пользоваться WhaleUnion</span>
                   <span className="block text-[11px] text-slate-500">Гид по функциям · ваш личный океан</span>
                 </span>
-                <IconChevron size={18} className="text-slate-400" />
+                <IconChevron size={18} className="text-slate-600" />
               </button>
             ) : null}
 
@@ -223,10 +223,10 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               className="wu-card wu-press flex w-full items-center gap-3 px-3.5 py-3 text-left"
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-slate-900">Условия начисления</span>
+                <span className="block text-sm font-semibold text-slate-100">Условия начисления</span>
                 <span className="block text-[11px] text-slate-500">Пороги депозита</span>
               </span>
-              <IconChevron size={18} className="text-slate-400" />
+              <IconChevron size={18} className="text-slate-600" />
             </button>
 
             {paper.status === "ready" && (
@@ -249,7 +249,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
         </div>
       </main>
       {isAdmin(user) && (
-        <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-900">
+        <button type="button" onClick={() => openScreen("admin")} className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100">
           Админ
         </button>
       )}

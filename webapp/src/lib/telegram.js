@@ -14,8 +14,8 @@ export function initTelegram() {
   tg.ready();
   tg.expand();
   try {
-    tg.setHeaderColor("#EEF2F8");
-    tg.setBackgroundColor("#EEF2F8");
+    tg.setHeaderColor("#0B1120");
+    tg.setBackgroundColor("#0B1120");
   } catch {
     /* старые клиенты Telegram не поддерживают — не критично */
   }
@@ -25,7 +25,7 @@ export function initTelegram() {
     /* Bot API 7.7+ */
   }
   try {
-    tg.setBottomBarColor?.("#FFFFFF");
+    tg.setBottomBarColor?.("#0B1120");
   } catch {
     /* Bot API 7.10+ */
   }

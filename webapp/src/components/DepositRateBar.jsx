@@ -14,11 +14,11 @@ export default function DepositRateBar({ deposit = 0, rate, onInfo }) {
           {formatUsd(step.to)} $ · {String(step.nextRate).replace(".", ",")}%
         </span>
       </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
-        <div className="h-full rounded-full bg-accent transition-all" style={{ width }} />
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink/70">
+        <div className="h-full rounded-full bg-accent-soft transition-all" style={{ width }} />
       </div>
       <div className="mt-2 text-center">
-        <div className="text-sm font-semibold text-emerald-600">
+        <div className="text-sm font-semibold text-emerald-300">
           {String(shown).replace(".", ",")}% в месяц
         </div>
         <div className="mt-0.5 text-[11px] text-slate-500">
@@ -27,7 +27,7 @@ export default function DepositRateBar({ deposit = 0, rate, onInfo }) {
             : `до ${String(step.nextRate).replace(".", ",")}% осталось ${formatUsd(step.left)} $`}
         </div>
       </div>
-      <span className="mt-1 block w-full text-center text-xs font-medium text-accent">Подробнее</span>
+      <span className="mt-1 block w-full text-center text-xs font-medium text-accent-soft">Подробнее</span>
     </button>
   );
 }

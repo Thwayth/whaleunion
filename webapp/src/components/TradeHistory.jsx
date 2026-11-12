@@ -23,7 +23,7 @@ function TradeRow({ t, index }) {
       <AssetIcon symbol={base} size={40} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold text-slate-900">{symbol}</span>
+          <span className="text-sm font-semibold text-white">{symbol}</span>
           <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${long ? "bg-up/10 text-up" : "bg-down/10 text-down"}`}>{long ? "LONG" : "SHORT"} {t.leverage || ""}×</span>
         </div>
         <div className="mt-0.5 truncate text-[11px] text-slate-500">{price(t.entry)} → {price(t.exit)}</div>
@@ -40,6 +40,8 @@ const PAGE = 15;
 
 /**
  * Список закрытых сделок.
+ * - pageSize: сколько показывать сразу;
+ * - onShowAll: если задан — вместо «Показать ещё» рисуем кнопку «Посмотреть все сделки» (переход на полный экран).
  */
 export default function TradeHistory({ trades = [], emptyText = "Сделок нет", title = "Последние сделки", pageSize = PAGE, onShowAll }) {
   const [filter, setFilter] = useState("all");
@@ -58,12 +60,12 @@ export default function TradeHistory({ trades = [], emptyText = "Сделок н
   return (
     <section className="wu-card p-4">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
+        <h2 className="text-[15px] font-semibold text-white">{title}</h2>
         {safe.length > 0 && <span className="text-[11px] text-slate-500">{safe.length} сделок</span>}
       </div>
-      <div className="mt-3 grid grid-cols-3 rounded-xl bg-slate-100 p-1">
+      <div className="mt-3 grid grid-cols-3 rounded-xl bg-ink p-1">
         {FILTERS.map((f) => (
-          <button key={f.id} type="button" onClick={() => pick(f.id)} className={`rounded-lg py-1.5 text-xs font-medium ${filter === f.id ? "bg-white text-slate-900 shadow" : "text-slate-500"}`}>{f.label}</button>
+          <button key={f.id} type="button" onClick={() => pick(f.id)} className={`rounded-lg py-1.5 text-xs font-medium ${filter === f.id ? "bg-card text-white shadow" : "text-slate-500"}`}>{f.label}</button>
         ))}
       </div>
       {visible.length ? (
@@ -75,7 +77,7 @@ export default function TradeHistory({ trades = [], emptyText = "Сделок н
         <button
           type="button"
           onClick={onShowAll}
-          className="mt-2 w-full rounded-xl bg-slate-100 py-2.5 text-xs font-semibold text-accent"
+          className="mt-2 w-full rounded-xl bg-ink py-2.5 text-xs font-semibold text-accent-soft"
         >
           Посмотреть все сделки ({list.length})
         </button>
@@ -83,7 +85,7 @@ export default function TradeHistory({ trades = [], emptyText = "Сделок н
         <button
           type="button"
           onClick={() => setShown((n) => n + pageSize)}
-          className="mt-2 w-full rounded-xl bg-slate-100 py-2.5 text-xs font-medium text-slate-600"
+          className="mt-2 w-full rounded-xl bg-ink py-2.5 text-xs font-medium text-slate-300"
         >
           Показать ещё ({list.length - shown})
         </button>

@@ -83,7 +83,7 @@ function timeLabelFromSec(timeSec, tfId) {
 function chartChip(active) {
   return {
     background: active ? TERMINAL.chip : TERMINAL.panel,
-    color: active ? "#FFFFFF" : TERMINAL.muted,
+    color: active ? TERMINAL.text : TERMINAL.muted,
     border: `1px solid ${TERMINAL.borderSolid}`,
   };
 }
@@ -484,8 +484,8 @@ function LightweightCandleChart({
           attributionLogo: false,
         },
         grid: {
-          vertLines: { color: "rgba(148,163,184,0.22)" },
-          horzLines: { color: "rgba(148,163,184,0.22)" },
+          vertLines: { color: "rgba(51,65,85,0.35)" },
+          horzLines: { color: "rgba(51,65,85,0.35)" },
         },
         handleScroll: {
           mouseWheel: true,

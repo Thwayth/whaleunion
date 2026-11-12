@@ -1,4 +1,4 @@
-﻿// Кошелёк реальных USDT: баланс, пополнение по точной сумме, вывод, история транзакций.
+// Кошелёк реальных USDT: баланс, пополнение по точной сумме, вывод, история транзакций.
 // Здесь только то, что реально пришло на адрес платформы.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -76,7 +76,7 @@ function CopyRow({ label, value, display, mono = true, notify }) {
         notify?.(`${label} скопирован${label.endsWith("а") ? "а" : ""}`);
         setTimeout(() => setDone(false), 1500);
       }}
-      className="flex w-full items-center gap-3 rounded-xl border border-line bg-white px-3.5 py-3 text-left transition active:scale-[0.99]"
+      className="flex w-full items-center gap-3 rounded-xl border border-line bg-ink px-3.5 py-3 text-left transition active:scale-[0.99]"
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[11px] text-slate-500">{label}</span>
@@ -151,7 +151,7 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
         <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-up/15 text-up animate-pop">
           <IconCheck size={30} />
         </div>
-        <div className="mt-4 text-lg font-semibold text-slate-900">Пополнение зачислено</div>
+        <div className="mt-4 text-lg font-semibold text-white">Пополнение зачислено</div>
         <div className="mt-1 text-sm text-slate-400">
           +{usdt(invoice.amount)} USDT · {net.short}
         </div>
@@ -207,7 +207,7 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
         <span className="flex items-center gap-2 text-slate-400">
           <span className="h-2 w-2 rounded-full bg-amber-300 animate-pulse-dot" /> Ждём перевод
         </span>
-        <span className="font-mono text-slate-700">{left > 0 ? text : "время вышло"}</span>
+        <span className="font-mono text-slate-200">{left > 0 ? text : "время вышло"}</span>
       </div>
 
       <FormError>{error}</FormError>
@@ -340,7 +340,7 @@ function GatewayDeposit({ open, onClose, notify, resumeId }) {
           <div className="mb-1.5 text-xs text-slate-500">
             Отправьте ровно {invoice.payAmount || "указанную сумму"} {current?.title || invoice.payCurrency} ({current?.network || ""})
           </div>
-          <div className="break-all rounded-2xl border border-line bg-white px-3 py-3 font-mono text-[13px] text-slate-900">
+          <div className="break-all rounded-2xl border border-line bg-ink px-3 py-3 font-mono text-[13px] text-slate-100">
             {invoice.address}
           </div>
         </div>
@@ -472,7 +472,7 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
         <div className="mb-1.5 text-xs text-slate-500">
           Адрес для пополнения · {NETWORKS[net]?.chain || net}
         </div>
-        <div className="break-all rounded-2xl border border-line bg-white px-3 py-3 font-mono text-[13px] text-slate-900">
+        <div className="break-all rounded-2xl border border-line bg-ink px-3 py-3 font-mono text-[13px] text-slate-100">
           {info?.address || "—"}
         </div>
       </div>
@@ -580,7 +580,7 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-up/15 text-up animate-pop">
             <IconCheck size={30} />
           </div>
-          <div className="mt-4 text-lg font-semibold text-slate-900">Заявка #{result?.id} создана</div>
+          <div className="mt-4 text-lg font-semibold text-white">Заявка #{result?.id} создана</div>
           <p className="mx-auto mt-2 max-w-[290px] text-sm leading-relaxed text-slate-400">
             {usdt(result?.amount)} USDT зарезервированы. Мы пришлём уведомление в боте, когда перевод будет отправлен. Пока
             заявка в обработке, её можно отменить в истории.
@@ -615,9 +615,9 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
         </>
       ) : (
         <>
-          <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3.5 py-3">
+          <div className="flex items-center justify-between rounded-xl border border-line bg-ink px-3.5 py-3">
             <span className="text-xs text-slate-400">Доступно</span>
-            <span className="text-[15px] font-semibold text-slate-900">{usdt(info?.balance?.available)} USDT</span>
+            <span className="text-[15px] font-semibold text-white">{usdt(info?.balance?.available)} USDT</span>
           </div>
           <div>
             <div className="mb-1.5 text-xs font-medium text-slate-400">Сеть получателя</div>
@@ -682,7 +682,7 @@ function Row({ label, value }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <span className="shrink-0 text-slate-500">{label}</span>
-      <span className="min-w-0 text-right text-slate-700">{value}</span>
+      <span className="min-w-0 text-right text-slate-200">{value}</span>
     </div>
   );
 }
@@ -710,10 +710,10 @@ function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="text-sm font-semibold text-slate-900">
+            <span className="text-sm font-semibold text-white">
               {isDep ? "Пополнение" : `Вывод #${it.id}`}
             </span>
-            <span className={`shrink-0 text-sm font-semibold ${isDep ? "text-up" : "text-slate-900"}`}>
+            <span className={`shrink-0 text-sm font-semibold ${isDep ? "text-up" : "text-slate-100"}`}>
               {isDep ? "+" : "−"}
               {usdt(it.amount)}
             </span>
@@ -840,13 +840,13 @@ export default function UsdtWalletScreen({ notify }) {
                 </div>
               )}
               <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-xl bg-slate-100 px-3 py-2">
+                <div className="rounded-xl bg-ink px-3 py-2">
                   <div className="text-slate-500">Пополнено</div>
-                  <div className="mt-0.5 font-semibold text-slate-700">{usdt(b.deposited)}</div>
+                  <div className="mt-0.5 font-semibold text-slate-200">{usdt(b.deposited)}</div>
                 </div>
-                <div className="rounded-xl bg-slate-100 px-3 py-2">
+                <div className="rounded-xl bg-ink px-3 py-2">
                   <div className="text-slate-500">Выведено</div>
-                  <div className="mt-0.5 font-semibold text-slate-700">{usdt(b.withdrawn)}</div>
+                  <div className="mt-0.5 font-semibold text-slate-200">{usdt(b.withdrawn)}</div>
                 </div>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2.5">
@@ -877,7 +877,7 @@ export default function UsdtWalletScreen({ notify }) {
 
             <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
               <div className="flex items-center justify-between">
-                <h2 className="text-[15px] font-semibold text-slate-900">История транзакций</h2>
+                <h2 className="text-[15px] font-semibold text-white">История транзакций</h2>
                 <span className="text-[11px] text-slate-500">{w.total} всего</span>
               </div>
               <div className="mt-3">

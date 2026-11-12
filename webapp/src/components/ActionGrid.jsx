@@ -8,13 +8,13 @@ function Action({ icon: Icon, label, hint, onClick, primary, spinning, delay }) 
       className={`group flex items-center gap-3 rounded-2xl border px-3.5 py-3.5 text-left animate-fade-up transition duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft ${
         primary
           ? "border-accent/60 bg-accent text-white shadow-glow hover:bg-[#4A8DF8]"
-          : "border-line/80 bg-card text-slate-800 hover:border-accent/40"
+          : "border-line/80 bg-card text-slate-100 hover:border-accent/40"
       }`}
       style={{ animationDelay: `${delay}ms` }}
     >
       <span
         className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl transition-colors ${
-          primary ? "bg-white/15" : "bg-accent/10 text-accent group-hover:bg-accent/20"
+          primary ? "bg-white/15" : "bg-accent/10 text-accent-soft group-hover:bg-accent/20"
         }`}
       >
         <Icon size={18} className={spinning ? "animate-spin" : ""} />

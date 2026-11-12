@@ -19,11 +19,11 @@ function Stat({ icon: Icon, label, value, delay }) {
       className="wu-card wu-press px-3 py-3.5 animate-fade-up"
       style={{ animationDelay: `${delay}ms` }}
     >
-      <div className="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 text-accent">
+      <div className="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 text-accent-soft">
         <Icon size={17} />
       </div>
-      <div className="mt-3 text-lg font-semibold leading-none text-slate-900">{value}</div>
-      <div className="mt-1.5 text-[11px] leading-tight text-slate-500">{label}</div>
+      <div className="mt-3 text-lg font-semibold leading-none text-white">{value}</div>
+      <div className="mt-1.5 text-[11px] leading-tight text-slate-400">{label}</div>
     </div>
   );
 }

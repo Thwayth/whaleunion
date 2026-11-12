@@ -11,14 +11,14 @@ export function ScreenHeader({ title, subtitle, onBack, right }) {
           type="button"
           onClick={onBack}
           aria-label="Назад"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-card text-slate-500 transition hover:border-accent/40 hover:text-slate-800 active:scale-95"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-card text-slate-300 transition hover:border-accent/40 hover:text-white active:scale-95"
         >
           <IconBack size={18} />
         </button>
       )}
       <div className="min-w-0 flex-1">
-        <h1 className="truncate text-[19px] font-semibold tracking-tight text-slate-900">{title}</h1>
-        {subtitle && <p className="truncate text-xs text-slate-500">{subtitle}</p>}
+        <h1 className="truncate text-[19px] font-semibold tracking-tight text-white">{title}</h1>
+        {subtitle && <p className="truncate text-xs text-slate-400">{subtitle}</p>}
       </div>
       {right}
     </header>
@@ -29,15 +29,15 @@ export function ScreenHeader({ title, subtitle, onBack, right }) {
 export function Segmented({ options, value, onChange, size = "md" }) {
   const pad = size === "lg" ? "py-2.5 text-sm" : "py-1.5 text-xs";
   return (
-    <div className="grid rounded-xl bg-slate-100 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div className="grid rounded-xl bg-ink p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => {
         const active = o.id === value;
         const activeTone =
           o.tone === "up"
-            ? "bg-up text-white"
+            ? "bg-up text-ink"
             : o.tone === "down"
             ? "bg-down text-white"
-            : "bg-accent text-white shadow";
+            : "bg-card text-white shadow";
         return (
           <button
             key={o.id}
@@ -50,7 +50,7 @@ export function Segmented({ options, value, onChange, size = "md" }) {
                   ? "border border-down/35 text-down/90 hover:bg-down/10"
                   : o.tone === "up"
                     ? "text-up/70 hover:text-up"
-                    : "text-slate-500 hover:text-slate-700"
+                    : "text-slate-500 hover:text-slate-300"
             }`}
           >
             {o.label}
@@ -65,10 +65,10 @@ export function Segmented({ options, value, onChange, size = "md" }) {
 export function Button({ variant = "primary", className = "", children, disabled, ...rest }) {
   const styles = {
     primary: "bg-accent text-white shadow-glow hover:bg-[#4A8DF8]",
-    secondary: "border border-line bg-card text-slate-800 hover:border-accent/40",
-    up: "bg-up text-white hover:brightness-110",
+    secondary: "border border-line bg-card text-slate-100 hover:border-accent/40",
+    up: "bg-up text-ink hover:brightness-110",
     down: "bg-down text-white hover:brightness-110",
-    ghost: "text-slate-500 hover:text-slate-800",
+    ghost: "text-slate-400 hover:text-white",
   };
   return (
     <button
@@ -86,14 +86,14 @@ export function Button({ variant = "primary", className = "", children, disabled
 export function Field({ label, suffix, hint, error, className = "", inputClassName = "", right, ...input }) {
   return (
     <label className={`block ${className}`}>
-      {label && <span className="mb-1.5 block text-xs font-medium text-slate-500">{label}</span>}
+      {label && <span className="mb-1.5 block text-xs font-medium text-slate-400">{label}</span>}
       <span
-        className={`flex items-center gap-2 rounded-xl border bg-white px-3.5 transition focus-within:border-accent/70 focus-within:ring-2 focus-within:ring-accent/20 ${
+        className={`flex items-center gap-2 rounded-xl border bg-ink px-3.5 transition focus-within:border-accent/70 focus-within:ring-2 focus-within:ring-accent/20 ${
           error ? "border-down/60" : "border-line"
         }`}
       >
         <input
-          className={`h-12 min-w-0 flex-1 bg-transparent text-base text-slate-900 placeholder:text-slate-400 focus:outline-none ${inputClassName}`}
+          className={`h-12 min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-slate-600 focus:outline-none ${inputClassName}`}
           {...input}
         />
         {suffix && <span className="shrink-0 text-xs font-medium text-slate-500">{suffix}</span>}
@@ -109,9 +109,9 @@ export function Field({ label, suffix, hint, error, className = "", inputClassNa
 /** Информационная плашка. tone: info | warn | ok */
 export function Notice({ tone = "info", icon: Icon, children, className = "" }) {
   const styles = {
-    info: "border-accent/25 bg-accent/[0.07] text-slate-700 [&_svg]:text-accent",
-    warn: "border-amber-400/40 bg-amber-50 text-amber-800 [&_svg]:text-amber-500",
-    ok: "border-up/25 bg-up/[0.07] text-emerald-800 [&_svg]:text-up",
+    info: "border-accent/25 bg-accent/[0.07] text-slate-300 [&_svg]:text-accent-soft",
+    warn: "border-amber-400/25 bg-amber-400/[0.07] text-amber-100/90 [&_svg]:text-amber-300",
+    ok: "border-up/25 bg-up/[0.07] text-emerald-100/90 [&_svg]:text-up",
   };
   return (
     <div className={`flex gap-2.5 rounded-2xl border px-3.5 py-3 text-xs leading-relaxed ${styles[tone]} ${className}`}>

@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { formatPercent, formatQty, signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
@@ -44,7 +44,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }
       <div className="w-full max-w-sm rounded-xl border border-line/60 bg-card p-4 shadow-xl">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Закрыть {position.symbol}</h3>
+            <h3 className="text-sm font-semibold text-white">Закрыть {position.symbol}</h3>
             <p className="mt-0.5 text-[11px] text-slate-500">
               Размер позиции: {maxQty.toFixed(4)} {position.contractBase}
             </p>
@@ -52,7 +52,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }
               Кнопки 25–100% — закрыть часть или всю позицию по рынку. PnL в списке уже с учётом комиссий открытия и закрытия.
             </p>
           </div>
-          <button type="button" onClick={onDismiss} className="text-slate-500 hover:text-slate-700" aria-label="Закрыть">
+          <button type="button" onClick={onDismiss} className="text-slate-500 hover:text-slate-300" aria-label="Закрыть">
             ✕
           </button>
         </div>
@@ -68,7 +68,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }
                   setPct(p);
                 }}
                 className={`rounded-md py-2 text-[11px] font-semibold ${
-                  pct === p ? "bg-accent text-white" : "bg-slate-100 text-slate-500"
+                  pct === p ? "bg-accent text-white" : "bg-ink text-slate-400"
                 }`}
               >
                 {p}%
@@ -79,7 +79,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }
           <div className="mt-3">
             <label className="text-[10px] font-medium uppercase text-slate-500">Количество</label>
             <input
-              className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm tabular-nums text-slate-900"
+              className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm tabular-nums text-white"
               inputMode="decimal"
               placeholder={maxQty.toFixed(4)}
               value={qtyText}
@@ -100,7 +100,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }
         </button>
 
         <p className="mt-2 text-[11px] tabular-nums text-slate-400">
-          Закрыть: <span className="font-semibold text-slate-700">{closeQty > 0 ? closeQty.toFixed(4) : "—"}</span> {position.contractBase}
+          Закрыть: <span className="font-semibold text-slate-200">{closeQty > 0 ? closeQty.toFixed(4) : "—"}</span> {position.contractBase}
           {!isFull && closeQty > 0 ? " · частично" : ""}
         </p>
         {closeQty > 0 ? (
@@ -158,7 +158,7 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
     <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <span className="font-semibold text-slate-900">{p.symbol}</span>
+          <span className="font-semibold text-white">{p.symbol}</span>
           <span className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${long ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}>
             {long ? "Long" : "Short"} {p.leverage}×
           </span>
@@ -216,8 +216,8 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
       </div>
       {edit ? (
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <input className="rounded border border-line bg-white px-2 py-1 text-xs" placeholder="TP" value={tp} onChange={(e) => setTp(cleanInput(e.target.value))} />
-          <input className="rounded border border-line bg-white px-2 py-1 text-xs" placeholder="SL" value={sl} onChange={(e) => setSl(cleanInput(e.target.value))} />
+          <input className="rounded border border-line bg-ink px-2 py-1 text-xs" placeholder="TP" value={tp} onChange={(e) => setTp(cleanInput(e.target.value))} />
+          <input className="rounded border border-line bg-ink px-2 py-1 text-xs" placeholder="SL" value={sl} onChange={(e) => setSl(cleanInput(e.target.value))} />
           <button
             type="button"
             disabled={busy}
@@ -232,7 +232,7 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
         </div>
       ) : (
         <div className="mt-2 grid grid-cols-3 gap-1">
-          <button type="button" disabled={busy} onClick={() => onRequestClose(p)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-700">
+          <button type="button" disabled={busy} onClick={() => onRequestClose(p)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-200">
             Закрыть
           </button>
           <button
@@ -261,7 +261,7 @@ function OrderRow({ o, onCancel, busy }) {
     <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <span className="font-semibold text-slate-900">{o.symbol}</span>
+          <span className="font-semibold text-white">{o.symbol}</span>
           <span className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${long ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}>
             {label} · {long ? "Long" : "Short"} {o.leverage}×
           </span>
@@ -459,7 +459,7 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
               setTab(t.id);
             }}
             className={`shrink-0 px-3 py-2.5 text-[11px] font-semibold ${
-              tab === t.id ? "border-b-2 border-accent text-slate-900" : "text-slate-500"
+              tab === t.id ? "border-b-2 border-accent text-white" : "text-slate-500"
             }`}
           >
             {t.label}
@@ -552,7 +552,7 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
               return (
                 <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px]">
                   <div className="flex justify-between gap-2">
-                    <span className="font-medium text-slate-700">
+                    <span className="font-medium text-slate-200">
                       {h.symbol} {sideLabel} {h.leverage ? `${h.leverage}×` : ""}
                     </span>
                     <span className={pnl >= 0 ? "text-up" : "text-down"}>
@@ -580,7 +580,7 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
           (assets.length ? (
             assets.map(([asset, bal]) => (
               <div key={asset} className="flex justify-between border-b border-line/30 px-3 py-2 text-[11px] tabular-nums">
-                <span className="font-medium text-slate-700">{asset}</span>
+                <span className="font-medium text-slate-200">{asset}</span>
                 <span>
                   {asset === "USDT"
                     ? bal.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })

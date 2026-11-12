@@ -1,4 +1,4 @@
-﻿import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
@@ -60,7 +60,7 @@ function Switch({ checked, onChange, label }) {
   );
 }
 
-function Row({ label, value, valueClass = "text-slate-700" }) {
+function Row({ label, value, valueClass = "text-slate-200" }) {
   return (
     <div className="flex justify-between text-[10px]">
       <span className="text-slate-500">{label}</span>
@@ -554,7 +554,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
               disabled={v > levCap}
               onClick={() => applyLeverage(v)}
               className={`min-h-[44px] rounded py-1 text-[9px] font-semibold ${
-                v > levCap ? "cursor-not-allowed bg-ink/40 text-slate-600" : lev === v ? "bg-accent text-white" : "bg-slate-100 text-slate-500"
+                v > levCap ? "cursor-not-allowed bg-ink/40 text-slate-600" : lev === v ? "bg-accent text-white" : "bg-ink text-slate-500"
               }`}
             >
               {v}×
@@ -566,7 +566,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
             type="button"
             onClick={() => applyLeverage(levCap)}
             className={`mt-1 rounded border px-2 py-1 text-[9px] font-semibold ${
-              lev === levCap ? "border-amber-400/50 bg-amber-500/10 text-amber-200/90" : "border-line/50 bg-slate-100 text-slate-500"
+              lev === levCap ? "border-amber-400/50 bg-amber-500/10 text-amber-200/90" : "border-line/50 bg-ink text-slate-500"
             }`}
           >
             Max {levCap}×
@@ -700,7 +700,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
       {confirmOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-3 sm:items-center" role="dialog" aria-modal="true">
           <div className="w-full max-w-sm rounded-xl border border-line/60 bg-card p-4 shadow-xl">
-            <h3 className="text-sm font-semibold text-slate-900">Подтвердить ордер</h3>
+            <h3 className="text-sm font-semibold text-white">Подтвердить ордер</h3>
             <div className="mt-2 space-y-1 text-[11px] text-slate-400">
               <Row label="Пара" value={pair.symbol} />
               <Row label="Сторона" value={orderLong ? "Long" : "Short"} />
