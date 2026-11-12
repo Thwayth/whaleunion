@@ -230,12 +230,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
             </button>
 
             {paper.status === "ready" && (
-              <TradeHistory
-                trades={data.trades}
-                pageSize={10}
-                onShowAll={() => openScreen("history")}
-                emptyText="Закрытых сделок пока нет"
-              />
+              <TradeHistory trades={data.trades} demo={false} emptyText="Закрытых сделок пока нет" />
             )}
 
             {updatedAt && (

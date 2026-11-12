@@ -247,7 +247,7 @@ export default function AdminScreen({ onBack, notify }) {
       <ScreenHeader title="Админ" subtitle="Казна, график, балансы" onBack={onBack} />
       <main className="mt-5 space-y-3">
         <section className="wu-card space-y-3 p-4">
-          <h2 className="text-sm font-semibold text-slate-900">Казна: входящие → Monero</h2>
+          <h2 className="text-sm font-semibold text-white">Казна: входящие → Monero</h2>
           <p className="text-xs leading-relaxed text-slate-400">
             Пользователь платит USDT/BTC/ETH/SOL и т.д. через NOWPayments, вам на этот адрес приходит XMR. Ключ API
             задаётся только в .env (`NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `PUBLIC_API_URL`).
@@ -270,7 +270,7 @@ export default function AdminScreen({ onBack, notify }) {
         </section>
 
         <section className="wu-card space-y-3 p-4">
-          <h2 className="text-sm font-semibold text-slate-900">Приём напрямую на кошельки</h2>
+          <h2 className="text-sm font-semibold text-white">Приём напрямую на кошельки</h2>
           <p className="text-xs leading-relaxed text-slate-400">
             Если NOWPayments не настроен, Mini App показывает эти адреса. TRC20/BEP20/ERC20 зачисляются автоматически,
             Solana и BTC — вручную по TXID (/credit). Приватные ключи в приложение не кладём.
@@ -322,7 +322,7 @@ export default function AdminScreen({ onBack, notify }) {
             <p className="text-xs text-slate-500">Нет монет — проверьте /api/market/mexc</p>
           ) : null}
           <p className="text-xs text-slate-400">
-            Выбрано: <span className="font-semibold text-slate-900">{coin}</span>
+            Выбрано: <span className="font-semibold text-white">{coin}</span>
             {selectedPair?.symbol ? ` · ${selectedPair.symbol}` : ""}
           </p>
           <p className="text-xs text-slate-400">
@@ -342,7 +342,7 @@ export default function AdminScreen({ onBack, notify }) {
         </section>
 
         <section className="wu-card space-y-3 p-4">
-          <h2 className="text-sm font-semibold text-slate-900">Пользователь</h2>
+          <h2 className="text-sm font-semibold text-white">Пользователь</h2>
           <Field label="Telegram ID" inputMode="numeric" value={userId} placeholder="123456789" onChange={(e) => setUserId(e.target.value)} />
           <Field
             label="Баланс USDT"
@@ -355,7 +355,7 @@ export default function AdminScreen({ onBack, notify }) {
           <Button onClick={drawBalance}>Нарисовать баланс</Button>
 
           <div className="rounded-xl border border-line p-3 space-y-3">
-            <div className="text-xs font-semibold text-slate-900">История сделок</div>
+            <div className="text-xs font-semibold text-white">История сделок</div>
             <p className="text-[11px] leading-relaxed text-slate-400">
               Одна закрытая сделка в день за указанный период. Баланс «вырастет» от стартового до конечного,
               стартовое пополнение запишется первым днём. Баланс пользователя станет равен конечному.

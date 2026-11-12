@@ -5,7 +5,7 @@ import { closedTradesFromHistory } from "../lib/tradeHistory";
 import { usePaper } from "../paper/PaperContext";
 
 /** Полный список закрытых сделок (открывается из «Активы → Посмотреть все сделки»). */
-export default function TradeHistoryScreen({ closeScreen, onBack }) {
+export default function TradeHistoryScreen() {
   const { history } = usePaper();
   const trades = useMemo(() => closedTradesFromHistory(history, 300), [history]);
   const wins = trades.filter((t) => Number(t.pnl) > 0).length;
@@ -16,7 +16,7 @@ export default function TradeHistoryScreen({ closeScreen, onBack }) {
 
   return (
     <>
-      <ScreenHeader title="Все сделки" subtitle={subtitle} onBack={onBack || closeScreen} />
+      <ScreenHeader title="Все сделки" subtitle={subtitle} />
       <main className="mt-5">
         <TradeHistory title="История сделок" trades={trades} pageSize={30} emptyText="Закрытых сделок пока нет" />
       </main>

@@ -20,7 +20,7 @@ export default function PositionBanner({ position, now, onClose, onTpsl, onRever
         <span className={`font-bold ${long ? "text-up" : "text-down"}`}>
           {long ? "Лонг" : "Шорт"} {position.leverage}×
         </span>
-        <span className="ml-2 tabular-nums text-slate-600">
+        <span className="ml-2 tabular-nums text-slate-300">
           {qty.toFixed(4)} {position.contractBase}
         </span>
         <span className={`ml-2 font-semibold tabular-nums ${pnl >= 0 ? "text-up" : "text-down"}`}>

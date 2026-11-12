@@ -48,7 +48,7 @@ export function PaperPositions({ notify, filterSymbol }) {
           <li key={p.id} className="rounded-xl border border-line/80 bg-ink/50 p-3 animate-fade-up">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="text-sm font-semibold text-slate-900">{p.symbol}</span>
+                <span className="text-sm font-semibold text-white">{p.symbol}</span>
                 <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${long ? "bg-up/10 text-up" : "bg-down/10 text-down"}`}>
                   {long ? "LONG" : "SHORT"} {p.leverage}×
                 </span>
@@ -68,27 +68,27 @@ export function PaperPositions({ notify, filterSymbol }) {
             <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
               <div>
                 <div className="text-slate-500">Вход</div>
-                <div className="font-medium text-slate-800">{fmtPrice(p.entry)}</div>
+                <div className="font-medium text-slate-200">{fmtPrice(p.entry)}</div>
               </div>
               <div>
                 <div className="text-slate-500">Цена</div>
-                <div className="font-medium text-slate-800">{fmtPrice(mark)}</div>
+                <div className="font-medium text-slate-200">{fmtPrice(mark)}</div>
               </div>
               <div>
                 <div className="text-slate-500">Ликвидация</div>
-                <div className="font-medium text-amber-700">{fmtPrice(p.liq)}</div>
+                <div className="font-medium text-amber-300">{fmtPrice(p.liq)}</div>
               </div>
               <div>
                 <div className="text-slate-500">Маржа</div>
-                <div className="font-medium text-slate-800">{fmtUsd(p.margin)}</div>
+                <div className="font-medium text-slate-200">{fmtUsd(p.margin)}</div>
               </div>
               <div>
                 <div className="text-slate-500">TP</div>
-                <div className="font-medium text-slate-800">{p.tp ? fmtPrice(p.tp) : "—"}</div>
+                <div className="font-medium text-slate-200">{p.tp ? fmtPrice(p.tp) : "—"}</div>
               </div>
               <div>
                 <div className="text-slate-500">SL</div>
-                <div className="font-medium text-slate-800">{p.sl ? fmtPrice(p.sl) : "—"}</div>
+                <div className="font-medium text-slate-200">{p.sl ? fmtPrice(p.sl) : "—"}</div>
               </div>
             </div>
             {confirming ? (
@@ -101,7 +101,7 @@ export function PaperPositions({ notify, filterSymbol }) {
                 >
                   {busy ? "Закрываем…" : "Закрыть по рынку"}
                 </button>
-                <button type="button" disabled={busy} onClick={() => setConfirmId(null)} className="rounded-xl border border-line py-2.5 text-xs font-semibold text-slate-600">
+                <button type="button" disabled={busy} onClick={() => setConfirmId(null)} className="rounded-xl border border-line py-2.5 text-xs font-semibold text-slate-300">
                   Отмена
                 </button>
               </div>
@@ -112,7 +112,7 @@ export function PaperPositions({ notify, filterSymbol }) {
                   haptic("light");
                   setConfirmId(p.id);
                 }}
-                className="mt-3 w-full rounded-xl border border-line py-2.5 text-xs font-semibold text-slate-700 transition hover:border-accent/40 active:scale-[0.98]"
+                className="mt-3 w-full rounded-xl border border-line py-2.5 text-xs font-semibold text-slate-200 transition hover:border-accent/40 active:scale-[0.98]"
               >
                 Закрыть позицию
               </button>
@@ -134,7 +134,7 @@ function describe(h) {
     case "add":
       return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Пополнение", tone: "text-up" };
     case "remove":
-      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Списание", tone: "text-slate-800" };
+      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: "Списание", tone: "text-slate-200" };
     case "swap":
       return {
         title: `${fmtAmount(h.fromAsset, h.fromAmount)} ${h.fromAsset} → ${fmtAmount(h.toAsset, h.toAmount)} ${h.toAsset}`,
@@ -144,7 +144,7 @@ function describe(h) {
     case "spot_buy":
       return { title: `+${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: `Spot · покупка по ${fmtPrice(h.price)}`, tone: "text-up" };
     case "spot_sell":
-      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: `Spot · продажа по ${fmtPrice(h.price)}`, tone: "text-slate-800" };
+      return { title: `−${fmtAmount(h.asset, h.amount)} ${h.asset}`, label: `Spot · продажа по ${fmtPrice(h.price)}`, tone: "text-slate-200" };
     case "fut_open":
       return {
         title: `${h.symbol} ${h.side === "long" ? "Long" : "Short"} ${h.leverage}×`,
@@ -158,9 +158,9 @@ function describe(h) {
         tone: toneOf(h.pnl),
       };
     case "reset":
-      return { title: "Портфель сброшен", label: "Сброс", tone: "text-slate-600" };
+      return { title: "Портфель сброшен", label: "Сброс", tone: "text-slate-300" };
     default:
-      return { title: h.type, label: "", tone: "text-slate-600" };
+      return { title: h.type, label: "", tone: "text-slate-300" };
   }
 }
 
@@ -184,7 +184,7 @@ export function PaperHistory({ limit }) {
             key={x.id}
             type="button"
             onClick={() => setFilter(x.id)}
-            className={`rounded-lg py-1.5 text-xs font-medium transition ${filter === x.id ? "bg-card text-slate-900 shadow" : "text-slate-500 hover:text-slate-700"}`}
+            className={`rounded-lg py-1.5 text-xs font-medium transition ${filter === x.id ? "bg-card text-white shadow" : "text-slate-500 hover:text-slate-300"}`}
           >
             {x.label}
           </button>

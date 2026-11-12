@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useRef, useState } from "react";
+﻿import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
@@ -43,7 +43,7 @@ class ScreenGuard extends Component {
   render() {
     if (this.state.error) {
       return (
-        <div className="wu-card space-y-3 p-5 text-sm text-slate-600">
+        <div className="wu-card space-y-3 p-5 text-sm text-slate-300">
           <p>Экран не открылся. Можно попробовать снова.</p>
           {this.state.detail ? (
             <p className="break-all font-mono text-[11px] text-amber-400/90">{this.state.detail}</p>
@@ -153,7 +153,7 @@ function Shell() {
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
   else if (screen === "referral") content = <ReferralScreen {...nav} onBack={closeScreen} />;
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
-  else if (screen === "history") content = <TradeHistoryScreen {...nav} onBack={closeScreen} />;
+  else if (screen === "history") content = <TradeHistoryScreen {...nav} />;
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
   else if (tab === "referral") content = <ReferralScreen {...nav} />;

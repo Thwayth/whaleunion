@@ -69,23 +69,23 @@ function OverviewPanel({ pair, isFutures }) {
   const fr = Number(pair.fundingRate ?? 0) * 100;
   return (
     <div className="space-y-3 px-3 py-3 text-xs text-slate-400">
-      <p className="text-sm font-semibold text-slate-800">Обзор · {pair.symbol || pair.contractBase}</p>
+      <p className="text-sm font-semibold text-slate-200">Обзор · {pair.symbol || pair.contractBase}</p>
       <div className="grid grid-cols-2 gap-2 rounded-md border border-line/50 p-2" style={{ background: TERMINAL.panel }}>
         <div>
           <div className="text-[10px] text-slate-500">24h High</div>
-          <div className="font-semibold text-slate-800">{fmtPrice(pair.high24 ?? pair.price)}</div>
+          <div className="font-semibold text-slate-200">{fmtPrice(pair.high24 ?? pair.price)}</div>
         </div>
         <div>
           <div className="text-[10px] text-slate-500">24h Low</div>
-          <div className="font-semibold text-slate-800">{fmtPrice(pair.low24 ?? pair.price)}</div>
+          <div className="font-semibold text-slate-200">{fmtPrice(pair.low24 ?? pair.price)}</div>
         </div>
         <div>
           <div className="text-[10px] text-slate-500">Max leverage</div>
-          <div className="font-semibold text-slate-800">{pair.maxLeverage}×</div>
+          <div className="font-semibold text-slate-200">{pair.maxLeverage}×</div>
         </div>
         <div>
           <div className="text-[10px] text-slate-500">Step</div>
-          <div className="font-semibold text-slate-800">{pair.step}</div>
+          <div className="font-semibold text-slate-200">{pair.step}</div>
         </div>
       </div>
       {isFutures && (

@@ -1,4 +1,4 @@
-// Кошелёк реальных USDT: баланс, пополнение по точной сумме, вывод, история транзакций.
+﻿// Кошелёк реальных USDT: баланс, пополнение по точной сумме, вывод, история транзакций.
 // Здесь только то, что реально пришло на адрес платформы.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -25,11 +25,11 @@ const DEFAULT_DEPOSIT_NETWORKS = DEPOSIT_NETWORKS.map((n) => n.id);
 
 const STATUS = {
   deposit: {
-    pending: { label: "Ждём оплату", cls: "bg-amber-400/10 text-amber-700" },
+    pending: { label: "Ждём оплату", cls: "bg-amber-400/10 text-amber-300" },
     credited: { label: "Зачислено", cls: "bg-up/10 text-up" },
   },
   withdrawal: {
-    pending: { label: "В обработке", cls: "bg-amber-400/10 text-amber-700" },
+    pending: { label: "В обработке", cls: "bg-amber-400/10 text-amber-300" },
     paid: { label: "Выплачено", cls: "bg-up/10 text-up" },
     rejected: { label: "Отклонено", cls: "bg-down/10 text-down" },
     cancelled: { label: "Отменено", cls: "bg-slate-500/10 text-slate-400" },
@@ -80,7 +80,7 @@ function CopyRow({ label, value, display, mono = true, notify }) {
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[11px] text-slate-500">{label}</span>
-        <span className={`block break-all text-[15px] text-slate-900 ${mono ? "font-mono" : "font-semibold"}`}>{display ?? value}</span>
+        <span className={`block break-all text-[15px] text-white ${mono ? "font-mono" : "font-semibold"}`}>{display ?? value}</span>
       </span>
       <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${done ? "bg-up/15 text-up" : "bg-accent/10 text-accent-soft"}`}>
         {done ? <IconCheck size={16} /> : <IconCopy size={16} />}
@@ -92,7 +92,7 @@ function CopyRow({ label, value, display, mono = true, notify }) {
 function FormError({ children }) {
   if (!children) return null;
   return (
-    <div className="flex gap-2 rounded-xl border border-down/30 bg-down/10 px-3 py-2.5 text-xs text-red-700">
+    <div className="flex gap-2 rounded-xl border border-down/30 bg-down/10 px-3 py-2.5 text-xs text-red-200">
       <IconAlert size={15} className="mt-px shrink-0 text-down" />
       <span>{children}</span>
     </div>
@@ -182,7 +182,7 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
     <>
       <div className="rounded-2xl border border-accent/30 bg-accent/[0.07] p-4 text-center">
         <div className="text-xs text-slate-400">Переведите ровно</div>
-        <div className="mt-1 text-[28px] font-semibold tracking-tight text-slate-900">
+        <div className="mt-1 text-[28px] font-semibold tracking-tight text-white">
           {usdt(invoice.amount)} <span className="text-base text-slate-400">USDT</span>
         </div>
         <div className="mt-1 text-xs text-slate-400">
@@ -193,7 +193,7 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
       <CopyRow label="Сумма" value={String(Number(invoice.amount))} display={`${usdt(invoice.amount)} USDT`} mono={false} notify={notify} />
       <CopyRow label="Адрес" value={invoice.address} notify={notify} />
 
-      <button type="button" onClick={() => setShowQr((v) => !v)} className="w-full rounded-xl bg-slate-100 py-2.5 text-sm text-slate-600">
+      <button type="button" onClick={() => setShowQr((v) => !v)} className="w-full rounded-xl bg-white/5 py-2.5 text-sm text-slate-300">
         {showQr ? "Скрыть QR" : "Показать QR адреса"}
       </button>
       {showQr && qr && <img src={qr} alt="QR адреса" className="mx-auto h-48 w-48 rounded-2xl bg-white p-2" />}
@@ -377,7 +377,7 @@ function GatewayDeposit({ open, onClose, notify, resumeId }) {
             key={c.id}
             type="button"
             onClick={() => setPayCurrency(c.id)}
-            className={`rounded-2xl border py-2.5 text-sm ${payCurrency === c.id ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-600"}`}
+            className={`rounded-2xl border py-2.5 text-sm ${payCurrency === c.id ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-300"}`}
           >
             {c.title}
             <span className="mt-0.5 block text-[10px] opacity-70">{c.network}</span>
@@ -457,7 +457,7 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
             key={n}
             type="button"
             onClick={() => { setNet(n); setError(null); }}
-            className={`rounded-2xl border py-2.5 text-sm ${net === n ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-600"}`}
+            className={`rounded-2xl border py-2.5 text-sm ${net === n ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-300"}`}
           >
             {NETWORKS[n]?.short || n}
           </button>
@@ -597,7 +597,7 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
             <Row label="Спишется" value={`${usdt(parsed)} USDT`} />
             <Row label="Комиссия сети" value={`${usdt(fee)} USDT`} />
             <div className="border-t border-line pt-2.5">
-              <Row label="Вы получите" value={<b className="text-slate-900">{usdt((value - fee).toFixed(6))} USDT</b>} />
+              <Row label="Вы получите" value={<b className="text-white">{usdt((value - fee).toFixed(6))} USDT</b>} />
             </div>
           </div>
           <Notice tone="warn" icon={IconAlert}>
@@ -742,7 +742,7 @@ function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
             type="button"
             disabled={busy}
             onClick={() => onCancel(it)}
-            className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-600 transition hover:border-down/50 hover:text-red-600 disabled:opacity-50"
+            className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 transition hover:border-down/50 hover:text-red-200 disabled:opacity-50"
           >
             Отменить вывод
           </button>
@@ -802,7 +802,7 @@ export default function UsdtWalletScreen({ notify }) {
               haptic("light");
               w.reload();
             }}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-slate-500 active:scale-95"
+            className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-slate-300 active:scale-95"
           >
             <IconRefresh size={17} />
           </button>
@@ -828,14 +828,14 @@ export default function UsdtWalletScreen({ notify }) {
             <section className="wu-card relative overflow-hidden p-5 animate-fade-up">
               <span className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-accent/20 blur-3xl" />
               <div className="text-xs text-slate-400">Баланс счёта (как на главной)</div>
-              <div className="mt-1 text-[32px] font-semibold tracking-tight text-slate-900">
+              <div className="mt-1 text-[32px] font-semibold tracking-tight text-white">
                 {usdt(accountUsdt)} <span className="text-base font-medium text-slate-400">USDT</span>
               </div>
               <div className="mt-2 text-xs text-slate-500">
                 Доступно к выводу: {usdt(withdrawAvailable)} USDT · единый счёт (без маржи в позициях и ордерах)
               </div>
               {Number(b.pending_out) > 0 && (
-                <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-700">
+                <div className="mt-1 flex items-center gap-1.5 text-xs text-amber-300">
                   <IconClock size={13} /> В обработке: {usdt(b.pending_out)} USDT
                 </div>
               )}

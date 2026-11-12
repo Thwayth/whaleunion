@@ -102,12 +102,12 @@ function Sheet({ title, lead, text, hint, art, onClose, onMore, moreLabel }) {
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-700" />
         {art}
         <h2 className="mt-4 text-xl font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-slate-600">{lead}</p>
+        <p className="mt-1 text-sm text-slate-300">{lead}</p>
         <p className="mt-2 text-[13px] leading-relaxed text-slate-400">{text}</p>
-        {hint && <p className="mt-3 rounded-xl bg-ink px-3 py-2 text-[12px] text-slate-600">{hint}</p>}
+        {hint && <p className="mt-3 rounded-xl bg-ink px-3 py-2 text-[12px] text-slate-300">{hint}</p>}
         <div className="mt-4 grid gap-2">
           {onMore && (
-            <button type="button" onClick={onMore} className="w-full rounded-2xl border border-line py-3 text-sm font-medium text-slate-700">
+            <button type="button" onClick={onMore} className="w-full rounded-2xl border border-line py-3 text-sm font-medium text-slate-200">
               {moreLabel || "Подробнее"}
             </button>
           )}
@@ -137,7 +137,7 @@ export default function Onboarding({ onDone }) {
           <div className="mt-6">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-accent-soft">Первый вход</p>
             <h1 className="mt-2 text-3xl font-semibold">{slide.title}</h1>
-            <p className="mt-3 text-base text-slate-700">{slide.lead}</p>
+            <p className="mt-3 text-base text-slate-200">{slide.lead}</p>
             <p className="mt-3 text-sm leading-relaxed text-slate-400">{slide.text}</p>
           </div>
           <div className="mt-auto space-y-3">

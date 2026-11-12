@@ -61,9 +61,9 @@ export default function StrategiesScreen({ closeScreen, goTab }) {
         </p>
         {STRATEGIES.map((s) => (
           <section key={s.title} className="wu-card p-4">
-            <h2 className="text-[15px] font-semibold text-slate-900">{s.title}</h2>
+            <h2 className="text-[15px] font-semibold text-white">{s.title}</h2>
             <p className="mt-1 text-[12px] text-slate-500">Когда использовать: {s.when}</p>
-            <ol className="mt-3 space-y-2 text-sm leading-relaxed text-slate-600">
+            <ol className="mt-3 space-y-2 text-sm leading-relaxed text-slate-300">
               {s.steps.map((step, i) => (
                 <li key={step} className="flex gap-2">
                   <span className="mt-0.5 text-[11px] font-semibold text-accent-soft">{i + 1}</span>

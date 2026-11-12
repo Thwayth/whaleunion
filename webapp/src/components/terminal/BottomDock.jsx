@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { formatPercent, formatQty, signed } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
@@ -203,7 +203,7 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
         </div>
         <div>
           <div className="text-[9px] uppercase text-slate-600">Liq</div>
-          <span className="text-amber-700">{fmtPrice(p.liq)}</span>
+          <span className="text-amber-300/90">{fmtPrice(p.liq)}</span>
         </div>
         <div>
           <div className="text-[9px] uppercase text-slate-600">Маржа</div>
@@ -286,7 +286,7 @@ function OrderRow({ o, onCancel, busy }) {
         type="button"
         disabled={busy}
         onClick={() => onCancel(o.id)}
-        className="mt-2 w-full rounded border border-line py-1.5 text-[10px] font-semibold text-slate-600"
+        className="mt-2 w-full rounded border border-line py-1.5 text-[10px] font-semibold text-slate-300"
       >
         Отменить
       </button>

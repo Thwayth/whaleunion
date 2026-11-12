@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Button, ScreenHeader } from "../components/ui";
 import { getAuthHeader } from "../lib/auth";
 import { hapticSuccess } from "../lib/telegram";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
-export default function ReferralScreen({ notify, onBack }) {
+export default function ReferralScreen({ notify }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -43,7 +43,7 @@ export default function ReferralScreen({ notify, onBack }) {
 
   return (
     <>
-      <ScreenHeader title="Рефералы" subtitle="20 USDT за квалифицированного друга" onBack={onBack} />
+      <ScreenHeader title="Рефералы" subtitle="20 USDT за квалифицированного друга" />
       <main className="mt-5 space-y-3">
         <section className="wu-card space-y-3 p-4">
           <div className="text-sm text-slate-400">Твоя ссылка</div>
@@ -81,7 +81,7 @@ export default function ReferralScreen({ notify, onBack }) {
           <p className="mt-2 text-[11px] text-slate-500">Осталось {data.remaining} USDT до лимита.</p>
         </section>
 
-        <section className="wu-card p-4 text-sm leading-relaxed text-slate-600">
+        <section className="wu-card p-4 text-sm leading-relaxed text-slate-300">
           <h2 className="mb-2 text-base font-semibold text-slate-900">Как это работает</h2>
           <ol className="list-decimal space-y-2 pl-4 text-xs text-slate-400">
             <li>Скопируй ссылку и отправь другу.</li>

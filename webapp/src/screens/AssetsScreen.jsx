@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { IconChevron, IconEye, IconEyeOff, IconShield } from "../components/Icons";
 import { Field, Notice, ScreenHeader } from "../components/ui";
 import { checkServerAdmin } from "../lib/admin";
@@ -27,7 +27,7 @@ function Action({ label, icon, onClick, primary }) {
       >
         {icon}
       </span>
-      <span className="text-[11px] font-medium text-slate-600">{label}</span>
+      <span className="text-[11px] font-medium text-slate-300">{label}</span>
     </button>
   );
 }
@@ -38,7 +38,7 @@ function CoinSheet({ row, onClose, onBuy, onSell, onConvert }) {
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
       <button type="button" aria-label="Закрыть" className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-3xl border-t border-line bg-white px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-        <div className="mx-auto h-1 w-10 rounded-full bg-slate-300" />
+        <div className="mx-auto h-1 w-10 rounded-full bg-slate-700" />
         <div className="mt-4 flex items-center gap-3">
           <AssetIcon symbol={row.symbol} />
           <div className="min-w-0 flex-1">

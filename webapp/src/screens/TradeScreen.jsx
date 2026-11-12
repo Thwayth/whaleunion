@@ -43,7 +43,7 @@ function Switch({ checked, onChange, label }) {
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between py-1 text-sm font-medium text-slate-700"
+      className="flex w-full items-center justify-between py-1 text-sm font-medium text-slate-200"
     >
       {label}
       <span className={`relative h-6 w-11 rounded-full transition-colors duration-200 ${checked ? "bg-accent" : "bg-line"}`}>
@@ -57,7 +57,7 @@ function Switch({ checked, onChange, label }) {
   );
 }
 
-function Row({ label, value, valueClass = "text-slate-800" }) {
+function Row({ label, value, valueClass = "text-slate-200" }) {
   return (
     <div className="flex items-center justify-between text-xs">
       <span className="text-slate-500">{label}</span>
@@ -77,7 +77,7 @@ function PercentButtons({ onPick }) {
             haptic("light");
             onPick(p);
           }}
-          className="rounded-lg bg-ink py-1.5 text-xs font-semibold text-slate-400 transition hover:text-slate-800 active:scale-95"
+          className="rounded-lg bg-ink py-1.5 text-xs font-semibold text-slate-400 transition hover:text-white active:scale-95"
         >
           {p * 100}%
         </button>
@@ -286,7 +286,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
                   setLeverage(v);
                 }}
                 className={`rounded-lg py-1.5 text-xs font-semibold transition ${
-                  lev === v ? "bg-accent text-white" : "bg-ink text-slate-500 hover:text-slate-800"
+                  lev === v ? "bg-accent text-white" : "bg-ink text-slate-400 hover:text-white"
                 }`}
               >
                 {v}×
@@ -295,7 +295,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
           })()}
         </div>
         {lev >= 20 && (
-          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-700">
+          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-300/90">
             <IconAlert size={13} /> Высокое плечо: ликвидация при небольшом движении цены
           </p>
         )}
@@ -360,7 +360,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
       <div className="space-y-1.5 rounded-xl bg-ink/60 px-3 py-2.5">
         <Row label="Объём позиции" value={calc ? `${money(calc.notional)} USDT` : "—"} />
         <Row label="Количество" value={calc ? `${fmtQty(calc.qty, pair.step)} ${pair.contractBase}` : "—"} />
-        <Row label="Цена ликвидации ≈" value={calc ? fmtPrice(calc.liq) : "—"} valueClass={calc ? "text-amber-700" : "text-slate-800"} />
+        <Row label="Цена ликвидации ≈" value={calc ? fmtPrice(calc.liq) : "—"} valueClass={calc ? "text-amber-300" : "text-slate-200"} />
         {paper && <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />}
       </div>
 
@@ -520,7 +520,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
                 type="button"
                 onClick={() => switchUnit(u.id)}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
-                  unit === u.id ? "bg-card text-slate-900 shadow" : "text-slate-500 hover:text-slate-700"
+                  unit === u.id ? "bg-card text-white shadow" : "text-slate-500 hover:text-slate-300"
                 }`}
               >
                 в {u.label}
