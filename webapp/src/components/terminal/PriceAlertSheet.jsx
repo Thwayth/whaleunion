@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { cleanInput, num } from "../../lib/tradeUtils";
 import { addAlert, loadAlerts, removeAlert } from "../../lib/priceAlerts";
 import { closingConfirmation, haptic, hapticSuccess } from "../../lib/telegram";
@@ -46,7 +46,7 @@ export default function PriceAlertSheet({ open, onClose, symbol, markPrice, noti
             key={c}
             type="button"
             onClick={() => setCondition(c)}
-            className={`flex-1 rounded-lg py-2 text-xs font-semibold ${condition === c ? "bg-accent text-white" : "bg-ink text-slate-400"}`}
+            className={`flex-1 rounded-lg py-2 text-xs font-semibold ${condition === c ? "bg-accent text-white" : "bg-slate-100 text-slate-500"}`}
           >
             {c === "above" ? "Выше" : "Ниже"}
           </button>
@@ -55,7 +55,7 @@ export default function PriceAlertSheet({ open, onClose, symbol, markPrice, noti
       <p className="mt-2 text-[10px] text-slate-500">Текущая: {fmtPrice(markPrice)}</p>
       <input
         ref={inputRef}
-        className="mt-2 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-white"
+        className="mt-2 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-slate-900"
         inputMode="decimal"
         value={price}
         onChange={(e) => setPrice(cleanInput(e.target.value))}

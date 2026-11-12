@@ -255,10 +255,10 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             key={t.id}
             type="button"
             onClick={() => pickTf(t.id)}
-            className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
+            className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
             style={{
               background: tf === t.id ? TERMINAL.chip : "transparent",
-              color: tf === t.id ? TERMINAL.text : TERMINAL.muted,
+              color: tf === t.id ? "#FFFFFF" : TERMINAL.muted,
             }}
           >
             {t.label}
@@ -266,7 +266,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
         ))}
         <button
           type="button"
-          className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
+          className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
           style={{ color: TERMINAL.muted }}
           onClick={() => setTfExtraOpen((v) => !v)}
         >
@@ -281,10 +281,10 @@ export const MarketChartPanel = memo(function MarketChartPanel({
                   pickTf(t.id);
                   setTfExtraOpen(false);
                 }}
-                className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
+                className="rounded-full px-2.5 py-1 text-[10px] font-semibold"
                 style={{
                   background: tf === t.id ? TERMINAL.chip : "transparent",
-                  color: tf === t.id ? TERMINAL.text : TERMINAL.muted,
+                  color: tf === t.id ? "#FFFFFF" : TERMINAL.muted,
                 }}
               >
                 {t.label}
@@ -317,7 +317,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
       ) : null}
       <div
         ref={wrapRef}
-        className={`relative min-h-[280px] ${desktop ? "min-h-0 flex-1" : ""} ${fullscreen ? "fixed inset-0 z-[90] bg-[#0B1120] pt-2" : ""}`}
+        className={`relative min-h-[280px] ${desktop ? "min-h-0 flex-1" : ""} ${fullscreen ? "fixed inset-0 z-[90] bg-ink pt-2" : ""}`}
         style={{ minHeight: fullscreen || desktop ? undefined : `${CHART_HEIGHT_VH}vh`, height: desktop && !fullscreen ? "100%" : undefined }}
       >
         {showEmpty ? (

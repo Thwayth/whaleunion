@@ -655,7 +655,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
   if (desktop && useLedger && isFutures && pair) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-[#0B1120] px-3 py-1.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-white px-3 py-1.5">
           <Segmented
             size="sm"
             value={market}
@@ -671,7 +671,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           <div className="flex items-center gap-3">
             {status === "ready" ? (
               <span className="text-xs text-slate-400">
-                Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+                Баланс: <b className="text-slate-900">{money(holdings.USDT ?? 0)} USDT</b>
               </span>
             ) : null}
             <button
@@ -724,7 +724,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
               type="button"
               title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
               aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
-              className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
+              className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-500"
               onClick={() => {
                 haptic("light");
                 setHideTradeTabBar(!prefHide);
@@ -739,9 +739,9 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
       <main className={`${desktop ? "mt-0" : "mt-3"} space-y-0`}>
         {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
         {useLedger && status === "ready" && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
-            <span className="text-xs text-slate-400">
-              Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 shadow-card animate-fade-up">
+            <span className="text-xs text-slate-500">
+              Баланс: <b className="text-slate-900">{money(holdings.USDT ?? 0)} USDT</b>
             </span>
             <button
               type="button"
@@ -749,7 +749,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
                 haptic("light");
                 openScreen("usdt");
               }}
-              className="rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-100"
+              className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white shadow-glow"
             >
               + Пополнить
             </button>
@@ -789,7 +789,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         )}
 
         {pair && useLedger && !isFutures && (
-          <div className="-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+          <div className="-mx-4 bg-ink pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
             <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
             <MarketCenter
               pair={pair}

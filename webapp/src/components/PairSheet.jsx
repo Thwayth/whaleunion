@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { fmtPrice } from "../data/markets";
 import { pct, tone } from "../lib/format";
 import { haptic } from "../lib/telegram";
@@ -61,7 +61,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Поиск: BTC, PEPE…"
             autoCapitalize="characters"
-            className="h-11 w-full rounded-xl border border-line bg-ink px-3.5 text-sm text-white placeholder:text-slate-600 focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20"
+            className="h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
 
           {!query && (
@@ -119,14 +119,14 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
                   >
                     <AssetIcon symbol={p.base} size={36} />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-white">
+                      <span className="block text-sm font-semibold text-slate-900">
                         {p.contractBase}
                         <span className="text-slate-500">/USDT</span>
                       </span>
                       <span className="block truncate text-[11px] text-slate-500">{p.name}</span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="block text-sm font-medium text-slate-200">{fmtPrice(p.price)}</span>
+                      <span className="block text-sm font-medium text-slate-700">{fmtPrice(p.price)}</span>
                       <span className={`block text-[11px] font-medium ${tone(p.change)}`}>{pct(p.change)}</span>
                     </span>
                     {active && <IconCheck size={16} className="shrink-0 text-accent-soft" />}

@@ -9,7 +9,7 @@ function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify, fill
 
   return (
     <div className={`flex min-h-0 flex-1 flex-col ${fillHeight ? "h-full p-2" : ""}`}>
-      <div className="mb-1 grid shrink-0 grid-cols-2 gap-0.5 rounded-lg bg-ink p-0.5">
+      <div className="mb-1 grid shrink-0 grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5">
         {[
           { id: "book", label: t("book") },
           { id: "tape", label: t("tape") },
@@ -21,7 +21,7 @@ function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify, fill
             className="min-h-[36px] rounded-md py-1 text-[10px] font-semibold"
             style={{
               background: tab === x.id ? TERMINAL.chip : "transparent",
-              color: tab === x.id ? TERMINAL.text : TERMINAL.muted,
+              color: tab === x.id ? "#FFFFFF" : TERMINAL.muted,
             }}
           >
             {x.label}

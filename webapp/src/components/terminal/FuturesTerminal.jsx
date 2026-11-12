@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { signed } from "../../lib/format";
 import { initTelegram, haptic, hapticSuccess } from "../../lib/telegram";
@@ -228,7 +228,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         }
       >
         {levelConfirm ? (
-          <p className="text-sm text-white">
+          <p className="text-sm text-slate-900">
             Изменить {levelConfirm.level.label} на {fmtPrice(levelConfirm.newPrice)}?
           </p>
         ) : null}

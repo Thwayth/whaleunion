@@ -1,4 +1,4 @@
-// Портфель — блок экрана «Активы».
+﻿// Портфель — блок экрана «Активы».
 
 import { useEffect, useState } from "react";
 import { fetchBotHistory } from "../lib/botApi";
@@ -113,19 +113,19 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
             <span className="text-sm text-slate-400">Портфель</span>
           </div>
           <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-[34px] font-bold leading-none tracking-tight text-white tabular-nums">{fmtUsd(realTotal)}</span>
+            <span className="text-[34px] font-bold leading-none tracking-tight text-slate-900 tabular-nums">{fmtUsd(realTotal)}</span>
             <span className="text-sm font-medium text-violet-200">USDT</span>
           </div>
           <div className="mt-4 grid grid-cols-3 gap-2 text-[11px]">
-            <div className="rounded-xl bg-ink/50 px-2.5 py-2">
+            <div className="rounded-xl bg-slate-100 px-2.5 py-2">
               <div className="text-slate-500">Активы</div>
-              <div className="mt-0.5 font-semibold text-slate-200 tabular-nums">{fmtUsd(realTotal)}</div>
+              <div className="mt-0.5 font-semibold text-slate-700 tabular-nums">{fmtUsd(realTotal)}</div>
             </div>
-            <div className="rounded-xl bg-ink/50 px-2.5 py-2">
+            <div className="rounded-xl bg-slate-100 px-2.5 py-2">
               <div className="text-slate-500">Нереализ. PNL</div>
               <div className={`mt-0.5 font-semibold tabular-nums ${toneOf(unrealized)}`}>{signedUsd(unrealized)}</div>
             </div>
-            <div className="rounded-xl bg-ink/50 px-2.5 py-2">
+            <div className="rounded-xl bg-slate-100 px-2.5 py-2">
               <div className="text-slate-500">Реализ. PNL</div>
               <div className={`mt-0.5 font-semibold tabular-nums ${toneOf(realizedTotal)}`}>{signedUsd(realizedTotal)}</div>
             </div>
@@ -141,7 +141,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
 
       <section className="wu-card p-2 animate-fade-up" style={{ animationDelay: "120ms" }}>
         <div className="flex items-center justify-between px-2.5 pb-1 pt-2">
-          <h2 className="text-[15px] font-semibold text-white">Активы</h2>
+          <h2 className="text-[15px] font-semibold text-slate-900">Активы</h2>
           <span className="text-[10px] text-slate-500">по текущим ценам</span>
         </div>
         <ul className="divide-y divide-line/60">
@@ -154,7 +154,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
               <WhaleIcon />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-white">WhaleList</span>
+                  <span className="text-sm font-semibold text-slate-900">WhaleList</span>
                   <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                     listingsEnabled ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700 text-slate-400"
                   }`}>
@@ -164,7 +164,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
                 <span className="mt-0.5 block text-[11px] text-slate-500">
                   Скрытые листинги · пассивный доход
                 </span>
-                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-ink">
+                <span className="mt-2 block h-1 overflow-hidden rounded-full bg-slate-100">
                   <span
                     className={`block h-full rounded-full transition-all duration-500 ${
                       listingsEnabled ? "bg-sky-400" : "bg-slate-600"
@@ -188,8 +188,8 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
                   <AssetIcon symbol={r.symbol} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-white">{r.symbol}</span>
-                      <span className="text-sm font-semibold text-white tabular-nums">{r.value != null ? `${fmtUsd(r.value)} $` : "нет цены"}</span>
+                      <span className="text-sm font-semibold text-slate-900">{r.symbol}</span>
+                      <span className="text-sm font-semibold text-slate-900 tabular-nums">{r.value != null ? `${fmtUsd(r.value)} $` : "нет цены"}</span>
                     </span>
                     <span className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                       <span className="truncate">{r.networks?.length ? r.networks.join(" · ") : r.name}</span>
@@ -197,7 +197,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
                         {fmtAmount(r.symbol, r.amount)} {r.symbol}
                       </span>
                     </span>
-                    <span className="mt-2 block h-1 overflow-hidden rounded-full bg-ink">
+                    <span className="mt-2 block h-1 overflow-hidden rounded-full bg-slate-100">
                       <span className="block h-full rounded-full bg-violet-400/60 transition-all duration-500" style={{ width: `${share}%` }} />
                     </span>
                   </span>
@@ -210,8 +210,8 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
 
       <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "160ms" }}>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold text-white">Позиции {positions.length ? `· ${positions.length}` : ""}</h2>
-          <button type="button" onClick={() => goTab?.("trade")} className="text-xs font-medium text-accent-soft hover:text-white">
+          <h2 className="text-[15px] font-semibold text-slate-900">Позиции {positions.length ? `· ${positions.length}` : ""}</h2>
+          <button type="button" onClick={() => goTab?.("trade")} className="text-xs font-medium text-accent-soft hover:text-slate-900">
             Торговать →
           </button>
         </div>
@@ -219,7 +219,7 @@ export default function PaperPortfolio({ notify, goTab, openScreen }) {
       </section>
 
       <section className="wu-card p-4 animate-fade-up" style={{ animationDelay: "200ms" }}>
-        <h2 className="mb-3 text-[15px] font-semibold text-white">История</h2>
+        <h2 className="mb-3 text-[15px] font-semibold text-slate-900">История</h2>
         <PaperHistory limit={300} />
       </section>
 

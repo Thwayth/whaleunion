@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { formatCompact, formatPercent, money, tone } from "../../lib/format";
@@ -8,7 +8,7 @@ import { t } from "../../i18n";
 import { IconChevron } from "../Icons";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
-function Stat({ label, value, valueClass = "text-slate-200" }) {
+function Stat({ label, value, valueClass = "text-slate-700" }) {
   return (
     <div className="min-w-0 px-1 py-1">
       <div className="truncate text-[9px] uppercase tracking-wide text-slate-500">{label}</div>
@@ -94,10 +94,10 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
           }}
           className="flex min-w-0 items-center gap-0.5 text-left"
         >
-          <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
+          <span className="font-semibold text-slate-900">{pair.contractBase}/USDT</span>
           <IconChevron size={12} className="shrink-0 rotate-90 text-slate-500" />
         </button>
-        <span className="font-bold text-white">{fmtPrice(last, pxTick)}</span>
+        <span className="font-bold text-slate-900">{fmtPrice(last, pxTick)}</span>
         <span className={`font-semibold ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
       </div>
     ) : null}
@@ -118,7 +118,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
           className="min-w-0 text-left"
         >
           <div className="flex items-center gap-1">
-            <span className="text-base font-bold text-white">{pair.contractBase}/USDT</span>
+            <span className="text-base font-bold text-slate-900">{pair.contractBase}/USDT</span>
             <IconChevron size={14} className="rotate-90 text-slate-500" />
           </div>
           <span className="text-[10px] text-slate-500">{isFutures ? "Perpetual" : "Spot"}</span>
@@ -130,7 +130,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         ) : null}
         </div>
         <div className="text-right">
-          <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last, pxTick)}</div>
+          <div className="text-xl font-bold tabular-nums text-slate-900 transition-colors duration-150">{fmtPrice(last, pxTick)}</div>
           <div className="text-[10px] text-slate-500">
             {isFutures ? t("last") : "24ч"} ·{" "}
             <span className={`text-xs font-semibold tabular-nums ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>

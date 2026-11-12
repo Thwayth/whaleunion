@@ -4,15 +4,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#0B1120",
-        card: "#111827",
-        line: "#1F2937",
-        accent: { DEFAULT: "#3B82F6", soft: "#60A5FA" },
+        /* Светлая тема по макету: мягкий голубо-серый фон, белые карточки */
+        ink: "#EEF2F8",
+        card: "#FFFFFF",
+        line: "#D5DEEA",
+        accent: { DEFAULT: "#3B82F6", soft: "#2563EB" },
         up: "#22C55E",
         down: "#EF4444",
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+        sans: ["DM Sans", "Inter", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
       },
       keyframes: {
         "fade-up": {
@@ -50,7 +51,8 @@ export default {
         "sheet-in": "sheet-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both",
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(59,130,246,0.25), 0 12px 40px -12px rgba(59,130,246,0.45)",
+        glow: "0 8px 28px -12px rgba(59,130,246,0.35)",
+        card: "0 4px 18px -8px rgba(15,23,42,0.12)",
       },
     },
   },

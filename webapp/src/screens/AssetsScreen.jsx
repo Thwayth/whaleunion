@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { IconChevron, IconEye, IconEyeOff, IconShield } from "../components/Icons";
 import { Field, Notice, ScreenHeader } from "../components/ui";
 import { checkServerAdmin } from "../lib/admin";
@@ -37,12 +37,12 @@ function CoinSheet({ row, onClose, onBuy, onSell, onConvert }) {
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
       <button type="button" aria-label="Закрыть" className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-3xl border-t border-line bg-[#0F172A] px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
+      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-3xl border-t border-line bg-white px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
         <div className="mx-auto h-1 w-10 rounded-full bg-slate-700" />
         <div className="mt-4 flex items-center gap-3">
           <AssetIcon symbol={row.symbol} />
           <div className="min-w-0 flex-1">
-            <div className="text-[17px] font-semibold text-white">{row.symbol}</div>
+            <div className="text-[17px] font-semibold text-slate-900">{row.symbol}</div>
             <div className="text-xs text-slate-500">{row.name}</div>
           </div>
           <button type="button" className="text-sm text-slate-400" onClick={onClose}>
@@ -51,19 +51,19 @@ function CoinSheet({ row, onClose, onBuy, onSell, onConvert }) {
         </div>
         <div className="mt-4 rounded-2xl border border-line bg-card px-4 py-3">
           <div className="text-[11px] text-slate-500">На споте</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums text-white">
+          <div className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">
             {fmtAmount(row.symbol, row.amount)} <span className="text-base text-slate-500">{row.symbol}</span>
           </div>
           <div className="mt-1 text-sm text-slate-400">{row.value != null ? `≈ ${fmtUsd(row.value)} USDT` : "нет цены"}</div>
         </div>
         <div className="mt-3 grid grid-cols-3 gap-2">
-          <button type="button" className="rounded-2xl bg-up py-3 text-sm font-semibold text-ink" onClick={onBuy}>
+          <button type="button" className="rounded-2xl bg-up py-3 text-sm font-semibold text-white" onClick={onBuy}>
             Купить
           </button>
           <button type="button" className="rounded-2xl bg-down py-3 text-sm font-semibold text-white" onClick={onSell}>
             Продать
           </button>
-          <button type="button" className="rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-white" onClick={onConvert}>
+          <button type="button" className="rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-slate-900" onClick={onConvert}>
             Конверт.
           </button>
         </div>
@@ -113,11 +113,11 @@ export default function AssetsScreen({ openScreen, notify }) {
         <section className="rounded-3xl border border-line bg-card p-5">
           <div className="text-sm text-slate-400">Всего на споте</div>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-[34px] font-bold leading-none tracking-tight text-white tabular-nums">{fmtUsd(total)}</span>
+            <span className="text-[34px] font-bold leading-none tracking-tight text-slate-900 tabular-nums">{fmtUsd(total)}</span>
             <span className="text-sm text-slate-500">USDT</span>
           </div>
           <div className="mt-3 text-sm text-slate-400">
-            Кэш: <span className="font-semibold tabular-nums text-white">{fmtAmount("USDT", cash)} USDT</span>
+            Кэш: <span className="font-semibold tabular-nums text-slate-900">{fmtAmount("USDT", cash)} USDT</span>
           </div>
           <div className="mt-4 grid grid-cols-4 gap-1">
             <Action label="Пополнить" icon="+" primary onClick={() => openScreen("usdt")} />
@@ -158,8 +158,8 @@ export default function AssetsScreen({ openScreen, notify }) {
                   <AssetIcon symbol={r.symbol} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-white">{r.symbol}</span>
-                      <span className="text-sm font-semibold tabular-nums text-white">
+                      <span className="text-sm font-semibold text-slate-900">{r.symbol}</span>
+                      <span className="text-sm font-semibold tabular-nums text-slate-900">
                         {fmtAmount(r.symbol, r.amount)}
                       </span>
                     </span>
@@ -187,7 +187,7 @@ export default function AssetsScreen({ openScreen, notify }) {
           <button
             type="button"
             onClick={() => openScreen("admin")}
-            className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100"
+            className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-900"
           >
             Админ
           </button>
