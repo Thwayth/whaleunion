@@ -473,53 +473,53 @@ function LightweightCandleChart({
     if (!el) return;
 
     let alive = true;
-    const pf = priceFormatOpts(tickSize);
+    const chartH = Math.max(240, height);
+    el.style.height = `${chartH}px`;
     const chart = createChart(el, {
-      ...{
-        autoSize: true,
-        layout: {
-          background: { type: ColorType.Solid, color: TERMINAL.chartBg },
-          textColor: TERMINAL.muted,
-          fontSize: 11,
-          attributionLogo: false,
-        },
-        grid: {
-          vertLines: { color: "rgba(51,65,85,0.35)" },
-          horzLines: { color: "rgba(51,65,85,0.35)" },
-        },
-        handleScroll: {
-          mouseWheel: true,
-          pressedMouseMove: true,
-          horzTouchDrag: true,
-          vertTouchDrag: true,
-        },
-        handleScale: {
-          axisPressedMouseMove: { time: true, price: true },
-          axisDoubleClickReset: { time: true, price: true },
-          mouseWheel: true,
-          pinch: true,
-        },
-        kineticScroll: { touch: true, mouse: false },
-        rightPriceScale: { autoScale: true, scaleMargins: { top: 0.15, bottom: 0.2 }, borderVisible: true },
-        timeScale: {
-          rightOffset: 8,
-          barSpacing: 7,
-          minBarSpacing: 1,
-          fixLeftEdge: false,
-          fixRightEdge: false,
-          lockVisibleTimeRangeOnResize: false,
-          shiftVisibleRangeOnNewBar: true,
-          timeVisible: true,
-          secondsVisible: false,
-          tickMarkFormatter: makeTickMarkFormatter(),
-        },
-        crosshair: { mode: CrosshairMode.Normal },
-        localization: {
-          locale: "ru-RU",
-          priceFormatter: (p) => formatPrice(p, tickSize),
-        },
+      autoSize: true,
+      width: el.clientWidth || undefined,
+      height: chartH,
+      layout: {
+        background: { type: ColorType.Solid, color: TERMINAL.chartBg },
+        textColor: TERMINAL.muted,
+        fontSize: 11,
+        attributionLogo: false,
       },
-      height: Math.max(240, height),
+      grid: {
+        vertLines: { color: "rgba(51,65,85,0.35)" },
+        horzLines: { color: "rgba(51,65,85,0.35)" },
+      },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        axisPressedMouseMove: { time: true, price: true },
+        axisDoubleClickReset: { time: true, price: true },
+        mouseWheel: true,
+        pinch: true,
+      },
+      kineticScroll: { touch: true, mouse: false },
+      rightPriceScale: { autoScale: true, scaleMargins: { top: 0.15, bottom: 0.2 }, borderVisible: true },
+      timeScale: {
+        rightOffset: 8,
+        barSpacing: 7,
+        minBarSpacing: 1,
+        fixLeftEdge: false,
+        fixRightEdge: false,
+        lockVisibleTimeRangeOnResize: false,
+        shiftVisibleRangeOnNewBar: true,
+        timeVisible: true,
+        secondsVisible: false,
+        tickMarkFormatter: makeTickMarkFormatter(),
+      },
+      crosshair: { mode: CrosshairMode.Normal },
+      localization: {
+        locale: "ru-RU",
+        priceFormatter: (p) => formatPrice(p, tickSize),
+      },
     });
 
     chartRef.current = chart;
@@ -631,7 +631,21 @@ function LightweightCandleChart({
       volSeriesRef.current = null;
       overlayRefs.current = [];
     };
-  }, [resetKey, seriesKey, height, tickSize]);
+    // height намеренно не в deps: иначе при измерении контейнера график пересоздаётся и «плывёт»
+  }, [resetKey, seriesKey, tickSize]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    const chart = chartRef.current;
+    const chartH = Math.max(240, height);
+    if (el) el.style.height = `${chartH}px`;
+    if (!chart || !el) return;
+    try {
+      chart.applyOptions({ height: chartH, width: el.clientWidth || undefined });
+    } catch {
+      /* ignore */
+    }
+  }, [height]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -744,7 +758,7 @@ function LightweightCandleChart({
       : null);
 
   return (
-    <div className="relative select-none" style={{ background: TERMINAL.chartBg, touchAction: "none" }}>
+    <div className="relative h-full w-full select-none" style={{ background: TERMINAL.chartBg, touchAction: "none" }}>
       <div
         className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 py-1"
         style={{ color: TERMINAL.muted, background: "linear-gradient(to bottom, color-mix(in srgb, var(--bg) 92%, transparent) 70%, transparent)" }}
@@ -788,7 +802,7 @@ function LightweightCandleChart({
         </div>
       ) : null}
 
-      <div ref={containerRef} className="mt-6 w-full" style={{ height: Math.max(240, height), touchAction: "none" }} />
+      <div ref={containerRef} className="w-full" style={{ height: Math.max(240, height), touchAction: "none" }} />
 
       <button
         type="button"

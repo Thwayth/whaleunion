@@ -312,7 +312,7 @@ function Shell() {
           : "pb-[calc(env(safe-area-inset-bottom)+112px)]";
 
   const shellClass = tradeDesktop
-    ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-ink ${mainPb}`
+    ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[var(--bg)] ${mainPb}`
     : desktop
       ? `mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-x-hidden px-6 pt-4 ${mainPb}`
       : web
@@ -321,15 +321,19 @@ function Shell() {
 
   return (
     <TradeChromeContext.Provider value={tradeChrome}>
-      <div className={web ? "flex h-[100dvh] flex-col overflow-hidden bg-ink" : undefined}>
+      <div
+        className={`app${uiV2 ? " ui-v2" : ""}${tradeDesktop ? " trade-lock" : ""}`}
+        data-theme="ocean"
+      >
+      <div className={web ? "flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[var(--bg)]" : undefined}>
         {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
-        <div className={shellClass || undefined} data-app-scroll={uiV2 && !screen ? "main" : undefined}>
+        <div className={shellClass || undefined} data-app-scroll={uiV2 && !screen && !tradeDesktop ? "main" : undefined}>
           {uiV2 && screen ? (
             <ScreenGuard resetKey={screen} onHome={() => { closeScreen(); goTab("home"); }}>
               <OverlayScreen exiting={screenExiting}>{content}</OverlayScreen>
             </ScreenGuard>
           ) : (
-            <TabContentTransition activeKey={tab}>
+            <TabContentTransition activeKey={tab} fill={tradeDesktop} quiet={tradeDesktop || web}>
               <div className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
                 <ScreenGuard resetKey={tab} onHome={() => goTab("home")}>
                   {content}
@@ -385,6 +389,7 @@ function Shell() {
           ) : null}
           <Toast message={toast} raised={!screen} />
         </div>
+      </div>
       </div>
     </TradeChromeContext.Provider>
   );
@@ -454,9 +459,7 @@ function AppWithUiV2() {
         <UserSettingsProvider enabled={uiV2}>
           <BotStatusOptional enabled={uiV2}>
             <PressHapticsRoot>
-              <div className={`app${uiV2 ? " ui-v2" : ""}`} data-theme="ocean">
-                <Shell />
-              </div>
+              <Shell />
             </PressHapticsRoot>
           </BotStatusOptional>
         </UserSettingsProvider>

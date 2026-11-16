@@ -3,6 +3,10 @@
 .app{position:relative;background:var(--bg);color:var(--tx);font-family:var(--font);font-size:14px;line-height:1.35;
   -webkit-font-smoothing:antialiased;box-sizing:border-box;overflow-x:hidden;min-height:100dvh}
 .app.ui-v2{overflow-y:auto;-webkit-overflow-scrolling:touch}
+/* Сайт: терминал на весь экран — без внешнего скролла и «плывущего» canvas */
+.app.ui-v2.trade-lock{overflow:hidden;height:100dvh;min-height:100dvh;max-height:100dvh}
+.tab-pane-fill{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;height:100%;overflow:hidden}
+.tab-pane-quiet,.tab-pane-quiet.tab-pane-root{animation:none!important;transform:none!important;opacity:1!important}
 .app *,.app *::before,.app *::after{box-sizing:border-box}
 /* базовые сбросы через :where — нулевая специфичность, чтобы классы компонентов всегда побеждали */
 .app :where(button,input){font-family:inherit;color:inherit}
@@ -316,7 +320,7 @@ input[type="checkbox"]{accent-color:var(--ac)}
 .app.ui-v2 .btn:not(:active),.app.ui-v2 .pill:not(:active),.app.ui-v2 .seg button:not(:active),.app.ui-v2 .ib:not(:active),.app.ui-v2 .act:not(:active),.app.ui-v2 .nav button:not(:active){transition-duration:180ms;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
 .tab-pane-root{opacity:1;transform:none}
 @media (prefers-reduced-motion: no-preference){
-  .tab-pane-root{animation:tab-pane-in 180ms cubic-bezier(.2,.8,.2,1)}
+  .tab-pane-root:not(.tab-pane-quiet){animation:tab-pane-in 180ms cubic-bezier(.2,.8,.2,1)}
 }
 @keyframes tab-pane-in{from{transform:translateY(8px)}to{transform:none}}
 .overlay-screen{opacity:1;transform:none}
