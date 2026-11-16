@@ -21,8 +21,10 @@ from keyboards.inline import (
     WITHDRAW_BTN,
     MenuCB,
     cancel_support_kb,
+    main_reply_kb,
     section_kb,
-    start_promo_kb,
+    START_SUPPORT_BTN,
+    LEGACY_SUPPORT_BTN,
 )
 
 router = Router(name="start")
@@ -67,21 +69,21 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         )
         return
 
-    markup = start_promo_kb()
+    panel = main_reply_kb()
     if START_VIDEO.is_file():
         try:
             await message.answer_video(
                 video=FSInputFile(str(START_VIDEO)),
                 caption=START_CAPTION,
-                reply_markup=markup,
                 parse_mode="HTML",
                 supports_streaming=True,
+                reply_markup=panel,
             )
             return
         except Exception as e:
             log.warning("start video send failed: %s", e)
 
-    await message.answer(START_CAPTION, reply_markup=markup, parse_mode="HTML")
+    await message.answer(START_CAPTION, parse_mode="HTML", reply_markup=panel)
 
 
 @router.message(Command("menu"))
@@ -163,7 +165,7 @@ async def text_menu(message: Message, state: FSMContext) -> None:
     await show_home(message, message.from_user.id)
 
 
-@router.message(F.text == SUPPORT_BTN)
+@router.message(F.text.in_({START_SUPPORT_BTN, LEGACY_SUPPORT_BTN, SUPPORT_BTN}))
 async def text_support(message: Message, state: FSMContext) -> None:
     from config import ADMIN_ID
     from handlers.support import SupportStates

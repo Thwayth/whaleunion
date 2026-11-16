@@ -42,23 +42,19 @@ LEGACY_HISTORY_BTN = "📜 История"
 REPLY_MENU_TEXTS = frozenset({WALLET_BTN, DEPOSIT_BTN, WITHDRAW_BTN, HISTORY_BTN, LEGACY_HISTORY_BTN, SUPPORT_BTN, MENU_BTN})
 
 
-def start_promo_kb() -> InlineKeyboardMarkup:
-    """Только /start: Mini App + поддержка."""
-    url = (config.webapp_url or "https://whaleunion.onrender.com").rstrip("/")
-    builder = InlineKeyboardBuilder()
-    builder.row(InlineKeyboardButton(text="WhaleUnion", web_app=WebAppInfo(url=url)))
-    builder.row(InlineKeyboardButton(text="Поддержка", callback_data="support"))
-    return builder.as_markup()
+WHALEUNION_BTN = "WhaleUnion"
+START_SUPPORT_BTN = "Поддержка"
+
+LEGACY_SUPPORT_BTN = "💬 Поддержка"
+REPLY_START_TEXTS = frozenset({START_SUPPORT_BTN, LEGACY_SUPPORT_BTN, SUPPORT_BTN})
 
 
 def main_reply_kb() -> ReplyKeyboardMarkup:
-    """Постоянная клавиатура внизу чата: торговый терминал, история пополнений, поддержка."""
-    rows = []
-    if config.webapp_url:
-        rows.append([KeyboardButton(text=TERMINAL_BTN, web_app=WebAppInfo(url=config.webapp_url))])
-    rows.append([KeyboardButton(text=HISTORY_BTN), KeyboardButton(text=SUPPORT_BTN)])
+    """Постоянная панель: Mini App + поддержка."""
+    url = (config.webapp_url or "https://whaleunion.onrender.com").rstrip("/")
+    whale = KeyboardButton(text=WHALEUNION_BTN, web_app=WebAppInfo(url=url))
     return ReplyKeyboardMarkup(
-        keyboard=rows,
+        keyboard=[[whale, KeyboardButton(text=START_SUPPORT_BTN)]],
         resize_keyboard=True,
         is_persistent=True,
         input_field_placeholder="WhaleUnion",
