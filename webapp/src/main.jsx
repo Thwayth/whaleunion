@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { initTelegram } from "./lib/telegram";
 import "./index.css";
+import "./styles/wu/index.css";
 
 try {
   initTelegram();

@@ -254,7 +254,9 @@ export default function App() {
     <ConnectionProvider>
       <AuthGate>
         <PaperProvider>
-          <Shell />
+          <div className="app" data-theme="ocean">
+            <Shell />
+          </div>
         </PaperProvider>
       </AuthGate>
     </ConnectionProvider>

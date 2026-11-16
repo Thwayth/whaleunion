@@ -50,9 +50,12 @@ REPLY_START_TEXTS = frozenset({START_SUPPORT_BTN, LEGACY_SUPPORT_BTN, SUPPORT_BT
 
 
 def main_reply_kb() -> ReplyKeyboardMarkup:
-    """Постоянная панель: Mini App + поддержка."""
-    url = (config.webapp_url or "https://whaleunion.onrender.com").rstrip("/")
-    whale = KeyboardButton(text=WHALEUNION_BTN, web_app=WebAppInfo(url=url))
+    """Постоянная панель: Mini App + поддержка (URL только WEBAPP_URL)."""
+    url = (config.webapp_url or "").strip().rstrip("/")
+    if url:
+        whale = KeyboardButton(text=WHALEUNION_BTN, web_app=WebAppInfo(url=url))
+    else:
+        whale = KeyboardButton(text=WHALEUNION_BTN)
     return ReplyKeyboardMarkup(
         keyboard=[[whale, KeyboardButton(text=START_SUPPORT_BTN)]],
         resize_keyboard=True,
