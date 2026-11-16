@@ -100,6 +100,23 @@ function FormError({ children }) {
   );
 }
 
+function DepositQr({ qr, loading, error }) {
+  if (qr) {
+    return (
+      <img
+        src={qr}
+        alt="QR адреса"
+        className="mx-auto block h-52 w-52 rounded-2xl border border-line bg-white p-2"
+      />
+    );
+  }
+  if (loading) {
+    return <div className="mx-auto h-52 w-52 animate-pulse rounded-2xl border border-line bg-white/5" aria-busy="true" />;
+  }
+  if (error) return <p className="text-center text-sm text-red-200/90">{error}</p>;
+  return <p className="text-center text-sm text-slate-500">QR недоступен</p>;
+}
+
 function useCountdown(until) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -334,9 +351,7 @@ function GatewayDeposit({ open, onClose, notify, resumeId }) {
         <p className="text-center text-sm text-slate-400">
           {GATEWAY_STATUS[invoice.status] || invoice.status}
         </p>
-        {qr ? (
-          <img src={qr} alt="QR адреса" className="mx-auto h-52 w-52 rounded-2xl bg-white p-2" />
-        ) : null}
+        <DepositQr qr={qr} loading={!qr && !!invoice.address} error={null} />
         <div>
           <div className="mb-1.5 text-xs text-slate-500">
             Отправьте ровно {invoice.payAmount || "указанную сумму"} {current?.title || invoice.payCurrency} ({current?.network || ""})
@@ -398,25 +413,32 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
   const [net, setNet] = useState(networks[0] || "trc20");
   const [info, setInfo] = useState(null);
   const [qr, setQr] = useState("");
+  const [addrLoading, setAddrLoading] = useState(false);
   const [tx, setTx] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const manual = (manualNetworks || MANUAL_DEPOSIT_NETWORKS).includes(net);
   const meta = DEPOSIT_NETWORKS.find((n) => n.id === net);
+  const netOptions = useMemo(
+    () => networks.map((id) => ({ id, label: NETWORKS[id]?.short || id.toUpperCase() })),
+    [networks]
+  );
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setInfo(null);
     setQr("");
+    setAddrLoading(true);
     let cancelled = false;
     const show = (data) => {
       if (cancelled) return;
       setInfo(data);
+      setAddrLoading(false);
       if (data?.address) {
         QRCode.toDataURL(data.address, { width: 320, margin: 1, color: { dark: "#111111", light: "#ffffff" } })
           .then((url) => !cancelled && setQr(url))
-          .catch(() => setQr(""));
+          .catch(() => !cancelled && setQr(""));
       }
     };
     walletApi.depositAddress(net)
@@ -425,7 +447,12 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
         // API недоступен — показываем адрес казны из сборки, чтобы пополнение не блокировалось
         const fallback = FALLBACK_DEPOSIT_ADDRESSES[net];
         if (fallback) show({ network: net, address: fallback, fallback: true });
-        else setError(e.message);
+        else {
+          if (!cancelled) {
+            setError(e.message);
+            setAddrLoading(false);
+          }
+        }
       });
     return () => {
       cancelled = true;
@@ -452,23 +479,8 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
 
   return (
     <Sheet open={open} onClose={onClose} title="Пополнение">
-      <div className="grid grid-cols-3 gap-2">
-        {networks.map((n) => (
-          <button
-            key={n}
-            type="button"
-            onClick={() => { setNet(n); setError(null); }}
-            className={`rounded-2xl border py-2.5 text-sm ${net === n ? "border-slate-200 bg-slate-100 text-ink" : "border-line text-slate-300"}`}
-          >
-            {NETWORKS[n]?.short || n}
-          </button>
-        ))}
-      </div>
-      {qr ? (
-        <img src={qr} alt="QR адреса" className="mx-auto h-52 w-52 rounded-2xl bg-white p-2" />
-      ) : (
-        <p className="text-center text-sm text-slate-500">{error || "Загружаем адрес…"}</p>
-      )}
+      <KitSeg value={net} onChange={(id) => { setNet(id); setError(null); }} options={netOptions} sm />
+      <DepositQr qr={qr} loading={addrLoading} error={!addrLoading && !qr ? error : null} />
       <div>
         <div className="mb-1.5 text-xs text-slate-500">
           Адрес для пополнения · {NETWORKS[net]?.chain || net}

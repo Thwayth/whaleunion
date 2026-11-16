@@ -23,4 +23,4 @@
 
 До отдельного **staging API + тестовой БД** проверяйте UI на staging **без** запуска бота, ордеров и выводов, либо на отдельном тестовом Telegram-аккаунте с минимальным балансом.
 
-Целевая схема (бэклог): `whaleunion-staging` API, `VITE_API_URL` staging-сборки, отдельная БД, отдельный бот BotFather.
+Целевая схема: см. **[STAGING_ISOLATED_SETUP.md](./STAGING_ISOLATED_SETUP.md)** — что создать на Render и что нужно от вас.
