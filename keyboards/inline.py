@@ -2,7 +2,7 @@
 Inline-клавиатуры WhaleUnion.
 """
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import config
@@ -40,6 +40,15 @@ MENU_BTN = "🏠 Меню"
 LEGACY_HISTORY_BTN = "📜 История"
 
 REPLY_MENU_TEXTS = frozenset({WALLET_BTN, DEPOSIT_BTN, WITHDRAW_BTN, HISTORY_BTN, LEGACY_HISTORY_BTN, SUPPORT_BTN, MENU_BTN})
+
+
+def start_promo_kb() -> InlineKeyboardMarkup:
+    """Только /start: Mini App + поддержка."""
+    url = (config.webapp_url or "https://whaleunion.onrender.com").rstrip("/")
+    builder = InlineKeyboardBuilder()
+    builder.row(InlineKeyboardButton(text="WhaleUnion", web_app=WebAppInfo(url=url)))
+    builder.row(InlineKeyboardButton(text="Поддержка", callback_data="support"))
+    return builder.as_markup()
 
 
 def main_reply_kb() -> ReplyKeyboardMarkup:

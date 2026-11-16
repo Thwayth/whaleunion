@@ -30,21 +30,35 @@ class SupportStates(StatesGroup):
     waiting_message = State()
 
 
-@router.callback_query(MenuCB.filter(F.action == "support"))
-async def cb_support(call: CallbackQuery, state: FSMContext) -> None:
+SUPPORT_PROMPT = (
+    "💬 <b>Связь с поддержкой</b>\n\n"
+    "Опиши свой вопрос одним сообщением — можно приложить скриншот.\n"
+    "Администратор ответит прямо в этот чат."
+)
+
+
+async def _prompt_support(call: CallbackQuery, state: FSMContext) -> None:
     if not ADMIN_ID:
         await call.answer("Поддержка временно недоступна", show_alert=True)
         return
 
     await state.set_state(SupportStates.waiting_message)
-    await safe_edit(
-        call,
-        "💬 <b>Связь с поддержкой</b>\n\n"
-        "Опиши свой вопрос одним сообщением — можно приложить скриншот.\n"
-        "Администратор ответит прямо в этот чат.",
-        cancel_support_kb(),
-    )
+    text = SUPPORT_PROMPT
+    if call.message and (call.message.video or call.message.photo or call.message.document):
+        await call.message.answer(text, reply_markup=cancel_support_kb(), parse_mode="HTML")
+    else:
+        await safe_edit(call, text, cancel_support_kb())
     await call.answer()
+
+
+@router.callback_query(F.data == "support")
+async def cb_support_plain(call: CallbackQuery, state: FSMContext) -> None:
+    await _prompt_support(call, state)
+
+
+@router.callback_query(MenuCB.filter(F.action == "support"))
+async def cb_support(call: CallbackQuery, state: FSMContext) -> None:
+    await _prompt_support(call, state)
 
 
 @router.message(SupportStates.waiting_message)

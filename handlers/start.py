@@ -1,19 +1,39 @@
 """
 /start, /menu и навигация.
 """
+import logging
+from pathlib import Path
+
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, FSInputFile, Message
 
 from database import db
 from handlers.common import safe_edit, show_home
 from keyboards.inline import (
-    DEPOSIT_BTN, HISTORY_BTN, LEGACY_HISTORY_BTN, MENU_BTN, SUPPORT_BTN, WALLET_BTN, WITHDRAW_BTN,
-    MenuCB, cancel_support_kb, section_kb,
+    DEPOSIT_BTN,
+    HISTORY_BTN,
+    LEGACY_HISTORY_BTN,
+    MENU_BTN,
+    SUPPORT_BTN,
+    WALLET_BTN,
+    WITHDRAW_BTN,
+    MenuCB,
+    cancel_support_kb,
+    section_kb,
+    start_promo_kb,
 )
 
 router = Router(name="start")
+log = logging.getLogger(__name__)
+
+START_VIDEO = Path(__file__).resolve().parents[1] / "davinci_premium_cinematic_promo_video_for_whaleunion___off.mp4"
+START_CAPTION = (
+    "<b>WhaleUnion — официальная биржа в Telegram</b>\n\n"
+    "Торгуй прямо в мессенджере.\n"
+    "Единый депозит • Терминал • Торговый бот"
+)
 
 
 @router.message(CommandStart())
@@ -47,7 +67,21 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         )
         return
 
-    await show_home(message, user.id)
+    markup = start_promo_kb()
+    if START_VIDEO.is_file():
+        try:
+            await message.answer_video(
+                video=FSInputFile(str(START_VIDEO)),
+                caption=START_CAPTION,
+                reply_markup=markup,
+                parse_mode="HTML",
+                supports_streaming=True,
+            )
+            return
+        except Exception as e:
+            log.warning("start video send failed: %s", e)
+
+    await message.answer(START_CAPTION, reply_markup=markup, parse_mode="HTML")
 
 
 @router.message(Command("menu"))
