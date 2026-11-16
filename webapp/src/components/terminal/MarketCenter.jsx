@@ -332,7 +332,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
       ) : null}
       <div
         ref={wrapRef}
-        className={`relative min-h-[280px] ${desktop ? "min-h-0 flex-1" : ""} ${fullscreen ? "fixed inset-0 z-[90] bg-[#0B1120] pt-2" : ""}`}
+        className={`relative min-h-[280px] ${desktop ? "min-h-0 flex-1" : ""} ${fullscreen ? "fixed inset-0 z-[90] bg-[var(--bg)] pt-2" : ""}`}
         style={{ minHeight: fullscreen || desktop ? undefined : `${CHART_HEIGHT_VH}vh`, height: desktop && !fullscreen ? "100%" : undefined }}
       >
         {showEmpty ? (

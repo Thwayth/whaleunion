@@ -348,7 +348,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                   {historyLoading && !spark.length ? (
                     <div className="sk" style={{ height: 64, borderRadius: 12 }} />
                   ) : (
-                    <BalanceSparkChart points={spark} />
+                    <BalanceSparkChart points={spark} periodKey={balancePeriod} />
                   )}
                 </div>
               )}

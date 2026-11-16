@@ -10,7 +10,7 @@ const DOWN = "#F0475A";
 
 function BestPrice({ side, price, step, loading }) {
   if (loading) {
-    return <span className="skeleton mt-0.5 inline-block h-3 w-14 rounded" aria-hidden />;
+    return <span className="sk mt-0.5 inline-block h-3 w-14 rounded" aria-hidden />;
   }
   const txt = price > 0 ? formatPrice(price, step ?? 0.1) : "—";
   return (

@@ -1,4 +1,4 @@
-export default function BalanceSparkChart({ points, height = 64, className = "" }) {
+export default function BalanceSparkChart({ points, height = 64, className = "", periodKey = "" }) {
   const w = 340;
   const h = height;
   const pad = 4;
@@ -26,7 +26,16 @@ export default function BalanceSparkChart({ points, height = 64, className = "" 
   const stroke = list[list.length - 1].balance >= list[0].balance ? "var(--up)" : "var(--dn)";
   return (
     <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={className} aria-hidden="true">
-      <path d={coords.join(" ")} fill="none" stroke={stroke} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+      <path
+        key={periodKey || coords.join("|")}
+        className="balance-spark-path"
+        pathLength="1"
+        d={coords.join(" ")}
+        fill="none"
+        stroke={stroke}
+        strokeWidth="2.5"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }

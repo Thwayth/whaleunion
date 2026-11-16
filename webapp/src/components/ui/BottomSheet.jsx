@@ -33,18 +33,33 @@ export default function BottomSheet({
   const [dragY, setDragY] = useState(0);
   const [kbInset, setKbInset] = useState(0);
   const [entered, setEntered] = useState(false);
+  const [visible, setVisible] = useState(open);
+  const [exiting, setExiting] = useState(false);
   const [vp, setVp] = useState(() => readVisualViewport());
   const dragRef = useRef(null);
   const scrollRef = useRef(null);
   const scrollYRef = useRef(0);
 
   useEffect(() => {
-    if (!open) {
-      setDragY(0);
-      setKbInset(0);
+    if (open) {
+      setVisible(true);
+      setExiting(false);
+    } else if (visible) {
+      setExiting(true);
       setEntered(false);
-      return undefined;
+      const t = setTimeout(() => {
+        setVisible(false);
+        setExiting(false);
+        setDragY(0);
+        setKbInset(0);
+      }, 200);
+      return () => clearTimeout(t);
     }
+    return undefined;
+  }, [open, visible]);
+
+  useEffect(() => {
+    if (!open || !visible) return undefined;
     scrollYRef.current = window.scrollY;
     const prevOverflow = document.body.style.overflow;
     const prevPos = document.body.style.position;
@@ -54,7 +69,7 @@ export default function BottomSheet({
     document.body.style.position = "fixed";
     document.body.style.top = `-${scrollYRef.current}px`;
     document.body.style.width = "100%";
-    requestAnimationFrame(() => setEntered(true));
+    requestAnimationFrame(() => requestAnimationFrame(() => setEntered(true)));
     return () => {
       document.body.style.overflow = prevOverflow;
       document.body.style.position = prevPos;
@@ -62,9 +77,9 @@ export default function BottomSheet({
       document.body.style.width = prevWidth;
       window.scrollTo(0, scrollYRef.current);
     };
-  }, [open]);
+  }, [open, visible]);
 
-  useTelegramBackButton(open, onClose);
+  useTelegramBackButton(open && visible, onClose);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -85,7 +100,7 @@ export default function BottomSheet({
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!visible) return null;
 
   const sheetH = kbInset > 40 ? vp.height : Math.min(vp.height * 0.92, vp.height);
 
@@ -116,12 +131,6 @@ export default function BottomSheet({
     if (el && typeof el.blur === "function") el.blur();
   };
 
-  const sheetTransform = dragY
-    ? `translateY(${dragY}px)`
-    : entered
-      ? "translateY(0)"
-      : "translateY(100%)";
-
   const hideFooter = kbInset > 40;
 
   const sheet = (
@@ -141,15 +150,17 @@ export default function BottomSheet({
         <button
           type="button"
           aria-label="Закрыть"
-          className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+          className={`absolute inset-0 bg-black/70 backdrop-blur-[2px] ${exiting ? "sheet-backdrop-out" : "sheet-backdrop-in"}`}
           onClick={onClose}
         />
         <div
-          className="relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[var(--s1)] shadow-2xl transition-transform duration-200 ease-out"
+          className={`relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[var(--s1)] shadow-2xl ${
+            exiting ? "sheet-panel-out" : "sheet-panel-in"
+          }`}
           style={{
             height: sheetH,
             maxHeight: sheetH,
-            transform: sheetTransform,
+            transform: dragY ? `translateY(${dragY}px)` : entered ? "translateY(0)" : "translateY(100%)",
           }}
         >
           <div

@@ -1,4 +1,4 @@
-import { haptic } from "../lib/telegram";
+import { useLayoutEffect, useRef, useState } from "react";
 import { TAB_BAR_TRANSITION_MS } from "../hooks/useTradeTabBar.js";
 
 const NAV = [
@@ -63,30 +63,47 @@ function NavIcon({ children }) {
 export const TABS = NAV.map((t) => ({ id: t.id, label: t.label }));
 
 export default function BottomNav({ active, onChange, hidden = false }) {
+  const navRef = useRef(null);
+  const [pill, setPill] = useState({ x: 0, w: 56 });
+
+  useLayoutEffect(() => {
+    const root = navRef.current;
+    if (!root) return;
+    const idx = Math.max(0, NAV.findIndex((t) => t.id === active));
+    const btn = root.querySelectorAll("button")[idx];
+    const icon = btn?.querySelector("span");
+    if (!icon) return;
+    const navBox = root.getBoundingClientRect();
+    const iconBox = icon.getBoundingClientRect();
+    setPill({ x: iconBox.left - navBox.left, w: iconBox.width });
+  }, [active, hidden]);
+
   return (
     <nav
-      className="nav"
+      ref={navRef}
+      className="nav nav-movable"
       style={{
         transform: hidden ? "translate(-50%, 100%)" : "translateX(-50%)",
-        transition: `transform ${TAB_BAR_TRANSITION_MS}ms ease-out`,
+        transition: `transform ${TAB_BAR_TRANSITION_MS}ms cubic-bezier(.2,.8,.2,1)`,
       }}
       aria-hidden={hidden}
       aria-label="Основная навигация"
     >
+      <span className="nav-pill" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} aria-hidden />
       {NAV.map((t) => {
         const isActive = t.id === active;
         return (
           <button
             key={t.id}
             type="button"
+            data-haptic="select"
             className={isActive ? "on" : ""}
             aria-current={isActive ? "page" : undefined}
             onClick={() => {
-              if (!isActive) haptic("light");
-              onChange(t.id);
+              if (!isActive) onChange(t.id);
             }}
           >
-            <span>
+            <span className={isActive ? "nav-ic-bump" : ""}>
               <NavIcon>{t.icon}</NavIcon>
             </span>
             {t.label}

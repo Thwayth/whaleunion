@@ -2,6 +2,8 @@
 // Здесь только то, что реально пришло на адрес платформы.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCachedQuery } from "../hooks/useCachedQuery";
+import AsyncCrossfade from "../components/motion/AsyncCrossfade";
 import QRCode from "qrcode";
 import { IconAlert, IconArrowDown, IconArrowUp, IconCheck, IconClock, IconCopy, IconRefresh, IconShield } from "../components/Icons";
 import { Button, Field, Notice, Segmented } from "../components/ui";
@@ -40,28 +42,42 @@ const STATUS = {
 // ---------------------------------------------------------------- данные
 
 function useWallet() {
-  const [state, setState] = useState({ status: "loading", data: null, error: null, items: [], total: 0 });
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
 
-  const load = useCallback(async () => {
+  const fetchOverview = useCallback(async () => {
     const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15_000));
-    try {
-      const data = await Promise.race([walletApi.overview(0, PAGE), timeout]);
-      setState({ status: "ready", data, error: null, items: data.history.items, total: data.history.total });
-    } catch (e) {
-      setState((s) => ({ status: s.data ? "ready" : "error", error: e.message === "timeout" ? "timeout" : e.message }));
-    }
+    return Promise.race([walletApi.overview(0, PAGE), timeout]);
   }, []);
 
-  const loadMore = useCallback(async () => {
-    const data = await walletApi.overview(state.items.length, PAGE);
-    setState((s) => ({ ...s, items: [...s.items, ...data.history.items], total: data.history.total }));
-  }, [state.items.length]);
+  const { data, loading, error, refresh, hasCache } = useCachedQuery("wallet:overview", fetchOverview);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!data) return;
+    setItems(data.history?.items || []);
+    setTotal(data.history?.total || 0);
+  }, [data]);
 
-  return { ...state, reload: load, loadMore };
+  const loadMore = useCallback(async () => {
+    const more = await walletApi.overview(items.length, PAGE);
+    setItems((prev) => [...prev, ...(more.history?.items || [])]);
+    setTotal(more.history?.total || 0);
+  }, [items.length]);
+
+  const status = error && !data ? "error" : data ? "ready" : "loading";
+  const errMsg = error?.message === "timeout" ? "timeout" : error?.message;
+
+  return {
+    status,
+    data,
+    error: errMsg,
+    items,
+    total,
+    reload: refresh,
+    loadMore,
+    loading: loading && !hasCache,
+    ready: Boolean(data),
+  };
 }
 
 // ---------------------------------------------------------------- мелкие элементы

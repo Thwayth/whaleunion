@@ -6,6 +6,7 @@ import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
 import { haptic } from "../../lib/telegram";
 import { t } from "../../i18n";
 import { IconChevron } from "../Icons";
+import PriceFlash from "../motion/PriceFlash";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 function Stat({ label, value, valueClass = "text-slate-200" }) {
@@ -99,9 +100,11 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
           <IconChevron size={12} className="shrink-0 rotate-90 text-slate-500" />
         </button>
         {priceReady ? (
-          <span className="font-bold text-white">{fmtPrice(last, pxTick)}</span>
+          <PriceFlash value={last} className="font-bold text-white">
+            {fmtPrice(last, pxTick)}
+          </PriceFlash>
         ) : (
-          <span className="skeleton inline-block h-4 w-16 rounded" aria-hidden />
+          <span className="sk inline-block h-4 w-16 rounded" aria-hidden />
         )}
         <span className={`font-semibold ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
       </div>
@@ -136,9 +139,11 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         </div>
         <div className="text-right">
           {priceReady ? (
-            <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last, pxTick)}</div>
+            <PriceFlash value={last} className="text-xl font-bold tabular-nums text-white">
+              {fmtPrice(last, pxTick)}
+            </PriceFlash>
           ) : (
-            <div className="skeleton ml-auto h-7 w-24 rounded" aria-hidden />
+            <div className="sk ml-auto h-7 w-24 rounded" aria-hidden />
           )}
           <div className="text-[10px] text-slate-500">
             {isFutures ? t("last") : "24ч"} ·{" "}

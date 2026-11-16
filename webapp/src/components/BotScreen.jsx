@@ -9,6 +9,7 @@ import {
   clearSession,
 } from "../lib/simSession";
 import { fetchBotHistory } from "../lib/botApi";
+import { useCachedQuery } from "../hooks/useCachedQuery";
 import { useBotStatus, useBotStatusControls, useBotStatusRetain } from "../context/BotStatusContext";
 import { hydrateBotSession, resolveBotStatus, statusMeta } from "../lib/botStatusCore";
 import BotStatus from "./kit/BotStatus";
@@ -120,6 +121,11 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
   balRef.current = bal;
 
+  const loadHistoryQuery = useCallback(() => fetchBotHistory().catch(() => []), []);
+  const { data: historyCache } = useCachedQuery("bot:history", loadHistoryQuery);
+  useEffect(() => {
+    if (historyCache) setHistory(historyCache);
+  }, [historyCache]);
   const loadHistory = useCallback(() => {
     fetchBotHistory().then(setHistory).catch(() => {});
   }, []);

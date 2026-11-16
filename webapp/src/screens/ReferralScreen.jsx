@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { KitPageHeader, KitScreen } from "../components/kit/layout";
+import { useCachedQuery } from "../hooks/useCachedQuery";
 import { getAuthHeader } from "../lib/auth";
 import { inviteViaTelegram } from "../lib/referralShare";
 import { copyText, hapticSuccess } from "../lib/telegram";
@@ -8,13 +9,7 @@ const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").
 const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot").replace(/^@/, "");
 
 export default function ReferralScreen({ notify, onBack }) {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-
   const load = useCallback(async () => {
-    setLoading(true);
-    setFailed(false);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
@@ -26,19 +21,14 @@ export default function ReferralScreen({ notify, onBack }) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error("bad");
-      setData(json);
-    } catch {
-      setFailed(true);
-      setData(null);
+      return json;
     } finally {
       clearTimeout(timer);
-      setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data, loading, error, hasCache, refresh } = useCachedQuery("referral:me", load);
+  const failed = Boolean(error && !data);
 
   const copy = async () => {
     if (!data?.link) return;
@@ -52,16 +42,18 @@ export default function ReferralScreen({ notify, onBack }) {
     inviteViaTelegram(data.link);
   };
 
-  if (loading) {
-    return (
-      <KitScreen>
-        <div className="col gap10" style={{ padding: 8 }}>
-          <div className="sk" style={{ height: 120, borderRadius: 20 }} />
-          <div className="sk" style={{ height: 80, borderRadius: 16 }} />
-          <div className="sk" style={{ height: 160, borderRadius: 16 }} />
-        </div>
-      </KitScreen>
-    );
+  const skeleton = (
+    <KitScreen>
+      <div className="col gap10" style={{ padding: 8 }}>
+        <div className="sk" style={{ height: 120, borderRadius: 20 }} />
+        <div className="sk" style={{ height: 80, borderRadius: 16 }} />
+        <div className="sk" style={{ height: 160, borderRadius: 16 }} />
+      </div>
+    </KitScreen>
+  );
+
+  if (loading && !hasCache) {
+    return skeleton;
   }
   if (failed || !data) {
     return (
@@ -75,7 +67,7 @@ export default function ReferralScreen({ notify, onBack }) {
         ) : null}
         <div className="card col gap10" style={{ padding: 20, textAlign: "center" }}>
           <div className="lbl">Не удалось загрузить · Повторить</div>
-          <button type="button" className="btn btn-sec plain" onClick={load}>
+          <button type="button" className="btn btn-sec plain" onClick={refresh}>
             Повторить
           </button>
         </div>

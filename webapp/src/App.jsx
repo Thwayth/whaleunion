@@ -15,6 +15,8 @@ import { startActivityTracker, trackNav } from "./lib/activityTracker";
 import { haptic, syncTelegramChromeFromTheme } from "./lib/telegram";
 import { rememberScroll, releaseBodyScrollLock, restoreScroll, scrollAppToTop } from "./lib/scrollChrome";
 import { OverlayScreen } from "./components/kit/layout";
+import PressHapticsRoot from "./components/motion/PressHapticsRoot";
+import TabContentTransition from "./components/motion/TabContentTransition";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
@@ -139,6 +141,7 @@ function Shell() {
   }, [uiV2Ready, uiV2]);
 
   const [screen, setScreen] = useState(null);
+  const [screenExiting, setScreenExiting] = useState(false);
   const [tab, setTab] = useState(() => (isWebBrowser() ? "trade" : "home"));
   const tradeChrome = useTradeTabBar(tab);
   const desktop = useIsWebDesktop();
@@ -179,9 +182,18 @@ function Shell() {
     [screen, tab],
   );
   const closeScreen = useCallback(() => {
+    if (uiV2 && screen) {
+      setScreenExiting(true);
+      window.setTimeout(() => {
+        setScreen(null);
+        setScreenExiting(false);
+        restoreScroll(`tab:${tab}`);
+      }, 240);
+      return;
+    }
     setScreen(null);
     restoreScroll(`tab:${tab}`);
-  }, [tab]);
+  }, [tab, uiV2, screen]);
   const goTab = useCallback(
     (id) => {
       rememberScroll(screen ? `screen:${screen}` : `tab:${tab}`);
@@ -322,11 +334,19 @@ function Shell() {
       <div className={web ? "flex h-[100dvh] flex-col overflow-hidden bg-ink" : undefined}>
         {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
         <div className={shellClass || undefined} data-app-scroll={uiV2 && !screen ? "main" : undefined}>
-          <div key={screen || tab} className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
-            <ScreenGuard resetKey={screen || tab} onHome={() => { closeScreen(); goTab("home"); }}>
-              {uiV2 && screen ? <OverlayScreen>{content}</OverlayScreen> : content}
+          {uiV2 && screen ? (
+            <ScreenGuard resetKey={screen} onHome={() => { closeScreen(); goTab("home"); }}>
+              <OverlayScreen exiting={screenExiting}>{content}</OverlayScreen>
             </ScreenGuard>
-          </div>
+          ) : (
+            <TabContentTransition activeKey={tab}>
+              <div className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
+                <ScreenGuard resetKey={tab} onHome={() => goTab("home")}>
+                  {content}
+                </ScreenGuard>
+              </div>
+            </TabContentTransition>
+          )}
 
           {splash && <Splash />}
           {onboarding?.open ? (
@@ -425,9 +445,11 @@ function AppWithUiV2() {
     <PaperProvider>
       <UserSettingsProvider enabled={uiV2}>
         <BotStatusOptional enabled={uiV2}>
-          <div className={`app${uiV2 ? " ui-v2" : ""}`} data-theme="ocean">
-            <Shell />
-          </div>
+          <PressHapticsRoot>
+            <div className={`app${uiV2 ? " ui-v2" : ""}`} data-theme="ocean">
+              <Shell />
+            </div>
+          </PressHapticsRoot>
         </BotStatusOptional>
       </UserSettingsProvider>
     </PaperProvider>

@@ -74,6 +74,10 @@
 .seg button{flex:1;border:0;background:transparent;color:var(--mu);font-weight:600;font-size:13px;padding:9px 4px;border-radius:var(--rs);white-space:nowrap}
 .seg.sm button{padding:7px 4px}
 .seg button.on{background:var(--seg-on);color:var(--seg-on-tx);font-weight:700}
+.seg-movable{position:relative}
+.seg-movable .seg-pill{position:absolute;top:4px;bottom:4px;border-radius:var(--rs);background:var(--seg-on);transition:transform 200ms cubic-bezier(.2,.8,.2,1),width 200ms cubic-bezier(.2,.8,.2,1);pointer-events:none;z-index:0}
+.seg-movable button{position:relative;z-index:1}
+.seg-movable button.on{background:transparent;color:var(--seg-on-tx);font-weight:700}
 
 /* шторка ордера / фьючерсы (портал вне .term-kit) */
 .side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:var(--s2);border-radius:calc(var(--rs) + 4px)}
@@ -173,10 +177,14 @@ input[type="checkbox"]{accent-color:var(--ac)}
 /* нижняя навигация */
 .nav{position:absolute;left:0;right:0;bottom:0;min-height:82px;padding:8px 8px max(22px, env(safe-area-inset-bottom));background:var(--nav-bg);border-top:1px solid var(--bd);
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;z-index:5;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-.nav a{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mu)!important;font-size:11px;font-weight:500!important}
-.nav a span{width:56px;height:30px;border-radius:99px;display:flex;align-items:center;justify-content:center}
-.nav a.on{color:var(--tx)!important;font-weight:700!important}
-.nav a.on span{background:var(--nav-on-bg);color:var(--nav-on-ic)}
+.nav a,.nav button{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mu)!important;font-size:11px;font-weight:500!important;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}
+.nav a span,.nav button span{width:56px;height:30px;border-radius:99px;display:flex;align-items:center;justify-content:center;position:relative;z-index:1;transition:transform 180ms cubic-bezier(.2,.8,.2,1)}
+.nav a.on,.nav button.on{color:var(--tx)!important;font-weight:700!important}
+.nav-movable{position:relative}
+.nav-movable .nav-pill{position:absolute;top:8px;height:30px;border-radius:99px;background:var(--nav-on-bg);transition:transform 200ms cubic-bezier(.2,.8,.2,1),width 200ms cubic-bezier(.2,.8,.2,1);pointer-events:none;z-index:0}
+.nav-movable button.on span{background:transparent;color:var(--nav-on-ic)}
+.nav-ic-bump{animation:nav-ic-pop 240ms cubic-bezier(.2,.8,.2,1)}
+@keyframes nav-ic-pop{0%{transform:scale(1)}40%{transform:scale(1.08)}100%{transform:scale(1)}}
 
 /* карточка шеринга */
 .share{border-radius:28px;padding:22px;position:relative;overflow:hidden;background:
@@ -299,9 +307,43 @@ input[type="checkbox"]{accent-color:var(--ac)}
 .help-sec .items{display:flex;flex-wrap:wrap;gap:6px}
 .help-sec .items a{border:1px solid var(--bd);background:var(--s2);color:var(--tx)!important;font-weight:600!important;font-size:13px;border-radius:10px;padding:7px 11px}
 
+/* ================= motion UI v2 ================= */
+.app.ui-v2 .btn,.app.ui-v2 .pill,.app.ui-v2 .seg button,.app.ui-v2 .ib,.app.ui-v2 .act,.app.ui-v2 .nav button,.app.ui-v2 .chip,.app.ui-v2 .navrow,.app.ui-v2 .li button,.app.ui-v2 .side button,.app.ui-v2 .lev-presets button,.app.ui-v2 .unitsw button{
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;
+  transition:transform 80ms ease-out,opacity 80ms ease-out}
+.app.ui-v2 .btn:active,.app.ui-v2 .pill:active,.app.ui-v2 .seg button:active,.app.ui-v2 .ib:active,.app.ui-v2 .act:active,.app.ui-v2 .nav button:active,.app.ui-v2 .chip:active,.app.ui-v2 .navrow:active,.app.ui-v2 .li button:active,.app.ui-v2 .side button:active,.app.ui-v2 .lev-presets button:active,.app.ui-v2 .unitsw button:active{
+  transform:scale(.97);opacity:.9;transition-duration:80ms}
+.app.ui-v2 .btn:not(:active),.app.ui-v2 .pill:not(:active),.app.ui-v2 .seg button:not(:active),.app.ui-v2 .ib:not(:active),.app.ui-v2 .act:not(:active),.app.ui-v2 .nav button:not(:active){transition-duration:180ms;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
+.tab-pane-enter{animation:tab-pane-in 180ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes tab-pane-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.overlay-screen--enter{animation:overlay-in 240ms cubic-bezier(.2,.8,.2,1) both}
+.overlay-screen--exit{animation:overlay-out 240ms cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes overlay-in{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes overlay-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(24px)}}
+.async-xfade{position:relative}
+.async-xfade__layer{opacity:0;transition:opacity 200ms ease;pointer-events:none}
+.async-xfade__layer--in{opacity:1;pointer-events:auto}
+.async-xfade__layer:not(:first-child){position:absolute;inset:0}
+.price-flash{border-radius:6px;padding:0 2px;transition:background-color 300ms ease}
+.price-flash--up{background:var(--up-soft)}
+.price-flash--dn{background:var(--dn-soft)}
+.balance-spark-path{pathLength:1;stroke-dasharray:1;animation:spark-line-in 500ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes spark-line-in{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.list-cascade>[data-cascade]{opacity:0;transform:translateY(10px);animation:list-cascade-in 320ms cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--cascade-delay,0ms)}
+@keyframes list-cascade-in{to{opacity:1;transform:none}}
+.toast-motion{animation:toast-in 200ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+.sheet-backdrop-in{animation:sheet-dim-in 200ms ease both}
+.sheet-backdrop-out{animation:sheet-dim-out 200ms ease forwards}
+@keyframes sheet-dim-in{from{opacity:0}to{opacity:1}}
+@keyframes sheet-dim-out{from{opacity:1}to{opacity:0}}
+.sheet-panel-in{transition:transform 280ms cubic-bezier(.2,.8,.2,1)!important}
+.sheet-panel-out{transition:transform 200ms cubic-bezier(.2,.8,.2,1)!important;transform:translateY(100%)!important}
+
 @media (prefers-reduced-motion: reduce){
   .app *,.app *::before,.app *::after{animation:none!important;transition:none!important}
   .app .draw{stroke-dashoffset:0}
+  .balance-spark-path{stroke-dashoffset:0}
 }
 .f-acs{fill:var(--ac-soft)} .f-dns{fill:var(--dn-soft)}
 .draw.f-acs{animation:ob-draw 5s ease-in-out infinite,ob-fadefill 5s ease-in-out infinite}

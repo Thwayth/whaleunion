@@ -22,7 +22,7 @@ import { formatCompact, formatPrice } from "../lib/format";
 import { toLwcCandles, toLwcLine, toLwcVolume } from "../lib/chartLwcData";
 import { computeLwcIndicators } from "../lib/lwcIndicators";
 import { haptic } from "../lib/telegram";
-import { TERMINAL } from "./terminal/terminalTheme";
+import { invalidateTerminalTheme, TERMINAL } from "./terminal/terminalTheme";
 
 const UP = TERMINAL.up;
 const DOWN = TERMINAL.down;
@@ -635,6 +635,34 @@ function LightweightCandleChart({
 
   useEffect(() => {
     const chart = chartRef.current;
+    if (!chart) return undefined;
+    const applyTheme = () => {
+      invalidateTerminalTheme();
+      try {
+        chart.applyOptions({
+          layout: {
+            background: { type: ColorType.Solid, color: TERMINAL.chartBg },
+            textColor: TERMINAL.muted,
+            fontSize: 11,
+          },
+          grid: {
+            vertLines: { color: "rgba(148, 163, 184, 0.08)" },
+            horzLines: { color: "rgba(148, 163, 184, 0.08)" },
+          },
+        });
+      } catch {
+        /* ignore */
+      }
+    };
+    applyTheme();
+    const root = document.querySelector(".app");
+    const obs = new MutationObserver(applyTheme);
+    if (root) obs.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => obs.disconnect();
+  }, [resetKey, seriesKey]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
     if (!chart) return;
     try {
       chart.priceScale("right");
@@ -719,7 +747,7 @@ function LightweightCandleChart({
     <div className="relative select-none" style={{ background: TERMINAL.chartBg, touchAction: "none" }}>
       <div
         className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 py-1"
-        style={{ color: TERMINAL.muted, background: "linear-gradient(to bottom, rgba(11,17,32,0.92) 70%, transparent)" }}
+        style={{ color: TERMINAL.muted, background: "linear-gradient(to bottom, color-mix(in srgb, var(--bg) 92%, transparent) 70%, transparent)" }}
       >
         <div className="flex min-h-[22px] w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium tabular-nums">
           {shown ? (
@@ -745,7 +773,10 @@ function LightweightCandleChart({
       </div>
 
       {(loading || historyLoading) && !lwcBars.length ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#0B1120]/80">
+        <div
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+          style={{ background: "color-mix(in srgb, var(--bg) 82%, transparent)" }}
+        >
           <span className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-slate-600 border-t-accent" />
         </div>
       ) : null}
