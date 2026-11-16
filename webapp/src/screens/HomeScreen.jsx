@@ -243,10 +243,21 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   }, [syncLocalSession, refreshServer]);
 
   const initial = (user?.first_name || "W").charAt(0).toUpperCase();
+  const [homeCascade, setHomeCascade] = useState(false);
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("wu-home-cascade")) {
+        sessionStorage.removeItem("wu-home-cascade");
+        setHomeCascade(true);
+      }
+    } catch {
+      /* */
+    }
+  }, []);
 
   return (
     <>
-      <div className="screen -mx-4">
+      <div className={`screen -mx-4${homeCascade ? " home-cascade-in" : ""}`}>
         <header className="row">
           <LogoMark />
           <div className="grow">
@@ -277,7 +288,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
           <Skeleton />
         ) : paper.status === "ready" ? (
           <>
-            <section className="card hl col gap12" aria-label="Баланс" style={{ borderRadius: "calc(var(--r) + 4px)", padding: 18 }}>
+            <section className="card hl col gap12" data-cascade="0" aria-label="Баланс" style={{ borderRadius: "calc(var(--r) + 4px)", padding: 18 }}>
               <div className="between">
                 <span className="lbl t13">Общий баланс</span>
                 <button
@@ -399,7 +410,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               </div>
             </section>
 
-            <button type="button" className="card col gap10 plain" style={{ textAlign: "left" }} aria-label="Условия начисления" onClick={() => setInfoOpen(true)}>
+            <button type="button" className="card col gap10 plain" data-cascade="1" style={{ textAlign: "left" }} aria-label="Условия начисления" onClick={() => setInfoOpen(true)}>
               <div className="row gap10">
                 <span className="tile-ic" style={{ width: 36, height: 36 }}>
                   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -432,7 +443,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               </div>
             </button>
 
-            <div className="g2">
+            <div className="g2" data-cascade="2">
               <div className="card tight">
                 <div className="lbl">Нереализ. PnL</div>
                 <div className={`num h t20${unrealized >= 0 ? " up" : unrealized < 0 ? " dn" : ""}`} style={{ marginTop: 6 }}>
@@ -468,7 +479,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               </div>
             </div>
 
-            <section className="card hl col gap12" aria-label="Торговый бот">
+            <section className="card hl col gap12" data-cascade="3" aria-label="Торговый бот">
               <div className="row">
                 <span className="tile-ic" style={{ width: 44, height: 44 }}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -517,7 +528,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
             </section>
 
             {marketRows.length > 0 ? (
-              <section className="col gap10" aria-label="Рынок">
+              <section className="col gap10" data-cascade="4" aria-label="Рынок">
                 <div className="sec-title">
                   <span className="live">Рынок · вживую</span>
                   <button type="button" className="t13 plain" onClick={() => goTab("trade")}>

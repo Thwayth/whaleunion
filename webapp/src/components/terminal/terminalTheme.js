@@ -17,7 +17,7 @@ export const TERMINAL = {
   down: "#EF454A",
   downDim: "rgba(239, 69, 74, 0.22)",
   ma7: "#EAB308",
-  ma14: "#3B82F6",
+  ma14: "var(--ac)",
   volUp: "rgba(32, 178, 108, 0.35)",
   volDown: "rgba(239, 69, 74, 0.35)",
   ruler: "#A78BFA",

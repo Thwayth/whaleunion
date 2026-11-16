@@ -160,7 +160,7 @@ export default function BottomSheet({
           />
           {header ? (
             <div className="flex min-w-0 shrink-0 items-center gap-2 px-4 pb-2 pt-2">
-              <div className="min-w-0 flex-1 overflow-hidden">{header}</div>
+              <div className="min-w-0 w-full flex-1 overflow-hidden">{header}</div>
               {!isTelegram ? (
                 <button
                   type="button"
@@ -199,7 +199,7 @@ export default function BottomSheet({
           ) : null}
           {hideFooter ? (
             <div className="flex shrink-0 justify-end border-t border-line/50 bg-[#0F172A] px-4 py-2.5">
-              <button type="button" className="text-sm font-semibold text-accent-soft" onClick={dismissKeyboard}>
+              <button type="button" className="text-sm font-semibold" style={{ color: "var(--ac)" }} onClick={dismissKeyboard}>
                 Готово
               </button>
             </div>

@@ -185,6 +185,16 @@ export const MarketChartPanel = memo(function MarketChartPanel({
 
   const { candles, status: feedStatus, lastClose, loadOlder, historyLoading, hasMoreHistory, showEmpty, loadingTf } =
     useMexcKlines(pairKey, tf, kind, pairSnapshot, liveMarkRef);
+  const [chartLoadTimedOut, setChartLoadTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (!showEmpty) {
+      setChartLoadTimedOut(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setChartLoadTimedOut(true), 15_000);
+    return () => clearTimeout(t);
+  }, [showEmpty, pairKey, tf]);
 
   useEffect(() => {
     if (lastClose != null && onLastPrice) onLastPrice(lastClose);
@@ -326,8 +336,24 @@ export const MarketChartPanel = memo(function MarketChartPanel({
         style={{ minHeight: fullscreen || desktop ? undefined : `${CHART_HEIGHT_VH}vh`, height: desktop && !fullscreen ? "100%" : undefined }}
       >
         {showEmpty ? (
-          <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 py-12 text-xs text-slate-500">
-            <span>Загрузка свечей…</span>
+          <div
+            className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 py-12 text-xs ${kitUi ? "" : "text-slate-500"}`}
+            style={{ pointerEvents: chartLoadTimedOut ? "auto" : "none" }}
+          >
+            {chartLoadTimedOut ? (
+              <>
+                <span className={kitUi ? "lbl t12" : ""}>Не удалось загрузить · Повторить</span>
+                <button
+                  type="button"
+                  className={kitUi ? "btn btn-sec sm" : "rounded-md bg-ink px-3 py-1.5 text-[11px] font-semibold text-slate-200"}
+                  onClick={() => window.location.reload()}
+                >
+                  Повторить
+                </button>
+              </>
+            ) : (
+              <span>{kitUi ? "Загрузка…" : "Загрузка свечей…"}</span>
+            )}
           </div>
         ) : null}
         <div className={loadingTf ? "opacity-80 transition-opacity" : ""}>

@@ -65,7 +65,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
               className={
                 kitUi
                   ? ""
-                  : "h-11 w-full rounded-xl border border-line bg-ink px-3.5 text-sm text-white placeholder:text-slate-600 focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  : "h-11 w-full rounded-xl border border-line bg-ink px-3.5 text-sm text-white placeholder:text-slate-600 focus:border-[var(--ac-line)] focus:outline-none focus:ring-2 focus:ring-[var(--ac-soft)]"
               }
             />
           </div>
@@ -119,7 +119,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
               <li key={p.key}>
                 <div
                   className={`flex w-full items-center gap-2 rounded-xl px-1 py-1 transition ${
-                    active ? "bg-accent/10" : "hover:bg-white/[0.03]"
+                    active ? "bg-[var(--ac-soft)]" : "hover:bg-white/[0.03]"
                   }`}
                 >
                   <button
@@ -154,7 +154,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
                       <span className="block text-sm font-medium text-slate-200">{fmtPrice(p.price)}</span>
                       <span className={`block text-[11px] font-medium ${tone(p.change)}`}>{pct(p.change)}</span>
                     </span>
-                    {active && <IconCheck size={16} className="shrink-0 text-accent-soft" />}
+                    {active && <IconCheck size={16} className="shrink-0" style={{ color: "var(--ac)" }} />}
                   </button>
                 </div>
               </li>

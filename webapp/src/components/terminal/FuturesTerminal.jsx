@@ -28,7 +28,7 @@ import { useIsWebDesktop } from "../../hooks/useIsWebDesktop.js";
 export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, kitUi = false }) {
   const termClass = kitUi ? " term-kit" : "";
   const desktop = useIsWebDesktop();
-  const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
+  const { depth, trades, live: bookLive, mark: bookMark, loadTimedOut: bookTimedOut, refresh: refreshBook } = useMexcBook(pair?.base ? pair : null, "futures");
   const { pairKey, snapshot } = useChartPair(pair, "futures");
   const { run, busy, orders: pendingOrdersFromCtx } = usePaper();
   const openPositions = positions || [];
@@ -219,7 +219,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
               </button>
               <button
                 type="button"
-                className="rounded-lg bg-accent py-2.5 text-xs font-semibold text-white"
+                className={kitUi ? "btn btn-pri sm" : "rounded-lg bg-accent py-2.5 text-xs font-semibold text-[var(--on-ac)]"}
                 disabled={busy}
                 onClick={commitLevel}
               >
@@ -294,6 +294,8 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
               onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
               fillHeight
               kitUi={kitUi}
+              loadTimedOut={bookTimedOut}
+              onRetry={refreshBook}
             />
           </section>
           <section className="min-h-0 overflow-y-auto" style={{ background: TERMINAL.panel }}>
@@ -370,6 +372,8 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
             notify={notify}
             onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
             kitUi={kitUi}
+            loadTimedOut={bookTimedOut}
+            onRetry={refreshBook}
           />
         </div>
         <div className="col-span-7 min-w-0">
@@ -387,6 +391,8 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
             notify={notify}
             onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
             kitUi={kitUi}
+            loadTimedOut={bookTimedOut}
+            onRetry={refreshBook}
           />
         </div>
       </section>

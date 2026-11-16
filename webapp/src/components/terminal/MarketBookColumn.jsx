@@ -4,7 +4,7 @@ import CompactOrderBook from "./CompactOrderBook";
 import TradesTape from "./TradesTape";
 import { TERMINAL } from "./terminalTheme";
 
-function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify, fillHeight = false, kitUi = false }) {
+function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify, fillHeight = false, kitUi = false, loadTimedOut, onRetry }) {
   const [tab, setTab] = useState("book");
   const bookTabs = [
     { id: "book", label: t("book") },
@@ -39,6 +39,14 @@ function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify, fill
           ))}
         </div>
       )}
+      {loadTimedOut && !depth?.bids?.length ? (
+        <div className="card col gap8" style={{ padding: 12, textAlign: "center" }}>
+          <p className="lbl t12">Не удалось загрузить · Повторить</p>
+          <button type="button" className="btn btn-sec sm" onClick={() => onRetry?.()}>
+            Повторить
+          </button>
+        </div>
+      ) : null}
       {tab === "book" ? (
         <div className={fillHeight ? "min-h-0 flex-1 overflow-auto" : undefined}>
           <CompactOrderBook

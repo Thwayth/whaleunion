@@ -74,22 +74,26 @@ export function UserSettingsProvider({ children, enabled }) {
 
   const save = useCallback(
     async (patch) => {
-      const prev = settings;
-      const next = { ...prev, ...patch };
+      const next = { ...settings, ...patch };
       setSettings(next);
       writeSettingsCache(next);
       if ("haptics" in patch) setHapticsEnabled(next.haptics);
       if ("theme" in patch) applyTheme(next.theme);
       if ("hideBalanceOnStart" in patch) setHideBalance(next.hideBalanceOnStart);
-      try {
-        await patchMeSettings(patch);
-      } catch (e) {
-        setSettings(prev);
-        writeSettingsCache(prev);
-        if ("haptics" in patch) setHapticsEnabled(prev.haptics);
-        if ("theme" in patch) applyTheme(prev.theme);
-        throw e;
+
+      let lastErr;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          await patchMeSettings(patch);
+          return;
+        } catch (e) {
+          lastErr = e;
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          }
+        }
       }
+      throw lastErr;
     },
     [settings],
   );

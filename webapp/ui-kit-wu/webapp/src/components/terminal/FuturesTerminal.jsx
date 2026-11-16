@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fmtPrice } from "../../data/markets";
+import { signed } from "../../lib/format";
+import { initTelegram, haptic, hapticSuccess } from "../../lib/telegram";
+import { renderPnLCard, sharePnLImage } from "../../lib/sharePnL";
+import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
+import { useMexcBook } from "../../hooks/useMexcBook";
+import { useChartPair } from "../../lib/chartPair";
+import InstrumentBar from "./InstrumentBar";
+import MarketCenter from "./MarketCenter";
+import MarketBookColumn from "./MarketBookColumn";
+import FuturesOrderPanel from "./FuturesOrderPanel";
+import BottomDock from "./BottomDock";
+import PositionBanner from "./PositionBanner";
+import StickyTradeBar from "./StickyTradeBar";
+import OrderSheet from "./OrderSheet";
+import PriceAlertSheet from "./PriceAlertSheet";
+import BottomSheet from "../ui/BottomSheet";
+import { setLiveMark } from "../../lib/liveMarks";
+import { usePaper } from "../../paper/PaperContext";
+import { positionPnl } from "../../paper/services";
+import { useTradeChrome } from "../../context/TradeChromeContext.jsx";
+import { logPairPriceTick } from "../../lib/pairPriceTick.js";
+import { pairPriceTick } from "../../lib/pairPriceTick.js";
+import { effectiveMarkPrice, subscribeMarketSpikes } from "../../lib/marketSpikes.js";
+
+export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify }) {
+  const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
+  const { pairKey, snapshot } = useChartPair(pair, "futures");
+  const { run, busy, orders: pendingOrdersFromCtx } = usePaper();
+  const openPositions = positions || [];
+  const [lastPrice, setLastPrice] = useState(null);
+  const [, setSpikeRev] = useState(0);
+  useEffect(() => subscribeMarketSpikes(() => setSpikeRev((n) => n + 1)), []);
+  const [bookPick, setBookPick] = useState(null);
+  const [orderSheet, setOrderSheet] = useState(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [levelConfirm, setLevelConfirm] = useState(null);
+  const [dockTab, setDockTab] = useState("positions");
+  const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
+  const markPxEarly = bookMark ?? lastPrice ?? pair?.price ?? 0;
+
+  const bestAsk = useMemo(() => {
+    const rows = depth?.asks;
+    if (!rows?.length) return markPxEarly;
+    return Math.min(...rows.map((r) => Number(r.price)).filter((p) => p > 0));
+  }, [depth?.asks, markPxEarly]);
+
+  const bestBid = useMemo(() => {
+    const rows = depth?.bids;
+    if (!rows?.length) return markPxEarly;
+    return Math.max(...rows.map((r) => Number(r.price)).filter((p) => p > 0));
+  }, [depth?.bids, markPxEarly]);
+
+  const pairLive = useMemo(() => {
+    if (!pair) return pair;
+    const px = bookMark ?? lastPrice ?? pair.price;
+    if (Math.abs(pair.price - px) / pair.price < 0.0000001) return pair;
+    return { ...pair, price: px };
+  }, [pair, lastPrice, bookMark]);
+
+  useEffect(() => {
+    logPairPriceTick(pairLive);
+  }, [pairLive?.key, pairLive?.priceTick, pairLive?.step]);
+
+  const openPos = useMemo(
+    () => openPositions.find((p) => p.symbol === pair?.symbol || p.contractBase === pair?.contractBase),
+    [openPositions, pair?.symbol, pair?.contractBase],
+  );
+
+  const pendingOrders = pendingOrdersFromCtx ?? [];
+
+  const levels = useMemo(() => {
+    const out = [];
+    if (openPos) {
+      const { grossPnl, pnl } = positionPnl(openPos);
+      out.push({
+        id: "entry",
+        price: Number(openPos.entry),
+        label: "Вход",
+        caption: `${signed(pnl)}`,
+        color: "#60A5FA",
+        draggable: false,
+      });
+      if (openPos.liq > 0) {
+        out.push({ id: "liq", price: Number(openPos.liq), label: "Liq", color: "#F97316", draggable: false });
+      }
+      if (openPos.tp) {
+        out.push({ id: "tp", price: Number(openPos.tp), label: "TP", color: "#22C55E", draggable: true, kind: "tp" });
+      }
+      if (openPos.sl) {
+        out.push({ id: "sl", price: Number(openPos.sl), label: "SL", color: "#EF4444", draggable: true, kind: "sl" });
+      }
+    }
+    for (const o of pendingOrders) {
+      if (o.symbol !== pair?.symbol && o.contractBase !== pair?.contractBase) continue;
+      if (!(o.limitPrice > 0)) continue;
+      out.push({
+        id: `ord-${o.id}`,
+        price: Number(o.limitPrice),
+        label: `L ${Number(o.qty || 0).toFixed(3)}`,
+        color: "#64748B",
+        draggable: false,
+      });
+    }
+    return out;
+  }, [openPos, pendingOrders, pair?.symbol, pair?.contractBase]);
+
+  const onLastPrice = useCallback((p) => {
+    if (p > 0) setLastPrice(p);
+  }, []);
+
+  useEffect(() => {
+    initTelegram();
+  }, []);
+
+  useEffect(() => {
+    if (bookMark > 0) setLastPrice(bookMark);
+  }, [bookMark]);
+
+  useEffect(() => {
+    const px = bookMark ?? lastPrice ?? pair?.price;
+    if (pair?.base && px > 0) setLiveMark(pair.base, px);
+  }, [pair?.base, bookMark, lastPrice, pair?.price]);
+
+  const handleLevelDragEnd = useCallback(
+    (level, newPrice) => {
+      if (!level.draggable || !(newPrice > 0)) return;
+      setLevelConfirm({ level, newPrice });
+    },
+    [],
+  );
+
+  const commitLevel = async () => {
+    if (!levelConfirm || !openPos) return;
+    const { level, newPrice } = levelConfirm;
+    const tp = level.kind === "tp" ? newPrice : openPos.tp;
+    const sl = level.kind === "sl" ? newPrice : openPos.sl;
+    const r = await run("updateTpsl", { positionId: openPos.id, tp: tp || null, sl: sl || null });
+    setLevelConfirm(null);
+    if (r.ok) {
+      hapticSuccess();
+      notify?.(`${level.label} → ${fmtPrice(newPrice)}`);
+    } else notify?.(r.error || "Не удалось изменить уровень");
+  };
+
+  const reversePos = async () => {
+    if (!openPos) return;
+    const r = await run("closeFutures", { positionId: openPos.id, pct: 100 });
+    if (!r.ok) return notify?.(r.error);
+    await run("openFutures", {
+      base: pair.base,
+      contractBase: pair.contractBase,
+      mult: pair.mult,
+      side: openPos.side === "long" ? "short" : "long",
+      leverage: openPos.leverage,
+      margin: openPos.margin,
+    });
+    notify?.(`${pair.contractBase} reverse`);
+  };
+
+  const sharePos = async ({ position, pnl, roe, mark }) => {
+    try {
+      const url = await renderPnLCard({
+        symbol: position.symbol,
+        side: position.side === "long" ? "Long" : "Short",
+        leverage: position.leverage,
+        roePct: roe,
+        entry: fmtPrice(position.entry),
+        exit: fmtPrice(mark),
+        pnlUsdt: pnl,
+      });
+      const ok = await sharePnLImage(url);
+      if (!ok) notify?.("Сохраните скриншот — шеринг недоступен в этом клиенте");
+    } catch {
+      notify?.("Не удалось создать карточку");
+    }
+  };
+
+  if (!pair?.base) return null;
+  const marketPx = bookMark ?? lastPrice ?? pair.price;
+  const markPx = effectiveMarkPrice(pair.base, marketPx);
+  const chartLiveMark = markPx > 0 ? markPx : bookMark;
+
+  return (
+    <div
+      className="-mx-4 flex flex-col overscroll-contain md:pb-0"
+      style={{
+        background: TERMINAL.bg,
+        color: TERMINAL.text,
+        touchAction: "pan-y",
+        paddingBottom: `calc(${bottomInsetPx}px + env(safe-area-inset-bottom))`,
+      }}
+    >
+      <InstrumentBar
+        pair={pair}
+        isFutures
+        onOpenPicker={onOpenPicker}
+        onCyclePair={onCyclePair}
+        onAlerts={() => {
+          setOrderSheet(null);
+          setAlertsOpen(true);
+        }}
+        lastPrice={markPx}
+        markPrice={markPx > 0 ? markPx : bookMark ?? pair.markPrice ?? pair.price}
+      />
+      {openPos ? (
+        <PositionBanner
+          position={openPos}
+          onClose={() => run("closeFutures", { positionId: openPos.id, pct: 100 }).then((r) => r.ok && notify?.("Позиция закрыта"))}
+          onTpsl={() => notify?.("TP/SL — вкладка Позиции или перетащите линию на графике")}
+          onReverse={reversePos}
+          onShare={sharePos}
+        />
+      ) : null}
+
+      <section className="border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
+        <MarketCenter
+          pair={pairLive}
+          pairKey={pairKey}
+          pairSnapshot={snapshot}
+          isFutures
+          levels={levels}
+          onLevelDragEnd={handleLevelDragEnd}
+          onLastPrice={onLastPrice}
+          liveMark={chartLiveMark}
+          depth={depth}
+          depthLive={bookLive}
+        />
+      </section>
+
+      <section
+        className="hidden min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2 md:grid"
+        style={{ ...terminalBorderStyle, borderBottomWidth: 1, background: TERMINAL.bg }}
+      >
+        <div className="col-span-5 flex min-h-[280px] min-w-0 flex-col">
+          <MarketBookColumn
+            pair={pairLive}
+            depth={depth}
+            trades={trades}
+            live={bookLive}
+            notify={notify}
+            onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
+          />
+        </div>
+        <div className="col-span-7 min-w-0">
+          <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} />
+        </div>
+      </section>
+
+      <section className="grid min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2 md:hidden" style={{ borderBottomWidth: 1 }}>
+        <div className="col-span-12">
+          <MarketBookColumn
+            pair={pairLive}
+            depth={depth}
+            trades={trades}
+            live={bookLive}
+            notify={notify}
+            onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
+          />
+        </div>
+      </section>
+
+      <BottomDock notify={notify} filterSymbol={null} activeTab={dockTab} onTabChange={setDockTab} />
+
+      <StickyTradeBar
+        bestAsk={bestAsk}
+        bestBid={bestBid}
+        step={pairPriceTick(pair)}
+        bottomOffset={tradeBarBottom}
+        hidden={!!orderSheet}
+        openPosition={openPos}
+        onOpenPositions={() => setDockTab("positions")}
+        onLong={() => {
+          setAlertsOpen(false);
+          setOrderSheet("long");
+        }}
+        onShort={() => {
+          setAlertsOpen(false);
+          setOrderSheet("short");
+        }}
+      />
+      <OrderSheet
+        open={!!orderSheet}
+        side={orderSheet || "long"}
+        onSideChange={setOrderSheet}
+        onClose={() => setOrderSheet(null)}
+        pair={pairLive}
+        notify={notify}
+        bookPick={bookPick}
+        bestAsk={bestAsk}
+        bestBid={bestBid}
+      />
+      <PriceAlertSheet
+        open={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        symbol={pair.symbol}
+        markPrice={markPx}
+        notify={notify}
+      />
+
+      <BottomSheet
+        open={!!levelConfirm}
+        onClose={() => setLevelConfirm(null)}
+        title="Подтверждение"
+        zIndex={75}
+        footer={
+          levelConfirm ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="rounded-lg bg-ink py-2.5 text-xs" onClick={() => setLevelConfirm(null)}>
+                Отмена
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-accent py-2.5 text-xs font-semibold text-white"
+                disabled={busy}
+                onClick={commitLevel}
+              >
+                Подтвердить
+              </button>
+            </div>
+          ) : null
+        }
+      >
+        {levelConfirm ? (
+          <p className="text-sm text-white">
+            Изменить {levelConfirm.level.label} на {fmtPrice(levelConfirm.newPrice)}?
+          </p>
+        ) : null}
+      </BottomSheet>
+    </div>
+  );
+}

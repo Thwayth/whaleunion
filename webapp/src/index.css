@@ -30,7 +30,7 @@
   }
   /* Мягкий hover/press для интерактивных карточек */
   .wu-press {
-    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/40 active:translate-y-0 active:scale-[0.98];
+    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-[var(--ac-line)] active:translate-y-0 active:scale-[0.98];
   }
 
   /* Герои онбординга: ярче неон, без «задушенного» вида */

@@ -13,7 +13,7 @@ export default function OrderSheet({ open, side, onClose, pair, notify, bookPick
       zIndex={70}
       header={
         kitUi ? (
-          <div className="side">
+          <div className="side w-full">
             {[
               { id: "long", label: t("long") },
               { id: "short", label: t("short") },
@@ -47,17 +47,19 @@ export default function OrderSheet({ open, side, onClose, pair, notify, bookPick
         )
       }
     >
-      <FuturesOrderPanel
-        pair={pair}
-        notify={notify}
-        bookPick={bookPick}
-        initialSide={side}
-        embedded
-        sheetSide={side}
-        bestAsk={bestAsk}
-        bestBid={bestBid}
-        kitUi={kitUi}
-      />
+      <div className={kitUi ? "term-kit" : undefined}>
+        <FuturesOrderPanel
+          pair={pair}
+          notify={notify}
+          bookPick={bookPick}
+          initialSide={side}
+          embedded
+          sheetSide={side}
+          bestAsk={bestAsk}
+          bestBid={bestBid}
+          kitUi={kitUi}
+        />
+      </div>
     </BottomSheet>
   );
 }

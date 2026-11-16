@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ONBOARDING_SLIDES } from "../onboarding/content/slides.js";
 import { completeOnboarding, logOnboardingEvent } from "../lib/onboardingApi.js";
-import { haptic } from "../lib/telegram";
+import { haptic, hapticSuccess, setVerticalSwipesEnabled } from "../lib/telegram";
 
 const N = 8;
 const TAIL =
@@ -27,19 +27,31 @@ function Bubbles() {
   ));
 }
 
-function ObBars({ i }) {
+function ObBars({ i, paused }) {
   return (
-    <div className="ob-bars" aria-hidden="true">
+    <div className={`ob-bars${paused ? " paused" : ""}`} aria-hidden="true">
       {Array.from({ length: N }, (_, k) => {
         const cls = k < i ? "done" : k === i ? "cur" : "";
         return (
           <i key={k} className={cls}>
-            {k === i ? <span /> : null}
+            {k === i ? <span key={`bar-${i}`} /> : null}
           </i>
         );
       })}
     </div>
   );
+}
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduced(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+  return reduced;
 }
 
 function CandleBars({ n = 9, h = 90 }) {
@@ -211,9 +223,24 @@ export default function OceanOnboardingKit({
   initialStep = 0,
   mode = "carousel",
 }) {
+  const reduceMotion = useReducedMotion();
   const [step, setStep] = useState(initialStep);
+  const [dragX, setDragX] = useState(0);
+  const [slideAnim, setSlideAnim] = useState("");
+  const [exiting, setExiting] = useState(false);
+  const [barPaused, setBarPaused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const carouselRef = useRef(null);
+  const ptr = useRef(null);
+  const holdTimer = useRef(null);
   const slide = ONBOARDING_SLIDES[step];
   const last = step >= N - 1;
+
+  useEffect(() => {
+    if (preview) return undefined;
+    setVerticalSwipesEnabled(false);
+    return () => setVerticalSwipesEnabled(true);
+  }, [preview]);
 
   useEffect(() => {
     if (!preview && mode === "carousel") {
@@ -222,7 +249,7 @@ export default function OceanOnboardingKit({
     }
   }, [initialStep, mode, preview]);
 
-  const finish = useCallback(
+  const finishCore = useCallback(
     async (skipped) => {
       if (skipped) logOnboardingEvent("onboarding_skipped", { step, slideId: slide?.id });
       else logOnboardingEvent("onboarding_completed", { step, slideId: slide?.id });
@@ -233,21 +260,142 @@ export default function OceanOnboardingKit({
           /* offline */
         }
       }
-      onDone();
     },
-    [onDone, preview, slide?.id, step],
+    [preview, slide?.id, step],
   );
 
-  const goNext = () => {
+  const leaveOnboarding = useCallback(
+    async (skipped) => {
+      if (busy) return;
+      setBusy(true);
+      hapticSuccess();
+      try {
+        sessionStorage.setItem("wu-home-cascade", "1");
+      } catch {
+        /* */
+      }
+      if (reduceMotion) {
+        await finishCore(skipped);
+        onDone();
+        onStartTrade?.();
+        return;
+      }
+      setExiting(true);
+      await finishCore(skipped);
+      window.setTimeout(() => {
+        onDone();
+        onStartTrade?.();
+      }, 800);
+    },
+    [busy, finishCore, onDone, onStartTrade, reduceMotion],
+  );
+
+  const goTo = useCallback(
+    (next, dir) => {
+      if (next < 0 || next >= N || next === step) return;
+      if (!reduceMotion) {
+        setSlideAnim(dir > 0 ? "leave-left" : "leave-right");
+        window.setTimeout(() => {
+          setStep(next);
+          setSlideAnim(dir > 0 ? "from-right" : "from-left");
+          logOnboardingEvent("onboarding_step_viewed", { step: next, slideId: ONBOARDING_SLIDES[next]?.id });
+          window.setTimeout(() => setSlideAnim(""), 40);
+        }, reduceMotion ? 0 : 360);
+      } else {
+        setStep(next);
+        logOnboardingEvent("onboarding_step_viewed", { step: next, slideId: ONBOARDING_SLIDES[next]?.id });
+      }
+      setDragX(0);
+    },
+    [reduceMotion, step],
+  );
+
+  const goNext = useCallback(() => {
+    if (busy) return;
     haptic("light");
     if (last) {
-      finish(false);
-      onStartTrade?.();
+      leaveOnboarding(false);
       return;
     }
-    const next = step + 1;
-    setStep(next);
-    logOnboardingEvent("onboarding_step_viewed", { step: next, slideId: ONBOARDING_SLIDES[next]?.id });
+    goTo(step + 1, 1);
+  }, [busy, goTo, last, leaveOnboarding, step]);
+
+  const goPrev = useCallback(() => {
+    if (busy || step <= 0) return;
+    haptic("light");
+    goTo(step - 1, -1);
+  }, [busy, goTo, step]);
+
+  const onPointerDown = (e) => {
+    if (busy || preview) return;
+    if (e.button !== 0) return;
+    const el = carouselRef.current;
+    if (!el) return;
+    ptr.current = {
+      id: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      t0: performance.now(),
+      holding: false,
+    };
+    setBarPaused(false);
+    el.setPointerCapture(e.pointerId);
+    holdTimer.current = window.setTimeout(() => {
+      if (ptr.current) {
+        ptr.current.holding = true;
+        setBarPaused(true);
+      }
+    }, 350);
+  };
+
+  const onPointerMove = (e) => {
+    const p = ptr.current;
+    if (!p || p.id !== e.pointerId) return;
+    const dx = e.clientX - p.x0;
+    const dy = e.clientY - p.y0;
+    if (!p.dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      p.dragging = true;
+      window.clearTimeout(holdTimer.current);
+      setBarPaused(true);
+    }
+    if (p.dragging) setDragX(dx);
+  };
+
+  const onPointerUp = (e) => {
+    const p = ptr.current;
+    window.clearTimeout(holdTimer.current);
+    if (!p || p.id !== e.pointerId) return;
+    carouselRef.current?.releasePointerCapture?.(e.pointerId);
+    if (p.holding && !p.dragging) {
+      setBarPaused(false);
+      ptr.current = null;
+      setDragX(0);
+      return;
+    }
+    if (p.dragging) {
+      const w = carouselRef.current?.offsetWidth || 320;
+      const dt = Math.max(1, performance.now() - p.t0);
+      const vx = (e.clientX - p.x0) / dt;
+      const passed = Math.abs(e.clientX - p.x0) > w * 0.25 || Math.abs(vx) > 0.4;
+      if (passed && e.clientX - p.x0 < 0 && step < N - 1) goTo(step + 1, 1);
+      else if (passed && e.clientX - p.x0 > 0 && step > 0) goTo(step - 1, -1);
+      setDragX(0);
+      setBarPaused(false);
+      ptr.current = null;
+      return;
+    }
+    const w = carouselRef.current?.offsetWidth || 320;
+    const x = e.clientX - carouselRef.current.getBoundingClientRect().left;
+    if (x < w / 3) goPrev();
+    else goNext();
+    ptr.current = null;
+  };
+
+  const onPointerCancel = () => {
+    window.clearTimeout(holdTimer.current);
+    ptr.current = null;
+    setDragX(0);
+    setBarPaused(false);
   };
 
   if (mode === "guide") {
@@ -271,23 +419,40 @@ export default function OceanOnboardingKit({
     );
   }
 
+  const paneStyle = reduceMotion
+    ? undefined
+    : {
+        transform: dragX ? `translateX(${dragX}px)` : undefined,
+      };
+
   return (
     <div
       className="fixed inset-0 z-[95] bg-[var(--bg)] text-[var(--tx)]"
       style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
     >
-      <div className="onb">
-        <ObBars i={step} />
+      <div className={`onb${exiting ? " ob-shell-exit" : ""}`}>
+        <ObBars i={step} paused={barPaused} />
         <div className="ob-top">
           <span className="ob-kicker">Ваш личный океан</span>
-          <button type="button" className="ob-skip" onClick={() => finish(true)}>
+          <button type="button" className="ob-skip" disabled={busy} onClick={() => leaveOnboarding(true)}>
             Пропустить
           </button>
         </div>
-        <div className="ob-slide active" style={{ flexDirection: "column", gap: 14 }}>
-          <div className="ob-stage">
+        <div
+          ref={carouselRef}
+          className={`ob-carousel ob-slide active ob-slide-pane${slideAnim ? ` ${slideAnim}` : ""}`}
+          style={{ flexDirection: "column", gap: 14, ...paneStyle }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+        >
+          <div className={`ob-stage${exiting && step === 0 ? " ob-whale-exit" : ""}`}>
             {Bubbles()}
-            <StageArt step={step} />
+            <div className="ob-illus">
+              <StageArt step={step} />
+            </div>
+            {exiting && step === 0 ? <span className="ob-ripple" aria-hidden="true" /> : null}
             {step === 0 ? (
               <div style={{ position: "absolute", left: 0, right: 0, bottom: 18, display: "flex", justifyContent: "center" }}>
                 <span className="chip ac" style={{ fontSize: 12, padding: "6px 12px" }}>
@@ -296,7 +461,7 @@ export default function OceanOnboardingKit({
               </div>
             ) : null}
           </div>
-          <div>
+          <div className={`ob-copy${slideAnim && slideAnim.startsWith("from") ? " enter" : ""}`}>
             <div className="ob-num num">
               {String(step + 1).padStart(2, "0")} / {String(N).padStart(2, "0")}
             </div>
@@ -305,7 +470,7 @@ export default function OceanOnboardingKit({
           </div>
         </div>
         <div className="ob-foot">
-          <button type="button" className="btn btn-pri lg btn-block" onClick={goNext}>
+          <button type="button" className="btn btn-pri lg btn-block" disabled={busy} onClick={goNext}>
             {last ? "Начать" : "Далее"}
           </button>
         </div>

@@ -46,9 +46,8 @@ function Switch({ checked, onChange, label }) {
     >
       <span className="min-w-0">{label}</span>
       <span
-        className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${
-          checked ? "bg-accent" : "bg-line"
-        }`}
+        className="relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors duration-200"
+        style={{ background: checked ? "var(--ac)" : "var(--bd)" }}
       >
         <span
           className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
@@ -65,6 +64,27 @@ function Row({ label, value, valueClass = "text-slate-200" }) {
     <div className="flex justify-between text-[10px]">
       <span className="text-slate-500">{label}</span>
       <span className={`font-medium tabular-nums ${valueClass}`}>{value}</span>
+    </div>
+  );
+}
+
+function KitConsent({ checked, onChange, disabled, children }) {
+  return (
+    <label className={`consent${disabled ? " opacity-45" : ""}`} style={{ padding: "8px 0" }}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span className="box" aria-hidden="true">
+        {checked ? "✓" : ""}
+      </span>
+      <span>{children}</span>
+    </label>
+  );
+}
+
+function KitInsetRow({ label, value, valueClass }) {
+  return (
+    <div className="between t12" style={{ gap: 8 }}>
+      <span className="mu">{label}</span>
+      <span className={`num b tabular-nums ${valueClass || ""}`}>{value}</span>
     </div>
   );
 }
@@ -478,7 +498,39 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         ))}
       </div>
 
-      {orderType === "limit" && (
+      {orderType === "limit" && kitUi ? (
+        <div className="field mt-2 min-w-0">
+          <label className="flabel">Цена лимита</label>
+          <div className="input">
+            <input
+              inputMode="decimal"
+              placeholder={fmtPrice(markRef, pxTick)}
+              value={limitPrice}
+              onChange={(e) => setLimitPrice(cleanInput(e.target.value))}
+              onFocus={selectAllOnFocus}
+              onBlur={() => {
+                const n = num(limitPrice);
+                if (n > 0) setLimitPrice(formatLimitPriceInput(n, pxTick));
+              }}
+            />
+            <span className="unit">USDT</span>
+          </div>
+          {show("limitPrice") ? <p className="err mt-1">{show("limitPrice")}</p> : null}
+          {takerWarn ? <p className="lbl mt-1 t11">{takerWarn}</p> : null}
+          <div className="row gap4 mt-2" style={{ flexWrap: "wrap" }}>
+            {[
+              { id: "last", label: "Last", v: pair.price },
+              { id: "mid", label: "Mid", v: markRef },
+              { id: "best", label: orderLong ? "Ask" : "Bid", v: orderLong ? (bestAsk ?? pair.price) : (bestBid ?? pair.price) },
+            ].map((b) => (
+              <button key={b.id} type="button" className="btn btn-sec sm" onClick={() => setLimitPrice(formatLimitPriceInput(b.v, pxTick))}>
+                {b.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {orderType === "limit" && !kitUi ? (
         <div className="mt-2 min-w-0">
           <Field
             className="min-w-0"
@@ -500,25 +552,37 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
             {[
               { id: "last", label: "Last", v: pair.price },
               { id: "mid", label: "Mid", v: markRef },
-              {
-                id: "best",
-                label: orderLong ? "Ask" : "Bid",
-                v: orderLong ? (bestAsk ?? pair.price) : (bestBid ?? pair.price),
-              },
+              { id: "best", label: orderLong ? "Ask" : "Bid", v: orderLong ? (bestAsk ?? pair.price) : (bestBid ?? pair.price) },
             ].map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className="rounded bg-ink px-2 py-0.5 text-[9px] font-semibold text-slate-400"
-                onClick={() => setLimitPrice(formatLimitPriceInput(b.v, pxTick))}
-              >
+              <button key={b.id} type="button" className="rounded bg-ink px-2 py-0.5 text-[9px] font-semibold text-slate-400" onClick={() => setLimitPrice(formatLimitPriceInput(b.v, pxTick))}>
                 {b.label}
               </button>
             ))}
           </div>
         </div>
-      )}
-      {orderType === "conditional" && (
+      ) : null}
+      {orderType === "conditional" && kitUi ? (
+        <div className="field mt-2 min-w-0">
+          <label className="flabel">Цена срабатывания</label>
+          <div className="input">
+            <input
+              inputMode="decimal"
+              placeholder={fmtPrice(pair.price, pxTick)}
+              value={triggerPrice}
+              onChange={(e) => setTriggerPrice(cleanInput(e.target.value))}
+              onFocus={selectAllOnFocus}
+              onBlur={() => {
+                const n = num(triggerPrice);
+                if (n > 0) setTriggerPrice(formatLimitPriceInput(n, pxTick));
+              }}
+            />
+            <span className="unit">USDT</span>
+          </div>
+          {show("triggerPrice") ? <p className="err mt-1">{show("triggerPrice")}</p> : null}
+          <p className="lbl mt-1 t11">Ордер по рынку, когда цена дойдёт до этого уровня</p>
+        </div>
+      ) : null}
+      {orderType === "conditional" && !kitUi ? (
         <Field
           className="mt-2 min-w-0"
           label="Цена срабатывания"
@@ -535,14 +599,16 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           error={show("triggerPrice")}
           hint="Ордер по рынку, когда цена дойдёт до этого уровня"
         />
-      )}
+      ) : null}
 
       <div className="mt-2">
-        <div className="mb-1 flex items-center justify-between text-[10px] text-slate-500">
-          <span>Плечо {lev}×</span>
-          <span>Max {levCap}×</span>
+        <div className={`mb-1 flex items-center justify-between ${kitUi ? "t12" : "text-[10px] text-slate-500"}`}>
+          <span className={kitUi ? "num b t16" : undefined} style={kitUi ? { color: "var(--tx)" } : undefined}>
+            Плечо {lev}×
+          </span>
+          <span className={kitUi ? "mu" : undefined}>Max {levCap}×</span>
         </div>
-        {bracketHint ? <p className="mb-1 text-[10px] text-amber-300/95">{bracketHint}</p> : null}
+        {bracketHint ? <p className={`mb-1 ${kitUi ? "lbl t11" : "text-[10px] text-amber-300/95"}`}>{bracketHint}</p> : null}
         <input
           type="range"
           min={1}
@@ -550,18 +616,29 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           value={lev}
           step={1}
           onChange={(e) => applyLeverage(Number(e.target.value))}
-          className="w-full max-w-full accent-accent"
+          className={kitUi ? "range w-full max-w-full" : "w-full max-w-full"}
+          style={
+            kitUi
+              ? { "--p": `${levCap > 1 ? ((lev - 1) / (levCap - 1)) * 100 : 100}%` }
+              : undefined
+          }
         />
-        <div className="mt-1 grid grid-cols-5 gap-0.5">
+        <div className={kitUi ? "lev-presets mt-2" : "mt-1 grid grid-cols-5 gap-0.5"}>
           {levPresetsCore.map((v) => (
             <button
               key={v}
               type="button"
               disabled={v > levCap}
               onClick={() => applyLeverage(v)}
-              className={`min-h-[44px] rounded py-1 text-[9px] font-semibold ${
-                v > levCap ? "cursor-not-allowed bg-ink/40 text-slate-600" : lev === v ? "bg-accent text-white" : "bg-ink text-slate-500"
-              }`}
+              className={
+                kitUi
+                  ? lev === v
+                    ? "on"
+                    : ""
+                  : `min-h-[44px] rounded py-1 text-[9px] font-semibold ${
+                      v > levCap ? "cursor-not-allowed bg-ink/40 text-slate-600" : lev === v ? "bg-accent text-white" : "bg-ink text-slate-500"
+                    }`
+              }
             >
               {v}×
             </button>
@@ -586,66 +663,91 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
       </div>
 
       <div className="mt-2">
-        <div className="mb-1 flex flex-wrap justify-between gap-1 text-[10px]">
-          <span className="text-slate-500">{sizeFieldLabel}</span>
-          <div className="flex rounded bg-ink p-0.5">
+        <div className={`mb-1 flex flex-wrap justify-between gap-1 ${kitUi ? "between" : "text-[10px]"}`}>
+          <span className={kitUi ? "lbl" : "text-slate-500"}>{sizeFieldLabel}</span>
+          <div className={kitUi ? "unitsw" : "flex rounded bg-ink p-0.5"}>
             {sizeModes.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => setSizeInputMode(m.id)}
-                className={`min-h-[32px] rounded px-2 py-0.5 text-[9px] font-semibold ${
-                  sizeInputMode === m.id ? "bg-card text-white" : "text-slate-500"
-                }`}
+                className={
+                  kitUi
+                    ? sizeInputMode === m.id
+                      ? "on"
+                      : ""
+                    : `min-h-[32px] rounded px-2 py-0.5 text-[9px] font-semibold ${
+                        sizeInputMode === m.id ? "bg-card text-white" : "text-slate-500"
+                      }`
+                }
               >
                 {m.label}
               </button>
             ))}
           </div>
         </div>
-        <Field
-          label=""
-          inputMode="decimal"
-          placeholder={sizeInputMode === "margin" ? "мин. 5 USDT маржи" : sizeInputMode === "notional" ? "стоимость в USDT" : "0,0000"}
-          suffix={sizeInputMode === "coin" ? pair.contractBase : "USDT"}
-          value={size}
-          onChange={(e) => setSize(cleanInput(e.target.value))}
-          error={show("size")}
-          hint={`Доступно: ${money(available)} USDT`}
-        />
+        {kitUi ? (
+          <div className="field mt-2">
+            <div className="input big">
+              <input
+                inputMode="decimal"
+                placeholder={sizeInputMode === "margin" ? "мин. 5 USDT маржи" : sizeInputMode === "notional" ? "стоимость в USDT" : "0,0000"}
+                value={size}
+                onChange={(e) => setSize(cleanInput(e.target.value))}
+                onFocus={selectAllOnFocus}
+              />
+              <span className="unit">{sizeInputMode === "coin" ? pair.contractBase : "USDT"}</span>
+            </div>
+            <p className="lbl mt-1 t11">
+              Доступно: {money(available)} USDT
+              {sizeInputMode === "margin" ? " · мин. 5 USDT маржи" : null}
+            </p>
+            {show("size") ? <p className="err mt-1">{show("size")}</p> : null}
+          </div>
+        ) : (
+          <Field
+            label=""
+            inputMode="decimal"
+            placeholder={sizeInputMode === "margin" ? "мин. 5 USDT маржи" : sizeInputMode === "notional" ? "стоимость в USDT" : "0,0000"}
+            suffix={sizeInputMode === "coin" ? pair.contractBase : "USDT"}
+            value={size}
+            onChange={(e) => setSize(cleanInput(e.target.value))}
+            error={show("size")}
+            hint={`Доступно: ${money(available)} USDT`}
+          />
+        )}
         {calc ? (
-          <p className="mt-1 break-words text-[9px] leading-snug tabular-nums text-slate-500">
+          <p className={`mt-1 break-words tabular-nums ${kitUi ? "lbl t11" : "text-[9px] leading-snug text-slate-500"}`}>
             ≈ {formatQty(calc.qty, pair.step ?? 0.0001)} {pair.contractBase}
             <br />
             Маржа {money(calc.margin)} · Стоимость {money(calc.notional)} USDT
           </p>
         ) : null}
-        <div className="mt-1 grid grid-cols-4 gap-0.5">
+        <div className={kitUi ? "row gap4 mt-2" : "mt-1 grid grid-cols-4 gap-0.5"}>
           {[0.25, 0.5, 0.75, 1].map((p) => (
-            <button key={p} type="button" onClick={() => pickPct(p)} className="rounded bg-ink py-1 text-[9px] font-semibold text-slate-400">
+            <button
+              key={p}
+              type="button"
+              onClick={() => pickPct(p)}
+              className={kitUi ? "btn btn-sec sm" : "rounded bg-ink py-1 text-[9px] font-semibold text-slate-400"}
+              style={kitUi ? { flex: 1 } : undefined}
+            >
               {p * 100}%
             </button>
           ))}
         </div>
       </div>
 
-      {show("leverage") && <p className="mt-1 text-[10px] text-down">{show("leverage")}</p>}
-      {show("reduce") && <p className="mt-1 text-[10px] text-down">{show("reduce")}</p>}
+      {show("leverage") ? <p className={kitUi ? "err mt-1" : "mt-1 text-[10px] text-down"}>{show("leverage")}</p> : null}
+      {show("reduce") ? <p className={kitUi ? "err mt-1" : "mt-1 text-[10px] text-down"}>{show("reduce")}</p> : null}
 
-      <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-slate-400">
-        {orderType === "limit" ? (
-          <label className="flex items-center gap-1.5">
-            <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="accent-accent" />
-            {t("postOnly")}
-          </label>
-        ) : null}
-        <label className={`flex items-center gap-1.5 ${!openPos ? "opacity-45" : ""}`} title={!openPos ? "Нет позиции для сокращения" : undefined}>
-          <input
-            type="checkbox"
+      {kitUi ? (
+        <div className="col gap4 mt-2">
+          {orderType === "limit" ? <KitConsent checked={postOnly} onChange={setPostOnly}>{t("postOnly")}</KitConsent> : null}
+          <KitConsent
             checked={reduceOnly}
             disabled={!openPos}
-            onChange={(e) => {
-              const v = e.target.checked;
+            onChange={(v) => {
               setReduceOnly(v);
               if (v) {
                 setOrderType("market");
@@ -654,49 +756,153 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 setSl("");
               }
             }}
-            className="accent-accent"
-          />
-          {t("reduceOnly")}
-        </label>
-      </div>
-
-      <div className="mt-2 rounded-md border border-line/50 bg-ink/40 p-2">
-        <Switch checked={tpsl} onChange={(v) => { setTpsl(v); if (!v) { setTp(""); setSl(""); } }} label="TP / SL" />
-        {tpsl && (
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
-            <Field label="TP" inputMode="decimal" value={tp} onChange={(e) => setTp(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(tp); if (n > 0) setTp(formatLimitPriceInput(n, pxTick)); }} error={show("tp")} />
-            <Field label="SL" inputMode="decimal" value={sl} onChange={(e) => setSl(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(sl); if (n > 0) setSl(formatLimitPriceInput(n, pxTick)); }} error={show("sl")} />
-          </div>
-        )}
-      </div>
-
-      <div className="mt-2 space-y-0.5 rounded-md bg-ink/70 px-2 py-1.5">
-        <Row label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
-        <Row label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
-        <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-300/90" />
-        <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />
-      </div>
-
-      {serverError && (
-        <p className="mt-1 flex items-center gap-1 text-[10px] text-down">
-          <IconAlert size={11} /> {serverError}
-        </p>
+          >
+            {t("reduceOnly")}
+          </KitConsent>
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-3 text-[10px] text-slate-400">
+          {orderType === "limit" ? (
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} />
+              {t("postOnly")}
+            </label>
+          ) : null}
+          <label className={`flex items-center gap-1.5 ${!openPos ? "opacity-45" : ""}`} title={!openPos ? "Нет позиции для сокращения" : undefined}>
+            <input
+              type="checkbox"
+              checked={reduceOnly}
+              disabled={!openPos}
+              onChange={(e) => {
+                const v = e.target.checked;
+                setReduceOnly(v);
+                if (v) {
+                  setOrderType("market");
+                  setTpsl(false);
+                  setTp("");
+                  setSl("");
+                }
+              }}
+            />
+            {t("reduceOnly")}
+          </label>
+        </div>
       )}
 
-      {!keyboardOpen ? (
-        <div className={embedded ? "mt-3 border-t border-line/40 pt-3" : "mt-2.5"}>
-          {showBlocking ? (
-            <p className="mb-2 text-[13px] leading-snug text-down">{blockingMsg}</p>
+      {kitUi ? (
+        <div className="col gap8 mt-2">
+          <div className="between">
+            <span className="b t14">TP / SL</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={tpsl}
+              className={`toggle${tpsl ? " on" : ""}`}
+              onClick={() => {
+                const v = !tpsl;
+                setTpsl(v);
+                if (!v) {
+                  setTp("");
+                  setSl("");
+                }
+              }}
+            />
+          </div>
+          {tpsl ? (
+            <div className="g2 gap8">
+              <div className="field">
+                <label className="flabel">TP</label>
+                <div className="input">
+                  <input
+                    inputMode="decimal"
+                    value={tp}
+                    onChange={(e) => setTp(cleanInput(e.target.value))}
+                    onFocus={selectAllOnFocus}
+                    onBlur={() => {
+                      const n = num(tp);
+                      if (n > 0) setTp(formatLimitPriceInput(n, pxTick));
+                    }}
+                  />
+                </div>
+                {show("tp") ? <p className="err mt-1">{show("tp")}</p> : null}
+              </div>
+              <div className="field">
+                <label className="flabel">SL</label>
+                <div className="input">
+                  <input
+                    inputMode="decimal"
+                    value={sl}
+                    onChange={(e) => setSl(cleanInput(e.target.value))}
+                    onFocus={selectAllOnFocus}
+                    onBlur={() => {
+                      const n = num(sl);
+                      if (n > 0) setSl(formatLimitPriceInput(n, pxTick));
+                    }}
+                  />
+                </div>
+                {show("sl") ? <p className="err mt-1">{show("sl")}</p> : null}
+              </div>
+            </div>
           ) : null}
-          <Button
-            variant={orderLong ? "up" : "down"}
-            className={`w-full text-sm ${canSubmit && !busy ? "" : "pointer-events-none opacity-45 saturate-50"}`}
-            onClick={requestSubmit}
-            disabled={busy || !canSubmit}
-            aria-disabled={busy || !canSubmit}
-          >
-            {submitLabel}
-          </Button>
+        </div>
+      ) : (
+        <div className="mt-2 rounded-md border border-line/50 bg-ink/40 p-2">
+          <Switch checked={tpsl} onChange={(v) => { setTpsl(v); if (!v) { setTp(""); setSl(""); } }} label="TP / SL" />
+          {tpsl && (
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <Field label="TP" inputMode="decimal" value={tp} onChange={(e) => setTp(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(tp); if (n > 0) setTp(formatLimitPriceInput(n, pxTick)); }} error={show("tp")} />
+              <Field label="SL" inputMode="decimal" value={sl} onChange={(e) => setSl(cleanInput(e.target.value))} onFocus={selectAllOnFocus} onBlur={() => { const n = num(sl); if (n > 0) setSl(formatLimitPriceInput(n, pxTick)); }} error={show("sl")} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {kitUi ? (
+        <div className="inset col gap6 mt-2">
+          <KitInsetRow label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
+          <KitInsetRow label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
+          <KitInsetRow label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="dn" />
+          <KitInsetRow label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />
+        </div>
+      ) : (
+        <div className="mt-2 space-y-0.5 rounded-md bg-ink/70 px-2 py-1.5">
+          <Row label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
+          <Row label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
+          <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-300/90" />
+          <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />
+        </div>
+      )}
+
+      {serverError ? (
+        <p className={`mt-1 flex items-center gap-1 ${kitUi ? "err" : "text-[10px] text-down"}`}>
+          <IconAlert size={11} /> {serverError}
+        </p>
+      ) : null}
+
+      {!keyboardOpen ? (
+        <div className={embedded ? (kitUi ? "mt-3 pt-2" : "mt-3 border-t border-line/40 pt-3") : "mt-2.5"}>
+          {showBlocking ? <p className={kitUi ? "err mb-2" : "mb-2 text-[13px] leading-snug text-down"}>{blockingMsg}</p> : null}
+          {kitUi ? (
+            <button
+              type="button"
+              className={`btn ${orderLong ? "btn-long" : "btn-short"} btn-block`}
+              onClick={requestSubmit}
+              disabled={busy || !canSubmit}
+              style={!canSubmit || busy ? { opacity: 0.45, pointerEvents: "none" } : undefined}
+            >
+              {submitLabel}
+            </button>
+          ) : (
+            <Button
+              variant={orderLong ? "up" : "down"}
+              className={`w-full text-sm ${canSubmit && !busy ? "" : "pointer-events-none opacity-45 saturate-50"}`}
+              onClick={requestSubmit}
+              disabled={busy || !canSubmit}
+              aria-disabled={busy || !canSubmit}
+            >
+              {submitLabel}
+            </Button>
+          )}
         </div>
       ) : null}
       {calc && tpsl && num(tp) > 0 && !errors.tp && (
@@ -731,7 +937,6 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                   type="checkbox"
                   checked={skipConfirmOnce}
                   onChange={(e) => setSkipConfirmOnce(e.target.checked)}
-                  className="accent-accent"
                 />
                 Больше не спрашивать для рыночных ордеров
               </label>
@@ -756,7 +961,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
               При плече {pendingLev != null ? pendingLev : lev}× ликвидация возможна при небольшом движении цены. Подтвердите, что понимаете риск.
             </p>
             <label className="mt-3 flex items-center gap-2 text-[10px] text-slate-400">
-              <input type="checkbox" checked={highLevCheck} onChange={(e) => setHighLevCheck(e.target.checked)} className="accent-accent" />
+              <input type="checkbox" checked={highLevCheck} onChange={(e) => setHighLevCheck(e.target.checked)} />
               Я понимаю риск
             </label>
             <div className="mt-4 grid grid-cols-2 gap-2">

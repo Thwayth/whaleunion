@@ -50,6 +50,7 @@ export default function BotV2Screen({ onBack, notify, openScreen }) {
         <span style={{ width: 40 }} />
       </header>
       <BotScreen
+        kitUi
         balance={balance}
         onClose={onBack}
         onStart={(margin, sessionId) => startBot(margin, sessionId)}

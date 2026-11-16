@@ -1,0 +1,48 @@
+import { memo, useState } from "react";
+import { t } from "../../i18n";
+import CompactOrderBook from "./CompactOrderBook";
+import TradesTape from "./TradesTape";
+import { TERMINAL } from "./terminalTheme";
+
+function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify }) {
+  const [tab, setTab] = useState("book");
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="mb-1 grid grid-cols-2 gap-0.5 rounded-lg bg-ink p-0.5">
+        {[
+          { id: "book", label: t("book") },
+          { id: "tape", label: t("tape") },
+        ].map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            onClick={() => setTab(x.id)}
+            className="min-h-[36px] rounded-md py-1 text-[10px] font-semibold"
+            style={{
+              background: tab === x.id ? TERMINAL.chip : "transparent",
+              color: tab === x.id ? TERMINAL.text : TERMINAL.muted,
+            }}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+      {tab === "book" ? (
+        <CompactOrderBook pair={pair} depth={depth} live={live} levels={6} onPickPrice={onPickPrice} notify={notify} />
+      ) : (
+        <TradesTape pair={pair} trades={trades} live={live} className="flex-1" />
+      )}
+    </div>
+  );
+}
+
+export default memo(
+  MarketBookColumn,
+  (a, b) =>
+    a.depth === b.depth &&
+    a.trades === b.trades &&
+    a.pair?.key === b.pair?.key &&
+    a.live === b.live &&
+    a.onPickPrice === b.onPickPrice,
+);

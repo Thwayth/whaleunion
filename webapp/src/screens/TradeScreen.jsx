@@ -270,7 +270,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
           max={maxLev}
           value={lev}
           onChange={(e) => setLeverage(Number(e.target.value))}
-          className="w-full accent-[#3B82F6]"
+          className="w-full"
           aria-label="Плечо"
         />
         <div className="mt-2 grid grid-cols-5 gap-1.5">

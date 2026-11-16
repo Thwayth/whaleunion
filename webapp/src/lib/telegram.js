@@ -76,6 +76,16 @@ export function applyThemeColors(bg = "#060A12") {
   }
 }
 
+export function setVerticalSwipesEnabled(enabled) {
+  if (!tg) return;
+  try {
+    if (enabled) tg.enableVerticalSwipes?.();
+    else tg.disableVerticalSwipes?.();
+  } catch {
+    /* Bot API 7.7+ */
+  }
+}
+
 export function hapticSuccess() {
   if (!getHapticsEnabled()) return;
   try {

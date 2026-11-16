@@ -11,7 +11,7 @@ export function ScreenHeader({ title, subtitle, onBack, right }) {
           type="button"
           onClick={onBack}
           aria-label="Назад"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-card text-slate-300 transition hover:border-accent/40 hover:text-white active:scale-95"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-card text-slate-300 transition hover:border-[var(--ac-line)] hover:text-white active:scale-95"
         >
           <IconBack size={18} />
         </button>
@@ -55,8 +55,8 @@ export function Segmented({ options, value, onChange, size = "md" }) {
 /** Кнопка. variant: primary | secondary | up | down | ghost */
 export function Button({ variant = "primary", className = "", children, disabled, ...rest }) {
   const styles = {
-    primary: "bg-accent text-white shadow-glow hover:bg-[#4A8DF8]",
-    secondary: "border border-line bg-card text-slate-100 hover:border-accent/40",
+    primary: "bg-accent text-[var(--on-ac)] shadow-glow hover:opacity-95",
+    secondary: "border border-line bg-card text-slate-100 hover:border-[var(--ac-line)]",
     up: "bg-up text-ink hover:brightness-110",
     down: "bg-down text-white hover:brightness-110",
     ghost: "text-slate-400 hover:text-white",
@@ -79,7 +79,7 @@ export function Field({ label, suffix, hint, error, className = "", inputClassNa
     <label className={`block ${className}`}>
       {label && <span className="mb-1.5 block text-xs font-medium text-slate-400">{label}</span>}
       <span
-        className={`flex items-center gap-2 rounded-xl border bg-ink px-3.5 transition focus-within:border-accent/70 focus-within:ring-2 focus-within:ring-accent/20 ${
+        className={`flex items-center gap-2 rounded-xl border bg-ink px-3.5 transition focus-within:border-[var(--ac-line)] focus-within:ring-2 focus-within:ring-[var(--ac-soft)] ${
           error ? "border-down/60" : "border-line"
         }`}
       >
@@ -100,7 +100,7 @@ export function Field({ label, suffix, hint, error, className = "", inputClassNa
 /** Информационная плашка. tone: info | warn | ok */
 export function Notice({ tone = "info", icon: Icon, children, className = "" }) {
   const styles = {
-    info: "border-accent/25 bg-accent/[0.07] text-slate-300 [&_svg]:text-accent-soft",
+    info: "border-[var(--ac-line)] bg-[var(--ac-soft)] text-slate-300 [&_svg]:text-[var(--ac)]",
     warn: "border-amber-400/25 bg-amber-400/[0.07] text-amber-100/90 [&_svg]:text-amber-300",
     ok: "border-up/25 bg-up/[0.07] text-emerald-100/90 [&_svg]:text-up",
   };

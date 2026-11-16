@@ -56,7 +56,7 @@ export default function ListingInfoSheet({ open, onClose, rate }) {
       </div>
 
       <div className="px-4 pb-5 pt-2">
-        <button type="button" onClick={onClose} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white">
+        <button type="button" onClick={onClose} className="btn btn-pri btn-block">
           Понятно
         </button>
       </div>

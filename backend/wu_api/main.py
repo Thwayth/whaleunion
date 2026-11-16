@@ -565,7 +565,7 @@ async def me_settings_patch(body: UserSettingsPatch, authorization: str | None =
         await c.execute(
             "update wu.users set user_settings = $2::jsonb where telegram_id = $1",
             user.id,
-            json.dumps(next_settings),
+            next_settings,
         )
     return {"settings": next_settings}
 
@@ -932,7 +932,7 @@ async def onboarding_complete(
             await c.execute(
                 "update wu.users set user_settings = $2::jsonb where telegram_id = $1",
                 user.id,
-                __import__("json").dumps(raw),
+                raw,
             )
             log.info("onboarding_v2_completed user=%s", user.id)
         else:
