@@ -117,10 +117,23 @@ export default function AssetsScreen({ openScreen, notify }) {
               {hideBal ? <IconEyeOff size={18} /> : <IconEye size={18} />}
             </button>
           </div>
-          {hideBal ? <div className="h num t28 mu">••••••</div> : <BalanceBig value={total} size={34} />}
-          <div className="lbl">
-            Кэш: <b style={{ color: "var(--tx)" }}>{fmtAmount("USDT", cash)} USDT</b> · Монеты: {fmtUsd(Math.max(0, total - cash))}
-          </div>
+          {status === "loading" ? (
+            <>
+              <div className="sk" style={{ height: 40, width: "70%", borderRadius: 12 }} />
+              <div className="sk" style={{ height: 16, width: "55%", borderRadius: 8 }} />
+            </>
+          ) : hideBal ? (
+            <div className="h num t28 mu">••••••</div>
+          ) : (
+            <BalanceBig value={total} size={34} />
+          )}
+          {status !== "loading" ? (
+            <div className="lbl">
+              Кэш: <b style={{ color: "var(--tx)" }}>{fmtAmount("USDT", cash)} USDT</b> · Монеты: {fmtUsd(Math.max(0, total - cash))}
+            </div>
+          ) : (
+            <div className="sk" style={{ height: 14, width: "80%", borderRadius: 8 }} />
+          )}
           <div className="g4" style={{ gap: 8 }}>
             <QuickAct label="Пополнить" primary onClick={() => openScreen("usdt")}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">

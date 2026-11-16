@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { KitPageHeader, KitScreen } from "../components/kit/layout";
 import { getAuthHeader } from "../lib/auth";
 import { copyText, hapticSuccess, openTelegramLink } from "../lib/telegram";
@@ -9,26 +9,35 @@ const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot").repla
 export default function ReferralScreen({ notify, onBack }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
     try {
       const authorization = getAuthHeader();
       if (!authorization) throw new Error("auth");
       const res = await fetch(`${API}/api/referral`, {
         headers: { Authorization: authorization },
+        signal: controller.signal,
       });
       const json = await res.json();
+      if (!res.ok) throw new Error("bad");
       setData(json);
     } catch {
-      notify?.("Не удалось загрузить");
+      setFailed(true);
+      setData(null);
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   const copy = async () => {
     if (!data?.link) return;
@@ -52,13 +61,33 @@ export default function ReferralScreen({ notify, onBack }) {
   if (loading) {
     return (
       <KitScreen>
-        <div className="lbl" style={{ padding: 24, textAlign: "center" }}>
-          Загрузка…
+        <div className="col gap10" style={{ padding: 8 }}>
+          <div className="sk" style={{ height: 120, borderRadius: 20 }} />
+          <div className="sk" style={{ height: 80, borderRadius: 16 }} />
+          <div className="sk" style={{ height: 160, borderRadius: 16 }} />
         </div>
       </KitScreen>
     );
   }
-  if (!data) return null;
+  if (failed || !data) {
+    return (
+      <KitScreen>
+        {onBack ? (
+          <button type="button" className="ib bare" aria-label="Назад" onClick={onBack} style={{ marginBottom: 8 }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m15 6-6 6 6 6" />
+            </svg>
+          </button>
+        ) : null}
+        <div className="card col gap10" style={{ padding: 20, textAlign: "center" }}>
+          <div className="lbl">Не удалось загрузить · Повторить</div>
+          <button type="button" className="btn btn-sec plain" onClick={load}>
+            Повторить
+          </button>
+        </div>
+      </KitScreen>
+    );
+  }
 
   const remaining = Number(data.remaining || 0);
   const cap = Number(data.cap || 500);

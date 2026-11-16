@@ -8,9 +8,11 @@
 
 ## Staging
 
-- **Ветка:** `feature/ui-v2`
-- **Сервис Render (blueprint):** `whaleunion-app-staging`
-- После `git push origin feature/ui-v2`: в Dashboard → **whaleunion-app-staging** → Deploy latest (или Blue Print sync).
+- **Ветка:** `fix/home-v2-safe`
+- **URL:** [https://whaleunion-app-staging.onrender.com](https://whaleunion-app-staging.onrender.com)
+- **Сервис Render:** `whaleunion-app-staging`
+- После `git push origin fix/home-v2-safe`: Deploy latest на **whaleunion-app-staging** (или Blue Print sync).
+- Проверка в Telegram: отдельный staging-бот или BotFather → тестовый Mini App URL = staging URL выше (боевой `@WhaleUniobot` не трогаем).
 
 В **CORS_ORIGINS** на сервисе `whaleunion` добавьте URL staging, когда он появится, например:
 

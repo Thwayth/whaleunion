@@ -3,13 +3,15 @@ import {
   applyMargins,
   formatDuration,
   loadSetups,
-  loadSession,
   openFromSetup,
   replaySession,
   saveSession,
   clearSession,
 } from "../lib/simSession";
-import { fetchActiveBotSession, fetchBotHistory } from "../lib/botApi";
+import { fetchBotHistory } from "../lib/botApi";
+import { useBotStatus, useBotStatusRetain } from "../context/BotStatusContext";
+import { hydrateBotSession, resolveBotStatus, statusMeta } from "../lib/botStatusCore";
+import BotStatus from "./kit/BotStatus";
 import { humanError } from "../lib/humanError";
 import { money, signed } from "../lib/format";
 import { fmtPrice } from "../data/markets";
@@ -86,27 +88,16 @@ function SetupCard({ setup, isBest, disabled, onRun }) {
   );
 }
 
-function hydrateSession() {
-  const s = loadSession();
-  if (!s?.position) return null;
-  if (!s.position.serverStarted) {
-    clearSession();
-    return null;
-  }
-  return s;
-}
-
 export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onDeposit }) {
+  useBotStatusRetain();
   const [setups, setSetups] = useState([]);
   const [setupTemplates, setSetupTemplates] = useState([]);
   const [actionError, setActionError] = useState("");
   const [loadState, setLoadState] = useState("loading");
   const loadGen = useRef(0);
-  const [session, setSession] = useState(() => hydrateSession());
+  const [session, setSession] = useState(() => hydrateBotSession());
   const [history, setHistory] = useState([]);
-  const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
-  const [serverActive, setServerActive] = useState(null);
   const [finishedId, setFinishedId] = useState(null);
   const [more, setMore] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -115,13 +106,16 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const balRef = useRef(Number(balance) || 0);
   const hasTemplates = useRef(false);
 
+  const bal = Number(balance) || 0;
+  const botCtx = useBotStatus(bal, actionError);
+  const now = botCtx.now;
+  const serverActive = botCtx.serverActive;
   const view = replaySession(session, now);
   const picked = session?.position || null;
   const running = view.running;
   const trades = view.trades;
   const pnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
   const best = setups.length ? bestOf(setups) : null;
-  const bal = Number(balance) || 0;
 
   balRef.current = bal;
 
@@ -157,9 +151,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   useEffect(() => {
     loadSetupsOnce(false);
     loadHistory();
-    fetchActiveBotSession().then(setServerActive).catch(() => {});
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    botCtx.refreshServer();
   }, []);
 
   useEffect(() => {
@@ -186,7 +178,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       try {
         await onFinish?.(picked.sessionId || String(picked.openedAt), pnl, picked.margin, meta);
         loadHistory();
-        setServerActive(null);
+        botCtx.refreshServer();
       } catch (e) {
         if (e?.status !== 409) {
           setActionError(humanError(e, "Не удалось завершить сессию"));
@@ -217,13 +209,14 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     try {
       await onStart?.(marginLocked, sessionIdLocked);
       position.serverStarted = true;
-      setServerActive({ sessionId: setup.id, margin: String(setup.margin) });
+      botCtx.refreshServer();
+      botCtx.syncLocalSession();
       setActionError("");
       loadHistory();
     } catch (e) {
       if (e.code === "active_session" || (e.status === 409 && e.code !== "WU402")) {
         setActionError(e.message || "Уже есть активная сессия");
-        fetchActiveBotSession().then(setServerActive).catch(() => {});
+        botCtx.refreshServer();
       } else if (e.network) {
         setActionError("Сервер не ответил. Подождите 2–3 секунды и нажмите снова.");
       } else {
@@ -236,7 +229,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     const next = { position };
     saveSession(next);
     setSession(next);
-    setNow(Date.now());
+    botCtx.syncLocalSession();
     startLock.current = false;
     setStarting(false);
   };
@@ -246,12 +239,20 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     const next = { ...session, stoppedAt: Date.now() };
     saveSession(next);
     setSession(next);
-    setNow(Date.now());
+    botCtx.syncLocalSession();
   };
 
   const wins = history.filter((h) => Number(h.pnl) > 0).length;
   const totalHistPnl = history.reduce((s, h) => s + Number(h.pnl || 0), 0);
   const setupsReady = loadState === "ready" && setups.length > 0;
+  const botResolved = resolveBotStatus({
+    balance: bal,
+    session,
+    serverActive,
+    actionError,
+    now,
+  });
+  const botMeta = statusMeta(botResolved.key);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col text-slate-100" style={{ background: TERMINAL.bg }}>
@@ -266,17 +267,17 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           </button>
         </div>
         <div
-          className="mt-3 flex items-center justify-between rounded-2xl border px-4 py-3"
+          className="mt-3 rounded-2xl border px-4 py-3"
           style={{ borderColor: TERMINAL.border, background: TERMINAL.panel }}
         >
-          <div>
-            <p className="text-[10px] uppercase tracking-wide text-slate-500">Статус</p>
-            <p className="text-sm font-semibold text-white">{running ? `В работе · ${formatDuration(view.left)}` : "Остановлен"}</p>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wide text-slate-500">Доступно</p>
-            <p className="text-sm font-semibold tabular-nums text-accent-soft">{money(bal)} USDT</p>
-          </div>
+          <BotStatus
+            variant="bar"
+            statusKey={botResolved.key}
+            meta={botMeta}
+            running={botResolved.running}
+            left={botResolved.left}
+            balance={bal}
+          />
         </div>
       </header>
 

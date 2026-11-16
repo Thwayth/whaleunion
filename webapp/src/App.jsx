@@ -25,6 +25,7 @@ import LoginScreen from "./screens/LoginScreen";
 import WebTopNav from "./components/WebTopNav";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
+import { BotStatusProvider } from "./context/BotStatusContext";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
 import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
@@ -254,9 +255,11 @@ export default function App() {
     <ConnectionProvider>
       <AuthGate>
         <PaperProvider>
-          <div className="app" data-theme="ocean">
-            <Shell />
-          </div>
+          <BotStatusProvider>
+            <div className="app" data-theme="ocean">
+              <Shell />
+            </div>
+          </BotStatusProvider>
         </PaperProvider>
       </AuthGate>
     </ConnectionProvider>

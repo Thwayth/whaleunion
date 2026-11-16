@@ -35,7 +35,7 @@ services:
     name: whaleunion-app-staging
     runtime: static
     rootDir: webapp
-    branch: feature/ui-v2
+    branch: fix/home-v2-safe
     buildCommand: npm ci && VITE_API_URL=https://whaleunion.onrender.com npm run build
     staticPublishPath: dist
     headers:
