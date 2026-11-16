@@ -171,7 +171,7 @@ function Shell() {
         ? `pb-[calc(env(safe-area-inset-bottom)+${tradeChrome.tabBarVisible && !web ? TAB_NAV_HEIGHT : 0}px)]`
         : web
           ? "pb-8"
-          : "pb-[calc(env(safe-area-inset-bottom)+96px)]";
+          : "pb-[calc(env(safe-area-inset-bottom)+112px)]";
 
   const shellClass = tradeDesktop
     ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-ink ${mainPb}`
