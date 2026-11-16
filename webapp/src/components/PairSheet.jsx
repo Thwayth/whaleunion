@@ -54,6 +54,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
       title={`${kind === "futures" ? "Фьючерсы" : "Спот"} · USDT`}
       zIndex={120}
       maxHeight="82vh"
+      kitUi={kitUi}
     >
         <div className="space-y-3 pb-1">
           <div className={kitUi ? "input" : ""} style={kitUi ? { minHeight: 48 } : undefined}>

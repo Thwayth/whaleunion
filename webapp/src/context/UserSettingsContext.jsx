@@ -20,6 +20,9 @@ function applyTheme(theme) {
   const t = theme === "mono" ? "mono" : "ocean";
   const root = document.querySelector(".app");
   if (root) root.setAttribute("data-theme", t);
+  if (typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-theme", t);
+  }
   invalidateTerminalTheme();
   requestAnimationFrame(() => syncTelegramChromeFromTheme());
 }

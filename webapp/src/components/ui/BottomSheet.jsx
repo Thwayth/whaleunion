@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { isTelegram } from "../../lib/telegram";
 import { useTelegramBackButton } from "../../hooks/useTelegramBackButton.js";
 import { SheetKeyboardContext } from "../../context/SheetKeyboardContext.jsx";
+import { ensureSheetPortalRoot } from "../../lib/sheetPortalRoot.js";
 
 function readVisualViewport() {
   const vv = typeof window !== "undefined" ? window.visualViewport : null;
@@ -29,6 +30,7 @@ export default function BottomSheet({
   footer,
   zIndex = 65,
   maxHeight = "90vh",
+  kitUi = false,
 }) {
   const [dragY, setDragY] = useState(0);
   const [kbInset, setKbInset] = useState(0);
@@ -154,13 +156,14 @@ export default function BottomSheet({
           onClick={onClose}
         />
         <div
-          className={`relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[var(--s1)] shadow-2xl ${
-            exiting ? "sheet-panel-out" : "sheet-panel-in"
-          }`}
+          className={`relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t shadow-2xl ${
+            kitUi ? "term-kit border-[var(--bd)]" : "border-line"
+          } ${exiting ? "sheet-panel-out" : "sheet-panel-in"}`}
           style={{
             height: sheetH,
             maxHeight: sheetH,
             transform: dragY ? `translateY(${dragY}px)` : entered ? "translateY(0)" : "translateY(100%)",
+            background: "var(--s1, #111113)",
           }}
         >
           <div
@@ -220,5 +223,6 @@ export default function BottomSheet({
     </SheetKeyboardContext.Provider>
   );
 
-  return typeof document !== "undefined" ? createPortal(sheet, document.body) : sheet;
+  const portalRoot = typeof document !== "undefined" ? ensureSheetPortalRoot() : null;
+  return portalRoot ? createPortal(sheet, portalRoot) : sheet;
 }

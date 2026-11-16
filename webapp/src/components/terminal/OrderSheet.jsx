@@ -11,6 +11,7 @@ export default function OrderSheet({ open, side, onClose, pair, notify, bookPick
       open={open}
       onClose={onClose}
       zIndex={70}
+      kitUi={kitUi}
       header={
         kitUi ? (
           <div className="side w-full">

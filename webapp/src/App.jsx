@@ -461,9 +461,14 @@ function AppWithUiV2() {
   const { enabled: uiV2 } = useUiV2();
 
   useEffect(() => {
-    if (!uiV2) return undefined;
-    import("./styles/wu/index.css");
-    return undefined;
+    const html = document.documentElement;
+    if (uiV2) {
+      html.classList.add("ui-v2");
+      import("./styles/wu/index.css");
+    } else {
+      html.classList.remove("ui-v2");
+    }
+    return () => html.classList.remove("ui-v2");
   }, [uiV2]);
 
   return (
