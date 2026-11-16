@@ -68,7 +68,7 @@ class ScreenGuard extends Component {
       const { onHome } = this.props;
       return (
         <div className="card col gap12" style={{ padding: 16 }}>
-          <p className="b">Экран не открылся · можно попробовать снова.</p>
+          <p className="b">Не удалось загрузить · Повторить</p>
           {this.state.detail ? (
             <p className="lbl break-all" style={{ fontFamily: "monospace", fontSize: 11, color: "var(--gold)" }}>
               {this.state.detail}
@@ -442,16 +442,18 @@ export default function App() {
 function AppWithUiV2() {
   const { enabled: uiV2 } = useUiV2();
   return (
-    <PaperProvider>
-      <UserSettingsProvider enabled={uiV2}>
-        <BotStatusOptional enabled={uiV2}>
-          <PressHapticsRoot>
-            <div className={`app${uiV2 ? " ui-v2" : ""}`} data-theme="ocean">
-              <Shell />
-            </div>
-          </PressHapticsRoot>
-        </BotStatusOptional>
-      </UserSettingsProvider>
-    </PaperProvider>
+    <ScreenGuard resetKey={uiV2 ? "ui-v2" : "legacy"} onHome={undefined}>
+      <PaperProvider>
+        <UserSettingsProvider enabled={uiV2}>
+          <BotStatusOptional enabled={uiV2}>
+            <PressHapticsRoot>
+              <div className={`app${uiV2 ? " ui-v2" : ""}`} data-theme="ocean">
+                <Shell />
+              </div>
+            </PressHapticsRoot>
+          </BotStatusOptional>
+        </UserSettingsProvider>
+      </PaperProvider>
+    </ScreenGuard>
   );
 }

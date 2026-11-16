@@ -177,13 +177,15 @@ export function makePair(base, kind) {
   const mult = thousand ? 1000 : 1;
   const contractBase = thousand ? `1000${base}` : base;
   const group = FUTURES_MAJOR.includes(base) && !["DOGE", "SHIB", "PEPE"].includes(base) ? "major" : "meme";
+  /** Только для шага/тика; в UI price=0 до MEXC. */
+  const refPx = Math.max((quote[0] || 0.001) * mult, 1e-8);
   return {
     key: `${kind}:${base}`, kind, base, contractBase, mult,
     symbol: `${contractBase}USDT`, name: NAMES[base] || base, group,
     price: 0,
     change: 0,
-    priceTick: priceTick(price),
-    step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
+    priceTick: priceTick(refPx),
+    step: kind === "spot" ? qtyStep(refPx) / 100 : qtyStep(refPx),
     maxLeverage: kind === "futures" ? (MAX_LEVERAGE[base] ?? 25) : 1,
   };
 }
