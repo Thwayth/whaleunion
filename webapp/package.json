@@ -9,7 +9,8 @@
     "build": "npm run lint && vite build",
     "preview": "vite preview",
     "test:chart": "node src/lib/chartMath.test.mjs",
-    "test:format": "node src/lib/numberFormat.test.mjs"
+    "test:format": "node src/lib/numberFormat.test.mjs",
+    "test:boot": "node src/smoke/telegramBoot.mjs"
   },
   "dependencies": {
     "@walletconnect/ethereum-provider": "^2.17.0",

@@ -314,11 +314,17 @@ input[type="checkbox"]{accent-color:var(--ac)}
 .app.ui-v2 .btn:active,.app.ui-v2 .pill:active,.app.ui-v2 .seg button:active,.app.ui-v2 .ib:active,.app.ui-v2 .act:active,.app.ui-v2 .nav button:active,.app.ui-v2 .chip:active,.app.ui-v2 .navrow:active,.app.ui-v2 .li button:active,.app.ui-v2 .side button:active,.app.ui-v2 .lev-presets button:active,.app.ui-v2 .unitsw button:active{
   transform:scale(.97);opacity:.9;transition-duration:80ms}
 .app.ui-v2 .btn:not(:active),.app.ui-v2 .pill:not(:active),.app.ui-v2 .seg button:not(:active),.app.ui-v2 .ib:not(:active),.app.ui-v2 .act:not(:active),.app.ui-v2 .nav button:not(:active){transition-duration:180ms;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
-.tab-pane-enter{animation:tab-pane-in 180ms cubic-bezier(.2,.8,.2,1) both}
-@keyframes tab-pane-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.overlay-screen--enter{animation:overlay-in 240ms cubic-bezier(.2,.8,.2,1) both}
-.overlay-screen--exit{animation:overlay-out 240ms cubic-bezier(.2,.8,.2,1) forwards}
-@keyframes overlay-in{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.tab-pane-root{opacity:1;transform:none}
+@media (prefers-reduced-motion: no-preference){
+  .tab-pane-root{animation:tab-pane-in 180ms cubic-bezier(.2,.8,.2,1)}
+}
+@keyframes tab-pane-in{from{transform:translateY(8px)}to{transform:none}}
+.overlay-screen{opacity:1;transform:none}
+@media (prefers-reduced-motion: no-preference){
+  .overlay-screen--enter{animation:overlay-in 240ms cubic-bezier(.2,.8,.2,1)}
+  .overlay-screen--exit{animation:overlay-out 240ms cubic-bezier(.2,.8,.2,1) forwards}
+}
+@keyframes overlay-in{from{transform:translateX(24px)}to{transform:none}}
 @keyframes overlay-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(24px)}}
 .async-xfade{position:relative}
 .async-xfade__layer{opacity:0;transition:opacity 200ms ease;pointer-events:none}
@@ -342,6 +348,7 @@ input[type="checkbox"]{accent-color:var(--ac)}
 
 @media (prefers-reduced-motion: reduce){
   .app *,.app *::before,.app *::after{animation:none!important;transition:none!important}
+  .tab-pane-root,.overlay-screen{opacity:1!important;transform:none!important}
   .app .draw{stroke-dashoffset:0}
   .balance-spark-path{stroke-dashoffset:0}
 }

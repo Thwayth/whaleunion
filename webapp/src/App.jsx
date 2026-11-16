@@ -10,7 +10,7 @@ import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboardin
 import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
 import { AUTH_EVENT, getAuthHeader, isAuthenticated, isTelegram } from "./lib/auth";
-import MiniAppSplash from "./screens/MiniAppSplash";
+import { BootError, BootSplash } from "./components/BootScreen";
 import { startActivityTracker, trackNav } from "./lib/activityTracker";
 import { haptic, syncTelegramChromeFromTheme } from "./lib/telegram";
 import { rememberScroll, releaseBodyScrollLock, restoreScroll, scrollAppToTop } from "./lib/scrollChrome";
@@ -65,24 +65,11 @@ class ScreenGuard extends Component {
   }
   render() {
     if (this.state.error) {
-      const { onHome } = this.props;
       return (
-        <div className="card col gap12" style={{ padding: 16 }}>
-          <p className="b">Не удалось загрузить · Повторить</p>
-          {this.state.detail ? (
-            <p className="lbl break-all" style={{ fontFamily: "monospace", fontSize: 11, color: "var(--gold)" }}>
-              {this.state.detail}
-            </p>
-          ) : null}
-          <button type="button" className="btn btn-pri btn-block" onClick={() => this.setState({ error: null, detail: null })}>
-            Повторить
-          </button>
-          {onHome ? (
-            <button type="button" className="btn btn-sec btn-block" onClick={onHome}>
-              На главную
-            </button>
-          ) : null}
-        </div>
+        <BootError
+          detail={this.state.detail}
+          onRetry={() => this.setState({ error: null, detail: null })}
+        />
       );
     }
     return this.props.children;
@@ -94,10 +81,16 @@ function Shell() {
   const { consentOk, ready: settingsReady } = useUserSettings();
   const [onboarding, setOnboarding] = useState(null);
   const [splash, setSplash] = useState(true);
+  const [bootStuck, setBootStuck] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setSplash(false), 1700);
     return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBootStuck(true), 10_000);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -243,11 +236,8 @@ function Shell() {
   const Assets = uiV2 ? AssetsScreen : AssetsScreenLegacy;
 
   if (!uiV2Ready || (uiV2 && !settingsReady)) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-ink px-5 text-sm text-slate-400">
-        Загрузка WhaleUnion…
-      </div>
-    );
+    if (bootStuck) return <BootError onRetry={() => window.location.reload()} />;
+    return <BootSplash />;
   }
 
   if (uiV2 && !consentOk) {
@@ -403,20 +393,37 @@ function Shell() {
 function AuthGate({ children }) {
   const [authed, setAuthed] = useState(() => isAuthenticated());
   const [ready, setReady] = useState(() => !isTelegram() || isAuthenticated());
+  const [authTimedOut, setAuthTimedOut] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     const sync = () => {
       setAuthed(isAuthenticated());
-      setReady(true);
+      if (isAuthenticated() || !isTelegram()) setReady(true);
     };
     sync();
+    const poll = setInterval(sync, 250);
+    const deadline = setTimeout(() => {
+      if (!cancelled) {
+        setAuthTimedOut(true);
+        setReady(true);
+      }
+    }, 10_000);
     window.addEventListener(AUTH_EVENT, sync);
-    return () => window.removeEventListener(AUTH_EVENT, sync);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      clearTimeout(deadline);
+      window.removeEventListener(AUTH_EVENT, sync);
+    };
   }, []);
 
-  if (!ready) return <MiniAppSplash />;
+  if (authTimedOut && isTelegram() && !isAuthenticated()) {
+    return <BootError detail="Не удалось получить данные Telegram. Закройте и откройте мини-апп снова." />;
+  }
+  if (!ready) return <BootSplash label="WhaleUnion…" />;
   if (!authed) {
-    if (isTelegram()) return <MiniAppSplash label="Авторизация…" />;
+    if (isTelegram()) return <BootSplash label="Авторизация…" />;
     return <LoginScreen />;
   }
   return children;

@@ -4,7 +4,7 @@ import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default [
-  { ignores: ["dist/**", "node_modules/**", "ui-kit-wu/**", "**/*.test.mjs"] },
+  { ignores: ["dist/**", "node_modules/**", "ui-kit-wu/**", "**/*.test.mjs", "src/smoke/**"] },
   js.configs.recommended,
   {
     files: ["src/**/*.{js,jsx}"],

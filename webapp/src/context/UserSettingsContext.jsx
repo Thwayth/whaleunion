@@ -75,6 +75,12 @@ export function UserSettingsProvider({ children, enabled }) {
   }, [load]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
+    const t = setTimeout(() => setReady(true), 10_000);
+    return () => clearTimeout(t);
+  }, [enabled]);
+
+  useEffect(() => {
     if (!enabled) return;
     setHapticsEnabled(settings.haptics);
     applyTheme(settings.theme);
