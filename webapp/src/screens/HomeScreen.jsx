@@ -6,9 +6,20 @@ import { TabGuide } from "../components/Onboarding";
 import { usePaper } from "../paper/PaperContext";
 import { PaperStatusNotice } from "../paper/ui";
 import { AssetIcon } from "../paper/ui";
-import { isAdmin } from "../lib/admin";
+import { checkServerAdmin } from "../lib/admin";
 import { startBotSession, finishBotSession, fetchBotHistory } from "../lib/botApi";
-import { changeLast24h, closedTradesFromHistory, realizedFromHistory } from "../lib/tradeHistory";
+import { closedTradesFromHistory, realizedFromHistory } from "../lib/tradeHistory";
+import {
+  BALANCE_PERIOD_KEYS,
+  changeForPeriod,
+  equityCurveFromTrades,
+  mergeHistoryPoints,
+  periodLabel,
+} from "../lib/balancePeriod";
+import { fetchBalanceHistory } from "../lib/balanceHistoryApi";
+import { useBotStatus } from "../hooks/useBotStatus";
+import BalanceSparkChart from "../components/kit/BalanceSparkChart";
+import BotStatus from "../components/kit/BotStatus";
 import { getAuthHeader } from "../lib/auth";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { useConnections } from "../state/connection";
@@ -37,19 +48,6 @@ function LogoMark({ size = 40 }) {
         <path d="M3 13c3-1 6-.8 9 .8" />
       </svg>
     </div>
-  );
-}
-
-function BalanceSpark() {
-  return (
-    <svg width="100%" height="64" viewBox="0 0 340 64" preserveAspectRatio="none" aria-hidden="true">
-      <path
-        d="M2 52 C 40 48 55 32 95 36 S 150 22 190 28 S 280 12 338 18"
-        fill="none"
-        stroke="var(--ac-line)"
-        strokeWidth="2.5"
-      />
-    </svg>
   );
 }
 
@@ -113,16 +111,34 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const sessionSec = useSessionTimer();
   const today = new Date().toDateString();
   const [botSessions, setBotSessions] = useState([]);
+  const [balancePeriod, setBalancePeriod] = useState("24h");
+  const [snapshotPoints, setSnapshotPoints] = useState([]);
+  const [serverAdmin, setServerAdmin] = useState(false);
 
   useEffect(() => {
     if (paper.status !== "ready") return;
     fetchBotHistory().then(setBotSessions).catch(() => setBotSessions([]));
   }, [paper.status, paper.history?.[0]?.id, paper.now]);
 
+  useEffect(() => {
+    checkServerAdmin().then(setServerAdmin).catch(() => setServerAdmin(false));
+  }, []);
+
+  useEffect(() => {
+    if (paper.status !== "ready") return;
+    fetchBalanceHistory(balancePeriod).then((data) => setSnapshotPoints(data.points || [])).catch(() => setSnapshotPoints([]));
+  }, [paper.status, balancePeriod, paper.now]);
+
   const usdtBalance = Number(paper.holdings?.USDT) || 0;
+  const bot = useBotStatus(usdtBalance);
   const realizedPnl = realizedFromHistory(paper.history, botSessions);
-  const change24Value = changeLast24h(paper.history, paper.now);
-  const changePct = usdtBalance ? (change24Value / usdtBalance) * 100 : 0;
+  const { value: changePeriodValue, pct: changePct } = changeForPeriod(
+    paper.history,
+    botSessions,
+    balancePeriod,
+    paper.now,
+    usdtBalance,
+  );
   const unrealized = Number(paper.unrealized) || 0;
 
   const trades = closedTradesFromHistory(paper.history, 300);
@@ -141,6 +157,16 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const step = listingStep(usdtBalance);
   const monthRate = rate != null ? rate : listingRate(usdtBalance);
   const barWidth = `${Math.min(100, Math.max(0, step.progress * 100))}%`;
+
+  const tradeCurve = useMemo(
+    () => equityCurveFromTrades(paper.history, botSessions, usdtBalance, balancePeriod, paper.now),
+    [paper.history, botSessions, usdtBalance, balancePeriod, paper.now],
+  );
+  const spark = useMemo(() => {
+    const snap = snapshotPoints.map((p) => ({ t: p.t, balance: p.balance }));
+    const merged = mergeHistoryPoints(snap, tradeCurve);
+    return merged.points;
+  }, [snapshotPoints, tradeCurve]);
 
   const botWins = botSessions.filter((s) => Number(s.pnl) > 0).length;
   const botPnlSum = botSessions.reduce((a, s) => a + (Number(s.pnl) || 0), 0);
@@ -222,7 +248,19 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   };
 
   const [whole, cents] = money(usdtBalance).split(",");
-  const changeUp = change24Value >= 0;
+  const changeUp = changePeriodValue >= 0;
+  const openBot = () => {
+    haptic("light");
+    setBotOpen(true);
+  };
+
+  const { syncSession, refreshServer } = bot;
+  useEffect(() => {
+    if (!botOpen) {
+      syncSession();
+      refreshServer();
+    }
+  }, [botOpen, syncSession, refreshServer]);
 
   const initial = (user?.first_name || "W").charAt(0).toUpperCase();
 
@@ -296,17 +334,26 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               )}
               <div className="row gap8">
                 <span className={`chip num ${changeUp ? "up" : "dn"}`} style={{ fontSize: 12 }}>
-                  {changeUp ? "▲" : "▼"} {signed(change24Value)} USDT · {pct(changePct)}
+                  {changeUp ? "▲" : "▼"} {signed(changePeriodValue)} USDT · {pct(changePct)}
                 </span>
-                <span className="lbl">за 24 ч</span>
+                <span className="lbl">за {periodLabel(balancePeriod)}</span>
               </div>
               <div style={{ margin: "2px -4px 0" }}>
-                <BalanceSpark />
+                <BalanceSparkChart points={spark} />
               </div>
               <div className="pills" style={{ flexWrap: "nowrap" }}>
-                {["24ч", "7д", "30д", "Всё"].map((label, i) => (
-                  <button key={label} type="button" className={`pill${i === 0 ? " on" : ""}`} style={{ flex: 1 }}>
-                    {label}
+                {BALANCE_PERIOD_KEYS.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`pill${balancePeriod === key ? " on" : ""}`}
+                    style={{ flex: 1 }}
+                    onClick={() => {
+                      haptic("light");
+                      setBalancePeriod(key);
+                    }}
+                  >
+                    {periodLabel(key)}
                   </button>
                 ))}
               </div>
@@ -429,7 +476,13 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                   <div className="b t16">Торговый бот</div>
                   <div className="lbl">Автосделки по вашему балансу</div>
                 </div>
-                <span className="chip line">● ОСТАНОВЛЕН</span>
+                <BotStatus
+                  variant="chip"
+                  statusKey={bot.key}
+                  meta={bot.meta}
+                  running={bot.running}
+                  left={bot.left}
+                />
               </div>
               <div className="g3 num" style={{ gap: 8 }}>
                 <div>
@@ -451,17 +504,13 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                   </div>
                 </div>
               </div>
-              <div className="row gap8">
-                <button type="button" className="btn btn-pri grow" onClick={() => setBotOpen(true)}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
-                  </svg>
-                  Авто-выбор сетапа
-                </button>
-                <button type="button" className="btn btn-sec plain" style={{ fontWeight: 700 }} onClick={() => setBotOpen(true)}>
-                  Сетапы
-                </button>
-              </div>
+              <BotStatus
+                variant="actions"
+                statusKey={bot.key}
+                onOpenBot={openBot}
+                onAutoStart={openBot}
+                onDeposit={() => openScreen("usdt")}
+              />
             </section>
 
             {marketRows.length > 0 ? (
@@ -632,11 +681,11 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
           </>
         ) : null}
 
-        {isAdmin(user) && (
+        {serverAdmin ? (
           <button type="button" className="btn btn-sec btn-block plain" onClick={() => openScreen("admin")}>
             Админ
           </button>
-        )}
+        ) : null}
       </div>
 
       {botOpen && (

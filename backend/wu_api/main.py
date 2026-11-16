@@ -29,6 +29,7 @@ from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
 from . import mexc
+from .balance_snapshots import fetch_balance_history, maybe_record_snapshot
 from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
 from .prices import SPIKES, set_spike
 from .spike_store import fetch_spike_wicks, persist_spike, sync_active_spikes
@@ -421,6 +422,11 @@ async def _with_state(account_id: int, result: dict | tuple) -> Response:
     else:
         payload = result
         snapshot = await _provider().state(account_id)
+    if state.pool:
+        try:
+            await maybe_record_snapshot(state.pool, account_id, snapshot)
+        except Exception:
+            log.exception("balance_snapshot")
     return respond({"result": payload, "state": snapshot, "serverTime": int(time.time() * 1000)})
 
 
@@ -798,6 +804,19 @@ async def onboarding_event(body: OnboardingEventBody, authorization: str | None 
         body.topic,
     )
     return {"ok": True}
+
+
+@app.get("/api/me/balance-history")
+async def me_balance_history(
+    period: str = "7d",
+    account_id: int = Depends(current_account),
+):
+    if not state.pool:
+        return {"points": [], "source": "snapshots"}
+    p = (period or "7d").strip().lower()
+    if p not in ("24h", "7d", "30d", "all"):
+        p = "7d"
+    return await fetch_balance_history(state.pool, account_id, p)
 
 
 @app.get("/api/me/override")
