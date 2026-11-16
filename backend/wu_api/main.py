@@ -28,6 +28,7 @@ from .auth import AuthError, issue_session, user_from_authorization, verify_logi
 from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
+from . import activity as activity_log
 from . import mexc
 from .balance_snapshots import fetch_balance_history, snapshot_all_paper_accounts
 from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
@@ -304,6 +305,10 @@ async def lifespan(app: FastAPI):
         try:
             state.pool = await create_pool(settings.database_url)
             state.paper = PaperExecutionProvider(state.pool)
+            try:
+                await activity_log.ensure_table(state.pool)
+            except Exception:
+                log.exception("activity table ensure failed")
             await _ensure_bot_sessions()
             await state.paper.load_instruments()
             state.trigger_task = asyncio.create_task(trigger_loop(state.paper, settings.trigger_interval))
@@ -340,10 +345,44 @@ app.include_router(referral_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     max_age=600,
 )
+
+
+@app.middleware("http")
+async def _activity_middleware(request: Request, call_next):
+    """Пишет успешные API-действия пользователя в журнал (кроме самого /api/activity)."""
+    response = await call_next(request)
+    try:
+        if not state.pool or response.status_code >= 400:
+            return response
+        method = request.method.upper()
+        path = request.url.path
+        if not activity_log.should_log_request(method, path):
+            return response
+        auth = request.headers.get("authorization")
+        if not auth:
+            return response
+        try:
+            user = user_from_authorization(auth)
+        except AuthError:
+            return response
+        asyncio.create_task(
+            activity_log.insert_event(
+                state.pool,
+                telegram_id=user.id,
+                source="api",
+                kind=f"api.{method.lower()}",
+                label=activity_log.api_label(method, path),
+                path=path,
+                payload={"method": method},
+            )
+        )
+    except Exception:
+        log.exception("activity middleware failed")
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -822,11 +861,53 @@ async def auth_telegram(body: dict = Body(...)):
         log.warning("web login rejected: %s", e)
         raise HTTPException(401, f"Не удалось войти через Telegram: {e}") from e
     log.info("web login user=%s", user.id)
+    if state.pool:
+        asyncio.create_task(
+            activity_log.insert_event(
+                state.pool,
+                telegram_id=user.id,
+                source="api",
+                kind="auth.web_login",
+                label="Вход на сайте через Telegram",
+                path="/api/auth/telegram",
+                payload={"username": user.username},
+            )
+        )
     return {
         "token": token,
         "expiresAt": exp * 1000,
         "user": {"id": user.id, "username": user.username, "first_name": user.first_name},
     }
+
+
+@app.post("/api/activity")
+async def post_activity(body: dict = Body(...), authorization: str | None = Header(default=None)):
+    """Пакет UI-событий с клиента (вкладки, клики, экраны)."""
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        raise HTTPException(503, "База недоступна")
+    events = body.get("events") if isinstance(body, dict) else None
+    if not isinstance(events, list):
+        raise HTTPException(400, "Нужен массив events")
+    n = await activity_log.insert_many(state.pool, user.id, events)
+    return {"ok": True, "accepted": n}
+
+
+@app.get("/api/admin/activity")
+async def admin_activity(
+    authorization: str | None = Header(default=None),
+    telegramId: int | None = None,
+    afterId: int = 0,
+    limit: int = 80,
+):
+    """Live-лента действий: все или по одному Telegram ID."""
+    await _require_admin(authorization)
+    if not state.pool:
+        raise HTTPException(503, "База недоступна")
+    items = await activity_log.fetch_events(
+        state.pool, telegram_id=telegramId, after_id=afterId, limit=limit
+    )
+    return {"items": items, "serverTime": int(time.time() * 1000)}
 
 
 @app.post("/api/me/hello")

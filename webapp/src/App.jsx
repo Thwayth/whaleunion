@@ -10,6 +10,7 @@ import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboardin
 import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
 import { AUTH_EVENT, getAuthHeader, isAuthenticated } from "./lib/auth";
+import { startActivityTracker, trackNav } from "./lib/activityTracker";
 import { haptic } from "./lib/telegram";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
 import StrategiesScreen from "./screens/StrategiesScreen";
@@ -107,6 +108,7 @@ function Shell() {
       new URLSearchParams(window.location.search).get("onboarding") === "force";
     const api = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
     if (authorization) {
+      startActivityTracker();
       fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: authorization } }).catch(() => {});
       fetchMe()
         .then((me) => {
@@ -132,6 +134,11 @@ function Shell() {
     }
     return undefined;
   }, [uiV2Ready, uiV2]);
+
+  useEffect(() => {
+    const place = screen || tab;
+    if (place) trackNav(place, { screen: screen || null, tab });
+  }, [screen, tab]);
 
   const closeOnboarding = () => setOnboarding(null);
   const [screen, setScreen] = useState(null);
