@@ -4,22 +4,23 @@ import { fetchUiV2 } from "../lib/uiV2Api";
 
 const UI_V2_TIMEOUT_MS = 3000;
 
-const UiV2Context = createContext({ enabled: false, mode: "admins", ready: false });
+const UiV2Context = createContext({ enabled: false, mode: "off", ready: false });
 
 export function UiV2Provider({ children }) {
-  const [state, setState] = useState({ enabled: false, mode: "admins", ready: false });
+  const [state, setState] = useState({ enabled: false, mode: "off", ready: false });
 
   useEffect(() => {
     let cancelled = false;
     let settled = false;
+
     const finish = (patch) => {
       if (cancelled || settled) return;
       settled = true;
-      setState({ ...patch, ready: true });
+      const enabled = patch.enabled === true;
+      setState({ enabled, mode: patch.mode || "off", ready: true });
     };
-    const legacy = () => finish({ enabled: false, mode: "off" });
 
-    const timeout = setTimeout(legacy, UI_V2_TIMEOUT_MS);
+    const timeout = setTimeout(() => finish({ enabled: false, mode: "off" }), UI_V2_TIMEOUT_MS);
 
     const load = () => {
       if (!isAuthenticated()) {
@@ -28,8 +29,9 @@ export function UiV2Provider({ children }) {
       }
       fetchUiV2()
         .then((data) => finish({ enabled: data.enabled, mode: data.mode }))
-        .catch(() => finish({ enabled: false, mode: "admins" }));
+        .catch(() => finish({ enabled: false, mode: "off" }));
     };
+
     load();
     window.addEventListener(AUTH_EVENT, load);
     return () => {

@@ -4,7 +4,6 @@ import App from "./App";
 import { initTelegram, syncTelegramChromeFromTheme } from "./lib/telegram";
 import { bootstrapSettingsTheme } from "./context/UserSettingsContext";
 import "./index.css";
-import "./styles/wu/index.css";
 
 try {
   bootstrapSettingsTheme();

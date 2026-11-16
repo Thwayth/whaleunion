@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test:chart": "node src/lib/chartMath.test.mjs",
     "test:format": "node src/lib/numberFormat.test.mjs",
-    "test:boot": "node src/smoke/telegramBoot.mjs"
+    "test:ui-v2-gate": "node src/lib/uiV2Gate.test.mjs",
+    "test:boot": "npm run test:ui-v2-gate && node src/smoke/telegramBoot.mjs"
   },
   "dependencies": {
     "@walletconnect/ethereum-provider": "^2.17.0",

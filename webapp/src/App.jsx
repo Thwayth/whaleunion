@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
+import BottomNavLegacy from "./components/legacy/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
 import { TabGuide } from "./components/Onboarding";
@@ -28,6 +29,7 @@ import AdminScreen from "./screens/AdminScreen";
 import ReferralScreen from "./screens/ReferralScreen";
 import ReferralScreenLegacy from "./screens/legacy/ReferralScreen";
 import TradeScreen from "./screens/TradeScreen";
+import TradeScreenLegacy from "./screens/legacy/TradeScreen";
 import TradeHistoryScreen from "./screens/TradeHistoryScreen";
 import TradeHistoryScreenLegacy from "./screens/legacy/TradeHistoryScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
@@ -272,7 +274,7 @@ function Shell() {
   else if (screen === "legal") content = <LegalScreen onBack={closeScreen} />;
   else if (screen === "terms") content = <TermsScreen onBack={closeScreen} />;
   else if (screen === "share") content = <ShareScreen onBack={closeScreen} notify={notify} />;
-  else if (screen === "bot") content = <BotV2Screen {...nav} onBack={closeScreen} />;
+  else if (screen === "bot") content = uiV2 ? <BotV2Screen {...nav} onBack={closeScreen} /> : null;
   else if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
@@ -280,8 +282,7 @@ function Shell() {
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
   else if (screen === "history") content = <History {...nav} closeScreen={closeScreen} />;
   else if (tab === "assets") content = <Assets {...nav} />;
-  // Сайт: торговля в старом UI (до UI v2). Mini App — kitUi при UI v2.
-  else if (tab === "trade") content = <TradeScreen {...nav} kitUi={uiV2 && !web} />;
+  else if (tab === "trade") content = uiV2 ? <TradeScreen {...nav} kitUi /> : <TradeScreenLegacy {...nav} />;
   else if (tab === "referral") content = <Referral {...nav} onBack={undefined} />;
   else if (tab === "usdt") content = <Wallet {...nav} />;
   else
@@ -327,7 +328,7 @@ function Shell() {
         data-theme="ocean"
       >
       <div className={web ? "flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[var(--bg)]" : undefined}>
-        {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
+        {web && !screen ? <WebTopNav active={tab} onChange={goTab} legacy={!uiV2} /> : null}
         <div className={shellClass || undefined} data-app-scroll={uiV2 && !screen && !tradeDesktop ? "main" : undefined}>
           {uiV2 && screen ? (
             <ScreenGuard resetKey={screen} onHome={() => { closeScreen(); goTab("home"); }}>
@@ -386,7 +387,11 @@ function Shell() {
             <ScreenTip id={tab} title={TIP_COPY[tab].title} body={TIP_COPY[tab].body} />
           ) : null}
           {!screen && !web ? (
-            <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
+            uiV2 ? (
+              <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
+            ) : (
+              <BottomNavLegacy active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
+            )
           ) : null}
           <Toast message={toast} raised={!screen} />
         </div>
@@ -454,6 +459,13 @@ export default function App() {
 
 function AppWithUiV2() {
   const { enabled: uiV2 } = useUiV2();
+
+  useEffect(() => {
+    if (!uiV2) return undefined;
+    import("./styles/wu/index.css");
+    return undefined;
+  }, [uiV2]);
+
   return (
     <ScreenGuard resetKey={uiV2 ? "ui-v2" : "legacy"} onHome={undefined}>
       <PaperProvider>

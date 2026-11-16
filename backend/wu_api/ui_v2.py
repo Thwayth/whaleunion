@@ -6,10 +6,10 @@ import os
 
 
 def ui_v2_mode() -> str:
-    raw = (os.getenv("UI_V2", "admins") or "admins").strip().lower()
+    raw = (os.getenv("UI_V2", "off") or "off").strip().lower()
     if raw in ("off", "admins", "all"):
         return raw
-    return "admins"
+    return "off"
 
 
 def ui_v2_allowlist() -> set[int]:

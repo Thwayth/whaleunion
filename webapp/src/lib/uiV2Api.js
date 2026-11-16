@@ -11,11 +11,11 @@ export async function fetchUiV2() {
     const res = await fetch(`${apiBase()}/api/me/ui-v2`, {
       headers: { Authorization: authorization },
     });
-    if (!res.ok) return { enabled: false, mode: "admins" };
+    if (!res.ok) return { enabled: false, mode: "off" };
     const data = await res.json();
     return {
-      enabled: Boolean(data?.enabled),
-      mode: String(data?.mode || "admins"),
+      enabled: data?.enabled === true,
+      mode: String(data?.mode || "off"),
     };
   });
 }
