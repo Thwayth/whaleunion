@@ -280,7 +280,8 @@ function Shell() {
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
   else if (screen === "history") content = <History {...nav} closeScreen={closeScreen} />;
   else if (tab === "assets") content = <Assets {...nav} />;
-  else if (tab === "trade") content = <TradeScreen {...nav} kitUi={uiV2} />;
+  // Сайт: торговля в старом UI (до UI v2). Mini App — kitUi при UI v2.
+  else if (tab === "trade") content = <TradeScreen {...nav} kitUi={uiV2 && !web} />;
   else if (tab === "referral") content = <Referral {...nav} onBack={undefined} />;
   else if (tab === "usdt") content = <Wallet {...nav} />;
   else
