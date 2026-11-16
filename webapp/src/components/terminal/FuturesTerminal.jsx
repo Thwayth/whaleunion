@@ -41,19 +41,23 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const [levelConfirm, setLevelConfirm] = useState(null);
   const [dockTab, setDockTab] = useState("positions");
   const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
-  const markPxEarly = bookMark ?? lastPrice ?? pair?.price ?? 0;
+  const hasLivePrice = Boolean(
+    pair?.fromMexc &&
+      ((bookMark ?? 0) > 0 || (lastPrice ?? 0) > 0 || (pair?.price ?? 0) > 0),
+  );
+  const markPxEarly = hasLivePrice ? bookMark ?? lastPrice ?? pair?.price ?? 0 : 0;
 
   const bestAsk = useMemo(() => {
     const rows = depth?.asks;
-    if (!rows?.length) return markPxEarly;
+    if (!rows?.length) return hasLivePrice ? markPxEarly : 0;
     return Math.min(...rows.map((r) => Number(r.price)).filter((p) => p > 0));
-  }, [depth?.asks, markPxEarly]);
+  }, [depth?.asks, markPxEarly, hasLivePrice]);
 
   const bestBid = useMemo(() => {
     const rows = depth?.bids;
-    if (!rows?.length) return markPxEarly;
+    if (!rows?.length) return hasLivePrice ? markPxEarly : 0;
     return Math.max(...rows.map((r) => Number(r.price)).filter((p) => p > 0));
-  }, [depth?.bids, markPxEarly]);
+  }, [depth?.bids, markPxEarly, hasLivePrice]);
 
   const pairLive = useMemo(() => {
     if (!pair) return pair;
@@ -181,8 +185,8 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   };
 
   if (!pair?.base) return null;
-  const marketPx = bookMark ?? lastPrice ?? pair.price;
-  const markPx = effectiveMarkPrice(pair.base, marketPx);
+  const marketPx = hasLivePrice ? bookMark ?? lastPrice ?? pair.price : 0;
+  const markPx = hasLivePrice ? effectiveMarkPrice(pair.base, marketPx) : 0;
   const chartLiveMark = markPx > 0 ? markPx : bookMark;
 
   const sheets = (
@@ -408,6 +412,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         openPosition={openPos}
         onOpenPositions={() => setDockTab("positions")}
         kitUi={kitUi}
+        priceReady={hasLivePrice}
         onLong={() => {
           setAlertsOpen(false);
           setOrderSheet("long");

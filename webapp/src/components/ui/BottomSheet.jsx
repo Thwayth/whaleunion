@@ -145,7 +145,7 @@ export default function BottomSheet({
           onClick={onClose}
         />
         <div
-          className="relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[#0F172A] shadow-2xl transition-transform duration-200 ease-out"
+          className="relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[var(--s1)] shadow-2xl transition-transform duration-200 ease-out"
           style={{
             height: sheetH,
             maxHeight: sheetH,
@@ -191,14 +191,14 @@ export default function BottomSheet({
           </div>
           {footer && !hideFooter ? (
             <div
-              className="min-w-0 shrink-0 border-t border-line/60 bg-[#0F172A] px-4 py-3"
+              className="min-w-0 shrink-0 border-t border-line/60 bg-[var(--s1)] px-4 py-3"
               style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
             >
               {footer}
             </div>
           ) : null}
           {hideFooter ? (
-            <div className="flex shrink-0 justify-end border-t border-line/50 bg-[#0F172A] px-4 py-2.5">
+            <div className="flex shrink-0 justify-end border-t border-line/50 bg-[var(--s1)] px-4 py-2.5">
               <button type="button" className="text-sm font-semibold" style={{ color: "var(--ac)" }} onClick={dismissKeyboard}>
                 Готово
               </button>

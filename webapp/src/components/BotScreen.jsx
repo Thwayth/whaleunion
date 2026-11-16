@@ -56,9 +56,11 @@ function SetupSkeleton() {
 
 function SetupCard({ setup, isBest, disabled, onRun, kitUi = false }) {
   const cardCls = kitUi
-    ? "card hl plain col gap8 w-full text-left disabled:opacity-50"
-    : "group w-full rounded-2xl border border-line/70 p-4 text-left transition active:scale-[0.99] disabled:opacity-50";
-  const cardStyle = kitUi ? { padding: 14 } : { background: TERMINAL.panel };
+    ? "card hl plain col gap8 w-full text-left"
+    : "group w-full rounded-2xl border border-line/70 p-4 text-left transition active:scale-[0.99]";
+  const cardStyle = kitUi
+    ? { padding: 14, ...(disabled ? { opacity: 0.6 } : null) }
+    : { background: TERMINAL.panel, ...(disabled ? { opacity: 0.6 } : null) };
   return (
     <button type="button" disabled={disabled} onClick={() => onRun(setup)} className={cardCls} style={cardStyle}>
       <div className="flex items-start justify-between gap-2">
@@ -193,7 +195,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     if (starting || running || startLock.current) return;
     const need = Number(setup.margin) || 0;
     if (bal < need) {
-      setActionError(`Недостаточно USDT: нужно ${need.toFixed(2)}, доступно ${bal.toFixed(2)}`);
+      setActionError(`Недостаточно USDT: нужно ${money(need)}, доступно ${money(bal)}`);
       return;
     }
     startLock.current = true;
@@ -262,7 +264,14 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       }
       style={kitUi ? undefined : { background: TERMINAL.bg }}
     >
-      <header className={kitUi ? "col gap10 px-4 pb-3 pt-4" : "border-b border-line/40 px-4 pb-3 pt-4"} style={kitUi ? { borderBottom: "1px solid var(--bd)" } : undefined}>
+      <header
+        className={
+          kitUi
+            ? "col gap10 sticky top-0 z-[2] px-4 pb-3 pt-4"
+            : "border-b border-line/40 px-4 pb-3 pt-4"
+        }
+        style={kitUi ? { borderBottom: "1px solid var(--bd)", background: "var(--bg)" } : undefined}
+      >
         <div className="flex items-center gap-3">
           <button type="button" onClick={onClose} className={kitUi ? "ib bare" : "text-2xl leading-none text-slate-400"} aria-label="Назад">
             {kitUi ? "‹" : "‹"}
@@ -284,7 +293,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
         </section>
       </header>
 
-      <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 pb-10">
+      <div className="col gap12 px-4 py-4 pb-10">
         {picked && running && (
           <section className={kitUi ? "card hl col gap8" : "rounded-2xl border border-accent/30 bg-accent/5 p-4"}>
             <div className="flex items-center justify-between">

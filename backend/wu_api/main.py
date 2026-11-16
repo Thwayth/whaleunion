@@ -565,7 +565,7 @@ class ConsentBody(StrictBody):
 
 @app.get("/api/me/settings")
 async def me_settings_get(authorization: str | None = Header(default=None)):
-    from wu_api.user_settings import CONSENT_CURRENT_VERSION, merged_settings
+    from wu_api.user_settings import CONSENT_CURRENT_VERSION, merged_settings, parse_settings_raw
 
     user = await _telegram_user(authorization)
     await _provider().ensure_account(user.id, user.username, user.first_name)
@@ -576,7 +576,7 @@ async def me_settings_get(authorization: str | None = Header(default=None)):
             "select user_settings, consent_version, consent_accepted_at from wu.users where telegram_id = $1",
             user.id,
         )
-    raw = dict(row["user_settings"] or {}) if row else {}
+    raw = parse_settings_raw(row["user_settings"]) if row else {}
     consent_ver = int(row["consent_version"] or 0) if row else 0
     accepted = row["consent_accepted_at"].isoformat() if row and row["consent_accepted_at"] else None
     return {
@@ -590,7 +590,9 @@ async def me_settings_get(authorization: str | None = Header(default=None)):
 
 @app.patch("/api/me/settings")
 async def me_settings_patch(body: UserSettingsPatch, authorization: str | None = Header(default=None)):
-    from wu_api.user_settings import merged_settings, patch_settings
+    import json
+
+    from wu_api.user_settings import merged_settings, patch_settings, parse_settings_raw
 
     user = await _telegram_user(authorization)
     await _provider().ensure_account(user.id, user.username, user.first_name)
@@ -601,14 +603,14 @@ async def me_settings_patch(body: UserSettingsPatch, authorization: str | None =
         raise HTTPException(400, "Пустой запрос")
     async with state.pool.acquire() as c:
         row = await c.fetchrow("select user_settings from wu.users where telegram_id = $1", user.id)
-        raw = dict(row["user_settings"] or {}) if row else {}
+        raw = parse_settings_raw(row["user_settings"]) if row else {}
         next_settings = patch_settings(raw, patch)
         await c.execute(
             "update wu.users set user_settings = $2::jsonb where telegram_id = $1",
             user.id,
-            next_settings,
+            json.dumps(next_settings),
         )
-    return {"settings": next_settings}
+    return {"settings": merged_settings(next_settings)}
 
 
 @app.post("/api/consent")
@@ -970,7 +972,9 @@ async def get_me(authorization: str | None = Header(default=None)):
     completed = bool(row and row["onboarding_completed_at"])
     ver = int(row["onboarding_version"] or 0) if row else 0
     consent_ver = int(row["consent_version"] or 0) if row else 0
-    raw = dict(row["user_settings"] or {}) if row else {}
+    from wu_api.user_settings import parse_settings_raw
+
+    raw = parse_settings_raw(row["user_settings"]) if row else {}
     v2_ver = int(raw.get("onboardingV2Version") or 0)
     return {
         "onboardingCompleted": completed,
@@ -1009,13 +1013,15 @@ async def onboarding_complete(
     variant = (body.variant if body else None) or ""
     async with state.pool.acquire() as c:
         if variant == "v2":
+            from wu_api.user_settings import parse_settings_raw
+
             row = await c.fetchrow("select user_settings from wu.users where telegram_id = $1", user.id)
-            raw = dict(row["user_settings"] or {}) if row else {}
+            raw = parse_settings_raw(row["user_settings"]) if row else {}
             raw["onboardingV2Version"] = max(int(raw.get("onboardingV2Version") or 0), _ONBOARDING_V2_CUR_VERSION)
             await c.execute(
                 "update wu.users set user_settings = $2::jsonb where telegram_id = $1",
                 user.id,
-                raw,
+                json.dumps(raw),
             )
             log.info("onboarding_v2_completed user=%s", user.id)
         else:

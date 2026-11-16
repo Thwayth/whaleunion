@@ -351,10 +351,6 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
   const [closeTarget, setCloseTarget] = useState(null);
   const tabBtnRefs = useRef({});
 
-  useEffect(() => {
-    tabBtnRefs.current[tab]?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
-  }, [tab]);
-
   const posList = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
   const orderList = filterSymbol ? orders.filter((o) => o.symbol === filterSymbol) : orders;
   const orderHist = history.filter((h) =>

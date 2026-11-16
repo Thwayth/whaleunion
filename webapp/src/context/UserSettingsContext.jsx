@@ -3,6 +3,7 @@ import { AUTH_EVENT, isAuthenticated } from "../lib/auth";
 import { fetchMeSettings, patchMeSettings } from "../lib/settingsApi";
 import { readSettingsCache, setHapticsEnabled, writeSettingsCache } from "../lib/settingsRuntime";
 import { getTelegramUser, syncTelegramChromeFromTheme } from "../lib/telegram";
+import { invalidateTerminalTheme } from "../components/terminal/terminalTheme";
 import { loadCloudTheme, persistThemeEverywhere, readLocalTheme, writeLocalTheme } from "../lib/themeStorage";
 
 const DEFAULTS = {
@@ -19,6 +20,7 @@ function applyTheme(theme) {
   const t = theme === "mono" ? "mono" : "ocean";
   const root = document.querySelector(".app");
   if (root) root.setAttribute("data-theme", t);
+  invalidateTerminalTheme();
   requestAnimationFrame(() => syncTelegramChromeFromTheme());
 }
 
@@ -103,6 +105,8 @@ export function UserSettingsProvider({ children, enabled }) {
           }
         }
       }
+      const themeOnly = Object.keys(patch).length === 1 && "theme" in patch;
+      if (themeOnly) return;
       throw lastErr;
     },
     [settings],

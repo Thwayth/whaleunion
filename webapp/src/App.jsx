@@ -9,7 +9,8 @@ import { fetchMe } from "./lib/onboardingApi.js";
 import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
 import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
-import { AUTH_EVENT, getAuthHeader, isAuthenticated } from "./lib/auth";
+import { AUTH_EVENT, getAuthHeader, isAuthenticated, isTelegram } from "./lib/auth";
+import MiniAppSplash from "./screens/MiniAppSplash";
 import { startActivityTracker, trackNav } from "./lib/activityTracker";
 import { haptic, syncTelegramChromeFromTheme } from "./lib/telegram";
 import { rememberScroll, releaseBodyScrollLock, restoreScroll, scrollAppToTop } from "./lib/scrollChrome";
@@ -148,7 +149,7 @@ function Shell() {
   const notify = useCallback((text) => {
     clearTimeout(timer.current);
     setToast({ id: Date.now(), text });
-    timer.current = setTimeout(() => setToast(null), 2400);
+    timer.current = setTimeout(() => setToast(null), 2000);
   }, []);
 
   const closeOnboarding = useCallback(() => {
@@ -380,25 +381,24 @@ function Shell() {
 }
 
 function AuthGate({ children }) {
-  const [ready, setReady] = useState(false);
-  const [authed, setAuthed] = useState(false);
+  const [authed, setAuthed] = useState(() => isAuthenticated());
+  const [ready, setReady] = useState(() => !isTelegram() || isAuthenticated());
 
   useEffect(() => {
-    const sync = () => setAuthed(isAuthenticated());
+    const sync = () => {
+      setAuthed(isAuthenticated());
+      setReady(true);
+    };
     sync();
-    setReady(true);
     window.addEventListener(AUTH_EVENT, sync);
     return () => window.removeEventListener(AUTH_EVENT, sync);
   }, []);
 
-  if (!ready) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-ink px-5 text-sm text-slate-400">
-        Загрузка WhaleUnion…
-      </div>
-    );
+  if (!ready) return <MiniAppSplash />;
+  if (!authed) {
+    if (isTelegram()) return <MiniAppSplash label="Авторизация…" />;
+    return <LoginScreen />;
   }
-  if (!authed) return <LoginScreen />;
   return children;
 }
 

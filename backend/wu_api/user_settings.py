@@ -3,8 +3,23 @@
 from __future__ import annotations
 
 import os
+import json
 from copy import deepcopy
 from typing import Any
+
+
+def parse_settings_raw(raw: Any) -> dict:
+    if raw is None:
+        return {}
+    if isinstance(raw, dict):
+        return dict(raw)
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+            return dict(parsed) if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+    return {}
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "theme": "ocean",
