@@ -31,9 +31,14 @@ export default function BotStatus({
           </button>
         ) : null}
         {statusKey === "waiting" ? (
-          <button type="button" className="btn btn-pri grow" onClick={onOpenBot}>
-            Открыть бота
-          </button>
+          <>
+            <button type="button" className="btn btn-pri grow" disabled title="Дождитесь завершения сессии">
+              Авто-выбор недоступен
+            </button>
+            <button type="button" className="btn btn-sec plain" style={{ fontWeight: 700 }} onClick={onOpenBot}>
+              Сетапы
+            </button>
+          </>
         ) : null}
         {statusKey === "stopped" ? (
           <>

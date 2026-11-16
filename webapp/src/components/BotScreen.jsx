@@ -9,7 +9,7 @@ import {
   clearSession,
 } from "../lib/simSession";
 import { fetchBotHistory } from "../lib/botApi";
-import { useBotStatus, useBotStatusRetain } from "../context/BotStatusContext";
+import { useBotStatus, useBotStatusControls, useBotStatusRetain } from "../context/BotStatusContext";
 import { hydrateBotSession, resolveBotStatus, statusMeta } from "../lib/botStatusCore";
 import BotStatus from "./kit/BotStatus";
 import { humanError } from "../lib/humanError";
@@ -95,7 +95,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const [actionError, setActionError] = useState("");
   const [loadState, setLoadState] = useState("loading");
   const loadGen = useRef(0);
-  const [session, setSession] = useState(() => hydrateBotSession());
+  const { session, setSession, refreshServer: refreshServerCtx, syncLocalSession } = useBotStatusControls();
   const [history, setHistory] = useState([]);
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
   const [finishedId, setFinishedId] = useState(null);
@@ -110,6 +110,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const botCtx = useBotStatus(bal, actionError);
   const now = botCtx.now;
   const serverActive = botCtx.serverActive;
+  const refreshServer = botCtx.refreshServer || refreshServerCtx;
   const view = replaySession(session, now);
   const picked = session?.position || null;
   const running = view.running;
@@ -151,7 +152,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   useEffect(() => {
     loadSetupsOnce(false);
     loadHistory();
-    botCtx.refreshServer();
+    refreshServer();
   }, []);
 
   useEffect(() => {
@@ -178,7 +179,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       try {
         await onFinish?.(picked.sessionId || String(picked.openedAt), pnl, picked.margin, meta);
         loadHistory();
-        botCtx.refreshServer();
+        refreshServer();
       } catch (e) {
         if (e?.status !== 409) {
           setActionError(humanError(e, "Не удалось завершить сессию"));
@@ -209,14 +210,14 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     try {
       await onStart?.(marginLocked, sessionIdLocked);
       position.serverStarted = true;
-      botCtx.refreshServer();
-      botCtx.syncLocalSession();
+      refreshServer();
+      syncLocalSession();
       setActionError("");
       loadHistory();
     } catch (e) {
       if (e.code === "active_session" || (e.status === 409 && e.code !== "WU402")) {
         setActionError(e.message || "Уже есть активная сессия");
-        botCtx.refreshServer();
+        refreshServer();
       } else if (e.network) {
         setActionError("Сервер не ответил. Подождите 2–3 секунды и нажмите снова.");
       } else {
@@ -229,7 +230,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     const next = { position };
     saveSession(next);
     setSession(next);
-    botCtx.syncLocalSession();
+    syncLocalSession();
     startLock.current = false;
     setStarting(false);
   };
@@ -239,7 +240,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
     const next = { ...session, stoppedAt: Date.now() };
     saveSession(next);
     setSession(next);
-    botCtx.syncLocalSession();
+    syncLocalSession();
   };
 
   const wins = history.filter((h) => Number(h.pnl) > 0).length;

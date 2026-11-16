@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { KitTradeRow } from "../components/kit/trades";
+import { fetchReferralLink } from "../lib/referralShare";
+import { shareTradeInTelegram } from "../lib/shareTrade";
 import BotScreen from "../components/BotScreen";
 import ListingInfoSheet from "../components/ListingInfoSheet";
 import Skeleton from "../components/Skeleton";
@@ -23,7 +26,7 @@ import BotStatus from "../components/kit/BotStatus";
 import { getAuthHeader } from "../lib/auth";
 import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
 import { useConnections } from "../state/connection";
-import { money, pct, signed, tradeTime, duration } from "../lib/format";
+import { money, pct, signed, duration } from "../lib/format";
 import { formatUsd, listingRate, listingStep } from "../lib/listingRate";
 import { useMexcMarkets } from "../hooks/useMexcMarkets";
 
@@ -61,41 +64,6 @@ function priceStr(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return "—";
   return n.toLocaleString("ru-RU", { maximumFractionDigits: n < 1 ? 4 : 2 });
-}
-
-function KitTradeRow({ t }) {
-  const symbol = String(t.symbol || t.asset || "—").replace(/USDT$/i, "");
-  const long = String(t.side || "").toUpperCase() === "LONG";
-  const pnl = Number(t.pnl) || 0;
-  const sideClass = long ? "up" : "dn";
-  const pnlClass = pnl >= 0 ? "up" : "dn";
-  return (
-    <div className="card tight row" style={{ gap: 10 }}>
-      <span className="coin" style={{ width: 38, height: 38 }}>
-        <AssetIcon symbol={symbol} size={38} />
-      </span>
-      <div className="grow">
-        <div className="b ellipsis">
-          {symbol}
-          <span className="mu" style={{ fontWeight: 600 }}>
-            USDT
-          </span>
-        </div>
-        <div className="row gap6" style={{ marginTop: 3 }}>
-          <span className={`chip ${sideClass}`}>
-            {long ? "LONG" : "SHORT"} {t.leverage}×
-          </span>
-          <span className="lbl num ellipsis">
-            {priceStr(t.entry)} → {priceStr(t.exit)}
-          </span>
-        </div>
-      </div>
-      <div className="num" style={{ textAlign: "right", flex: "none" }}>
-        <div className={`xb ${pnlClass}`}>{signed(pnl)}</div>
-        <div className="lbl t11">{t.closedAt ? tradeTime(t.closedAt) : ""}</div>
-      </div>
-    </div>
-  );
 }
 
 export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
@@ -257,7 +225,14 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     setBotOpen(true);
   };
 
-  const { syncLocalSession, refreshServer } = bot;
+  const shareTrade = useCallback(async (t) => {
+    haptic("light");
+    const link = await fetchReferralLink();
+    shareTradeInTelegram(t, link || undefined);
+  }, []);
+
+  const { syncLocalSession, refreshServer, session: botSession } = bot;
+  const picked = botSession?.position;
   useEffect(() => {
     if (botOpen) return;
     syncLocalSession();
@@ -489,7 +464,11 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                 </span>
                 <div className="grow">
                   <div className="b t16">Торговый бот</div>
-                  <div className="lbl">Автосделки по вашему балансу</div>
+                  <div className="lbl">
+                    {bot.running && picked
+                      ? `${picked.symbol} ${String(picked.side || "").toUpperCase()} ${picked.leverage}×`
+                      : "Автосделки по вашему балансу"}
+                  </div>
                 </div>
                 <BotStatus variant="chip" statusKey={bot.key} meta={bot.meta} running={bot.running} left={bot.left} />
               </div>
@@ -650,7 +629,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               {visibleTrades.length ? (
                 <div className="col gap8">
                   {visibleTrades.map((t, i) => (
-                    <KitTradeRow key={t.id || i} t={t} />
+                    <KitTradeRow key={t.id || i} t={t} onShare={shareTrade} />
                   ))}
                 </div>
               ) : (

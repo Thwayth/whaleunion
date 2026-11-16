@@ -24,6 +24,10 @@ export function BotStatusProvider({ children }) {
     return () => setRetainCount((n) => Math.max(0, n - 1));
   }, []);
 
+  const setSessionExplicit = useCallback((next) => {
+    setSession(next);
+  }, []);
+
   const syncLocalSession = useCallback(() => {
     setSession((prev) => {
       const next = hydrateBotSession();
@@ -77,8 +81,9 @@ export function BotStatusProvider({ children }) {
       now,
       refreshServer,
       syncLocalSession,
+      setSession: setSessionExplicit,
     }),
-    [retain, serverActive, session, now, refreshServer, syncLocalSession],
+    [retain, serverActive, session, now, refreshServer, syncLocalSession, setSessionExplicit],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -87,7 +92,21 @@ export function BotStatusProvider({ children }) {
 export function useBotStatusRetain() {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useBotStatusRetain вне BotStatusProvider");
-  useEffect(() => ctx.retain(), [ctx]);
+  const retain = ctx.retain;
+  useEffect(() => retain(), [retain]);
+}
+
+export function useBotStatusControls() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useBotStatusControls вне BotStatusProvider");
+  return {
+    session: ctx.session,
+    setSession: ctx.setSession,
+    now: ctx.now,
+    serverActive: ctx.serverActive,
+    refreshServer: ctx.refreshServer,
+    syncLocalSession: ctx.syncLocalSession,
+  };
 }
 
 export function useBotStatus(balance, actionError = "") {
@@ -106,6 +125,7 @@ export function useBotStatus(balance, actionError = "") {
     ...resolved,
     meta,
     view,
+    session: ctx.session,
     serverActive: ctx.serverActive,
     now: ctx.now,
     refreshServer: ctx.refreshServer,

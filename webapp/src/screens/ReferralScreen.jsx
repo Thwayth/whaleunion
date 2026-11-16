@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { KitPageHeader, KitScreen } from "../components/kit/layout";
 import { getAuthHeader } from "../lib/auth";
-import { copyText, hapticSuccess, openTelegramLink } from "../lib/telegram";
+import { inviteViaTelegram } from "../lib/referralShare";
+import { copyText, hapticSuccess } from "../lib/telegram";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot").replace(/^@/, "");
@@ -48,14 +49,7 @@ export default function ReferralScreen({ notify, onBack }) {
 
   const invite = () => {
     if (!data?.link) return;
-    const tg = window.Telegram?.WebApp;
-    if (tg?.shareMessage) {
-      tg.shareMessage(data.link);
-    } else if (tg?.openTelegramLink) {
-      openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(data.link)}`);
-    } else {
-      copy();
-    }
+    inviteViaTelegram(data.link);
   };
 
   if (loading) {

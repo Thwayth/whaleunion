@@ -14,7 +14,7 @@ function priceStr(v) {
   return n.toLocaleString("ru-RU", { maximumFractionDigits: n < 1 ? 4 : 2 });
 }
 
-export function KitTradeRow({ t }) {
+export function KitTradeRow({ t, onShare }) {
   const symbol = String(t.symbol || t.asset || "—").replace(/USDT$/i, "");
   const long = String(t.side || "").toUpperCase() === "LONG";
   const pnl = Number(t.pnl) || 0;
@@ -41,9 +41,18 @@ export function KitTradeRow({ t }) {
           </span>
         </div>
       </div>
-      <div className="num" style={{ textAlign: "right", flex: "none" }}>
+      <div className="col" style={{ textAlign: "right", flex: "none", gap: 4, alignItems: "flex-end" }}>
         <div className={`xb ${pnlClass}`}>{signed(pnl)}</div>
-        <div className="lbl t11">{t.closedAt ? tradeTime(t.closedAt) : ""}</div>
+        <div className="row gap6" style={{ alignItems: "center" }}>
+          {onShare ? (
+            <button type="button" className="ib bare" aria-label="Поделиться" onClick={() => onShare(t)} style={{ width: 28, height: 28 }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
+              </svg>
+            </button>
+          ) : null}
+          <span className="lbl t11">{t.closedAt ? tradeTime(t.closedAt) : ""}</span>
+        </div>
       </div>
     </div>
   );
@@ -56,6 +65,7 @@ export function KitTradesBlock({
   limit = 3,
   onShowAll,
   showAllLabel,
+  onShare,
 }) {
   const [filter, setFilter] = useState("all");
   const safe = Array.isArray(trades) ? trades : [];
@@ -82,7 +92,7 @@ export function KitTradesBlock({
       {visible.length ? (
         <div className="col gap8">
           {visible.map((t, i) => (
-            <KitTradeRow key={t.id || i} t={t} />
+            <KitTradeRow key={t.id || i} t={t} onShare={onShare} />
           ))}
         </div>
       ) : (

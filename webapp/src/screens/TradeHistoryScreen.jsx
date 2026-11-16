@@ -1,4 +1,7 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { fetchReferralLink } from "../lib/referralShare";
+import { shareTradeInTelegram } from "../lib/shareTrade";
+import { haptic } from "../lib/telegram";
 import { KitScreen, KitTopBar } from "../components/kit/layout";
 import { KitTradeRow } from "../components/kit/trades";
 import { signed } from "../lib/format";
@@ -27,6 +30,11 @@ export default function TradeHistoryScreen({ closeScreen }) {
     return trades;
   }, [trades, filter]);
   const visible = list.slice(0, shown);
+  const shareTrade = useCallback(async (t) => {
+    haptic("light");
+    const link = await fetchReferralLink();
+    shareTradeInTelegram(t, link || undefined);
+  }, []);
 
   return (
     <KitScreen noNav>
@@ -55,7 +63,7 @@ export default function TradeHistoryScreen({ closeScreen }) {
       {visible.length ? (
         <div className="col gap8">
           {visible.map((t, i) => (
-            <KitTradeRow key={t.id || i} t={t} />
+            <KitTradeRow key={t.id || i} t={t} onShare={shareTrade} />
           ))}
         </div>
       ) : (

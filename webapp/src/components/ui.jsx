@@ -25,33 +25,24 @@ export function ScreenHeader({ title, subtitle, onBack, right }) {
   );
 }
 
-/** Сегментированный переключатель. options: [{ id, label, tone? }] */
+/** Сегментированный переключатель. Kit: `.seg` + `--seg-on` (без Tailwind bg-white). */
 export function Segmented({ options, value, onChange, size = "md" }) {
-  const pad = size === "lg" ? "py-2.5 text-sm" : "py-1.5 text-xs";
+  const sm = size !== "lg";
   return (
-    <div className="grid rounded-xl bg-ink p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div className={sm ? "seg sm" : "seg"} role="tablist">
       {options.map((o) => {
         const active = o.id === value;
-        const activeTone =
-          o.tone === "up"
-            ? "bg-up text-ink"
-            : o.tone === "down"
-            ? "bg-down text-white"
-            : "bg-card text-white shadow";
+        let extra = "";
+        if (!active && o.tone === "up") extra = " up";
+        if (!active && o.tone === "down") extra = " dn";
         return (
           <button
             key={o.id}
             type="button"
+            role="tab"
+            aria-selected={active}
+            className={active ? "on" : extra.trim() || undefined}
             onClick={() => onChange(o.id)}
-            className={`rounded-lg font-semibold transition duration-200 ${pad} ${
-              active
-                ? activeTone
-                : o.tone === "down"
-                  ? "border border-down/35 text-down/90 hover:bg-down/10"
-                  : o.tone === "up"
-                    ? "text-up/70 hover:text-up"
-                    : "text-slate-500 hover:text-slate-300"
-            }`}
           >
             {o.label}
           </button>

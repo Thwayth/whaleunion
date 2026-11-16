@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchReferralLink } from "../lib/referralShare";
+import { shareTradeInTelegram } from "../lib/shareTrade";
+import { haptic } from "../lib/telegram";
 import { IconEye, IconEyeOff } from "../components/Icons";
 import { BalanceBig, KitPageHeader, KitScreen } from "../components/kit/layout";
 import { KitTradesBlock } from "../components/kit/trades";
 import { checkServerAdmin } from "../lib/admin";
-import { haptic } from "../lib/telegram";
 import { usePaper } from "../paper/PaperContext";
 import { BuySheet, SwapSheet } from "../paper/sheets";
 import { closedTradesFromHistory } from "../lib/tradeHistory";
@@ -75,6 +77,11 @@ export default function AssetsScreen({ openScreen, notify }) {
 
   const cash = holdings?.USDT ?? 0;
   const trades = useMemo(() => closedTradesFromHistory(paper.history, 300), [paper.history]);
+  const shareTrade = useCallback(async (t) => {
+    haptic("light");
+    const link = await fetchReferralLink();
+    shareTradeInTelegram(t, link || undefined);
+  }, []);
   const listed = useMemo(() => {
     const q = query.trim().toUpperCase();
     return rows.filter((r) => {
@@ -205,7 +212,14 @@ export default function AssetsScreen({ openScreen, notify }) {
           ))}
         </div>
 
-        <KitTradesBlock trades={trades} title="История сделок" limit={4} onShowAll={() => openScreen("history")} showAllLabel="Посмотреть все сделки" />
+        <KitTradesBlock
+          trades={trades}
+          title="История сделок"
+          limit={4}
+          onShowAll={() => openScreen("history")}
+          showAllLabel="Посмотреть все сделки"
+          onShare={shareTrade}
+        />
 
         {admin ? (
           <button type="button" className="btn btn-sec btn-block" onClick={() => openScreen("admin")}>
