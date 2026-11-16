@@ -212,7 +212,7 @@ export default function OceanOnboarding({
                 {ONBOARDING_SLIDES.map((_, i) => (
                   <span
                     key={i}
-                    className={`h-2 w-2 rounded-full transition-colors duration-150 ${i === step ? "bg-accent shadow-[var(--glow)]" : "bg-slate-600/80"}`}
+                    className={`h-2 w-2 rounded-full transition-colors duration-150 ${i === step ? "bg-accent shadow-[0_0_8px_rgba(59,130,246,0.6)]" : "bg-slate-600/80"}`}
                   />
                 ))}
               </div>

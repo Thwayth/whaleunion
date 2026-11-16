@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Field, ScreenHeader } from "../components/ui";
 import { unitPrice } from "../data/markets";
 import { ingestSingleSpike } from "../lib/admin";
@@ -80,11 +80,6 @@ export default function AdminScreen({ onBack, notify }) {
   const [treasuryMeta, setTreasuryMeta] = useState({});
   const [gateway, setGateway] = useState(null);
   const [treasuryBusy, setTreasuryBusy] = useState(false);
-  const [liveOn, setLiveOn] = useState(false);
-  const [liveAll, setLiveAll] = useState(false);
-  const [liveItems, setLiveItems] = useState([]);
-  const [liveError, setLiveError] = useState("");
-  const liveAfterRef = useRef(0);
 
   const loadTreasury = useCallback(async () => {
     try {
@@ -107,52 +102,6 @@ export default function AdminScreen({ onBack, notify }) {
   useEffect(() => {
     loadTreasury();
   }, [loadTreasury]);
-
-  useEffect(() => {
-    if (!liveOn) return undefined;
-    let cancelled = false;
-    liveAfterRef.current = 0;
-    setLiveItems([]);
-
-    const pull = async () => {
-      const authorization = getAuthHeader();
-      if (!authorization) {
-        setLiveError("Нет авторизации");
-        return;
-      }
-      const tid = userId.trim();
-      if (!liveAll && !/^\d{5,15}$/.test(tid)) {
-        setLiveError("Введите Telegram ID или включите «Все»");
-        return;
-      }
-      setLiveError("");
-      const q = new URLSearchParams({ afterId: String(liveAfterRef.current), limit: "60" });
-      if (!liveAll) q.set("telegramId", tid);
-      try {
-        const res = await fetch(`${API}/api/admin/activity?${q}`, {
-          headers: { Authorization: authorization },
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setLiveError(typeof data.detail === "string" ? data.detail : data.error?.message || `Ошибка ${res.status}`);
-          return;
-        }
-        const items = Array.isArray(data.items) ? data.items : [];
-        if (cancelled || !items.length) return;
-        liveAfterRef.current = items[items.length - 1].id;
-        setLiveItems((prev) => [...items.slice().reverse(), ...prev].slice(0, 200));
-      } catch {
-        if (!cancelled) setLiveError("Нет связи с сервером");
-      }
-    };
-
-    pull();
-    const id = setInterval(pull, 1500);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [liveOn, liveAll, userId]);
 
   const saveTreasury = async () => {
     setTreasuryBusy(true);
@@ -390,57 +339,6 @@ export default function AdminScreen({ onBack, notify }) {
           />
           <Button onClick={slide}>Пролить на 0.7 сек</Button>
           {spikeStatus ? <p className="text-center text-xs text-accent-soft">{spikeStatus}</p> : null}
-        </section>
-
-        <section className="wu-card space-y-3 p-4" data-wu-no-track>
-          <h2 className="text-sm font-semibold text-white">Live: действия пользователя</h2>
-          <p className="text-[11px] leading-relaxed text-slate-400">
-            В реальном времени: экраны и клики (UI) + ордера, кошелёк, бот (API). Укажите Telegram ID ниже
-            или смотрите всех сразу.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant={liveOn ? "secondary" : undefined}
-              onClick={() => setLiveOn((v) => !v)}
-            >
-              {liveOn ? "Стоп live" : "Старт live"}
-            </Button>
-            <Button variant="secondary" onClick={() => setLiveAll((v) => !v)}>
-              {liveAll ? "Только ID" : "Все пользователи"}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                liveAfterRef.current = 0;
-                setLiveItems([]);
-              }}
-            >
-              Очистить ленту
-            </Button>
-          </div>
-          {liveError ? <p className="text-xs text-amber-200/90">{liveError}</p> : null}
-          <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-ink/60 p-2">
-            {!liveItems.length ? (
-              <p className="px-1 py-3 text-center text-[11px] text-slate-500">
-                {liveOn ? "Ждём события…" : "Нажмите «Старт live»"}
-              </p>
-            ) : (
-              liveItems.map((ev) => (
-                <div key={ev.id} className="rounded-lg bg-card/80 px-2.5 py-1.5 text-[11px] leading-snug">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-100">{ev.label || ev.kind}</span>
-                    <span className="shrink-0 text-[10px] text-slate-500">
-                      {ev.source === "ui" ? "UI" : "API"} · {String(ev.telegramId)}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[10px] text-slate-500">
-                    {ev.at ? new Date(ev.at).toLocaleTimeString("ru-RU") : ""}
-                    {ev.path ? ` · ${ev.path}` : ""}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
         </section>
 
         <section className="wu-card space-y-3 p-4">

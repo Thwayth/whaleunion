@@ -14,7 +14,7 @@ import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const CLOSE_PCTS = [25, 50, 75, 100];
 
-function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, kitUi = false }) {
+function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice }) {
   const maxQty = positionQty(position);
   const mark = markPrice > 0 ? markPrice : positionPnl(position).mark;
   const [pct, setPct] = useState(100);
@@ -40,12 +40,8 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
   const showEstGross = closeQty > 0 && Math.abs(estGross - estPnl) >= 0.05;
 
   return (
-    <div
-      className={kitUi ? "tsheet show" : "fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className={kitUi ? "panel" : "w-full max-w-sm rounded-xl border border-line/60 bg-card p-4 shadow-xl"}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
+      <div className="w-full max-w-sm rounded-xl border border-line/60 bg-card p-4 shadow-xl">
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-white">Закрыть {position.symbol}</h3>
@@ -62,7 +58,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
         </div>
 
         {!qtyMode ? (
-          <div className={kitUi ? "lev-presets mt-3" : "mt-3 grid grid-cols-4 gap-1"}>
+          <div className="mt-3 grid grid-cols-4 gap-1">
             {CLOSE_PCTS.map((p) => (
               <button
                 key={p}
@@ -71,15 +67,9 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
                   haptic("light");
                   setPct(p);
                 }}
-                className={
-                  kitUi
-                    ? pct === p
-                      ? "on"
-                      : ""
-                    : `rounded-md py-2 text-[11px] font-semibold ${
-                        pct === p ? "bg-accent text-white" : "bg-ink text-slate-400"
-                      }`
-                }
+                className={`rounded-md py-2 text-[11px] font-semibold ${
+                  pct === p ? "bg-accent text-white" : "bg-ink text-slate-400"
+                }`}
               >
                 {p}%
               </button>
@@ -343,13 +333,17 @@ function formatOrderHistLine(h) {
   return parts.join(" · ");
 }
 
-export default function BottomDock({ notify, filterSymbol, activeTab, onTabChange, kitUi = false }) {
+export default function BottomDock({ notify, filterSymbol, activeTab, onTabChange }) {
   const { positions, orders, history, holdings, now, run, busy } = usePaper();
   const [tabInternal, setTabInternal] = useState("positions");
   const tab = activeTab ?? tabInternal;
   const setTab = onTabChange ?? setTabInternal;
   const [closeTarget, setCloseTarget] = useState(null);
   const tabBtnRefs = useRef({});
+
+  useEffect(() => {
+    tabBtnRefs.current[tab]?.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
+  }, [tab]);
 
   const posList = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
   const orderList = filterSymbol ? orders.filter((o) => o.symbol === filterSymbol) : orders;
@@ -450,9 +444,9 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
   const assets = Object.entries(holdings).filter(([, v]) => Math.abs(v) > 1e-8).sort((a, b) => b[1] - a[1]);
 
   return (
-    <section className={`mt-3 border-t border-line/50 ${kitUi ? "" : "bg-card/30"}`} style={{ ...terminalBorderStyle, borderTopWidth: 1 }}>
+    <section className="mt-3 border-t border-line/50 bg-card/30" style={{ ...terminalBorderStyle, borderTopWidth: 1 }}>
       <div className="relative border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
-        <div className={kitUi ? "term-tabs sm" : "flex overflow-x-auto scrollbar-none"}>
+        <div className="flex overflow-x-auto scrollbar-none">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -464,15 +458,9 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
               haptic("light");
               setTab(t.id);
             }}
-            className={
-              kitUi
-                ? tab === t.id
-                  ? "on"
-                  : ""
-                : `shrink-0 px-3 py-2.5 text-[11px] font-semibold ${
-                    tab === t.id ? "border-b-2 border-accent text-white" : "text-slate-500"
-                  }`
-            }
+            className={`shrink-0 px-3 py-2.5 text-[11px] font-semibold ${
+              tab === t.id ? "border-b-2 border-accent text-white" : "text-slate-500"
+            }`}
           >
             {t.label}
             {t.id === "positions" && posList.length > 0 ? ` (${posList.length})` : ""}
@@ -607,7 +595,6 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
 
       {closeTarget && (
         <ClosePositionDialog
-          kitUi={kitUi}
           position={closeTarget}
           markPrice={(() => {
             const u = liveUnitPrice(closeTarget.base);

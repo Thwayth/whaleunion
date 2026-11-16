@@ -33,7 +33,7 @@
   --glow-up: 0 8px 22px rgba(52,211,153,.30);
   --glow-dn: 0 8px 22px rgba(251,106,122,.30);
 
-  --seg-on: var(--ac);  --seg-on-tx: var(--on-ac);
+  --seg-on: #4C8DFF;  --seg-on-tx: #FFFFFF;
   --nav-on-bg: rgba(76,141,255,.16);  --nav-on-ic: #4C8DFF;
   --nav-bg: rgba(6,10,18,.92);
   --avatar: linear-gradient(135deg, #4C8DFF, #152033);

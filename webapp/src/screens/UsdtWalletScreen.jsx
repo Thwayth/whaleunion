@@ -2,8 +2,6 @@
 // Здесь только то, что реально пришло на адрес платформы.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useCachedQuery } from "../hooks/useCachedQuery";
-import AsyncCrossfade from "../components/motion/AsyncCrossfade";
 import QRCode from "qrcode";
 import { IconAlert, IconArrowDown, IconArrowUp, IconCheck, IconClock, IconCopy, IconRefresh, IconShield } from "../components/Icons";
 import { Button, Field, Notice, Segmented } from "../components/ui";
@@ -42,42 +40,27 @@ const STATUS = {
 // ---------------------------------------------------------------- данные
 
 function useWallet() {
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
+  const [state, setState] = useState({ status: "loading", data: null, error: null, items: [], total: 0 });
 
-  const fetchOverview = useCallback(async () => {
-    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15_000));
-    return Promise.race([walletApi.overview(0, PAGE), timeout]);
+  const load = useCallback(async () => {
+    try {
+      const data = await walletApi.overview(0, PAGE);
+      setState({ status: "ready", data, error: null, items: data.history.items, total: data.history.total });
+    } catch (e) {
+      setState((s) => ({ ...s, status: s.data ? "ready" : "error", error: e.message }));
+    }
   }, []);
 
-  const { data, loading, error, refresh, hasCache } = useCachedQuery("wallet:overview", fetchOverview);
+  const loadMore = useCallback(async () => {
+    const data = await walletApi.overview(state.items.length, PAGE);
+    setState((s) => ({ ...s, items: [...s.items, ...data.history.items], total: data.history.total }));
+  }, [state.items.length]);
 
   useEffect(() => {
-    if (!data) return;
-    setItems(data.history?.items || []);
-    setTotal(data.history?.total || 0);
-  }, [data]);
+    load();
+  }, [load]);
 
-  const loadMore = useCallback(async () => {
-    const more = await walletApi.overview(items.length, PAGE);
-    setItems((prev) => [...prev, ...(more.history?.items || [])]);
-    setTotal(more.history?.total || 0);
-  }, [items.length]);
-
-  const status = error && !data ? "error" : data ? "ready" : "loading";
-  const errMsg = error?.message === "timeout" ? "timeout" : error?.message;
-
-  return {
-    status,
-    data,
-    error: errMsg,
-    items,
-    total,
-    reload: refresh,
-    loadMore,
-    loading: loading && !hasCache,
-    ready: Boolean(data),
-  };
+  return { ...state, reload: load, loadMore };
 }
 
 // ---------------------------------------------------------------- мелкие элементы
@@ -100,7 +83,7 @@ function CopyRow({ label, value, display, mono = true, notify }) {
         <span className="block text-[11px] text-slate-500">{label}</span>
         <span className={`block break-all text-[15px] text-white ${mono ? "font-mono" : "font-semibold"}`}>{display ?? value}</span>
       </span>
-      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${done ? "bg-up/15 text-up" : "bg-[var(--ac-soft)] text-[var(--ac)]"}`}>
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${done ? "bg-up/15 text-up" : "bg-accent/10 text-accent-soft"}`}>
         {done ? <IconCheck size={16} /> : <IconCopy size={16} />}
       </span>
     </button>
@@ -215,7 +198,7 @@ function DepositInvoice({ invoice, onUpdate, onClose, notify }) {
 
   return (
     <>
-      <div className="rounded-2xl border border-[var(--ac-line)] bg-[var(--ac-soft)] p-4 text-center">
+      <div className="rounded-2xl border border-accent/30 bg-accent/[0.07] p-4 text-center">
         <div className="text-xs text-slate-400">Переведите ровно</div>
         <div className="mt-1 text-[28px] font-semibold tracking-tight text-white">
           {usdt(invoice.amount)} <span className="text-base text-slate-400">USDT</span>
@@ -385,13 +368,12 @@ function GatewayDeposit({ open, onClose, notify, resumeId }) {
             </div>
           </div>
         ) : null}
-        <button
-          type="button"
-          className="btn btn-pri btn-block"
+        <Button
+          className="w-full bg-[#d7ebe3] text-ink hover:bg-[#d7ebe3]"
           onClick={() => invoice.address && copyText(invoice.address).then(() => notify("Адрес скопирован"))}
         >
           Скопировать адрес
-        </button>
+        </Button>
         <p className="text-center text-[12px] leading-relaxed text-slate-500">
           На спот зачислим {usdt(invoice.amount)} USDT. Вам на казну уйдёт XMR после обмена. Не отправляйте с биржи, если она режет memo.
         </p>
@@ -507,9 +489,9 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
           {info?.address || "—"}
         </div>
       </div>
-      <button type="button" className="btn btn-pri btn-block" onClick={() => info?.address && copyText(info.address).then(() => notify("Адрес скопирован"))}>
+      <Button className="w-full bg-[#d7ebe3] text-ink hover:bg-[#d7ebe3]" onClick={() => info?.address && copyText(info.address).then(() => notify("Адрес скопирован"))}>
         Скопировать адрес
-      </button>
+      </Button>
       <p className="text-center text-[12px] leading-relaxed text-slate-500">
         {manual
           ? `Отправьте ${NETWORKS[net]?.asset || net} на этот адрес и пришлите TXID ниже. Сумма зачислится в USDT по курсу после подтверждения сети.`
@@ -646,15 +628,14 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
         </>
       ) : (
         <>
-          <div className="card tight between" style={{ padding: "12px 14px" }}>
-            <span className="lbl">Доступно</span>
-            <span className="h num t16">{usdt(info?.balance?.available)} USDT</span>
+          <div className="flex items-center justify-between rounded-xl border border-line bg-ink px-3.5 py-3">
+            <span className="text-xs text-slate-400">Доступно</span>
+            <span className="text-[15px] font-semibold text-white">{usdt(info?.balance?.available)} USDT</span>
           </div>
           <div>
-            <div className="lbl b" style={{ marginBottom: 8 }}>
-              Сеть получателя
-            </div>
-            <KitSeg
+            <div className="mb-1.5 text-xs font-medium text-slate-400">Сеть получателя</div>
+            <Segmented
+              size="lg"
               value={net}
               onChange={(v) => {
                 setNet(v);
@@ -678,7 +659,7 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
               <button
                 type="button"
                 onClick={() => setAmount(String(info?.balance?.available ?? ""))}
-                className="shrink-0 rounded-lg bg-[var(--ac-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--ac)]"
+                className="shrink-0 rounded-lg bg-accent/10 px-2.5 py-1 text-xs font-semibold text-accent-soft"
               >
                 Макс
               </button>
@@ -698,9 +679,9 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
             }}
             error={addrProblem}
           />
-          <button type="button" className="btn btn-pri btn-block" disabled={!canContinue} onClick={() => setStep("confirm")}>
+          <Button className="w-full" disabled={!canContinue} onClick={() => setStep("confirm")}>
             Продолжить
-          </button>
+          </Button>
           {available < min && (
             <p className="text-center text-[11px] text-slate-500">Минимальная сумма вывода — {usdt(min)} USDT.</p>
           )}
@@ -735,7 +716,7 @@ function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
       >
         <span
           className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
-            isDep ? "bg-up/10 text-up" : "bg-[var(--ac-soft)] text-[var(--ac)]"
+            isDep ? "bg-up/10 text-up" : "bg-accent/10 text-accent-soft"
           }`}
         >
           {isDep ? <IconArrowDown size={17} /> : <IconArrowUp size={17} />}
@@ -765,7 +746,7 @@ function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
           )}
           {it.tx_hash && <span className="mt-0.5 block font-mono text-[11px] text-slate-600">tx {shortHash(it.tx_hash, 8)}</span>}
           {it.reason && <span className="mt-0.5 block text-[11px] text-red-300/80">Причина: {it.reason}</span>}
-          {clickable && <span className="mt-1 block text-[11px]" style={{ color: "var(--ac)" }}>Открыть реквизиты →</span>}
+          {clickable && <span className="mt-1 block text-[11px] text-accent-soft">Открыть реквизиты →</span>}
         </span>
       </Body>
       {!isDep && it.status === "pending" && (
@@ -844,12 +825,12 @@ export default function UsdtWalletScreen({ notify }) {
         {w.status === "loading" && <div className="sk" style={{ height: 180, borderRadius: 20 }} />}
 
         {w.status === "error" && (
-          <div className="card col gap10" style={{ padding: 16, textAlign: "center" }}>
-            <p className="lbl">{w.error === "timeout" ? "Не удалось загрузить · Повторить" : w.error}</p>
-            <button type="button" onClick={w.reload} className="btn btn-sec btn-block">
+          <Notice tone="warn" icon={IconAlert}>
+            {w.error}
+            <button type="button" onClick={w.reload} className="btn btn-sec sm" style={{ marginTop: 8 }}>
               Повторить
             </button>
-          </div>
+          </Notice>
         )}
 
         {w.status === "ready" && (

@@ -7,7 +7,6 @@ export function useMexcBook(pair, kind = "futures") {
   const [depth, setDepth] = useState(null);
   const [trades, setTrades] = useState([]);
   const [live, setLive] = useState(false);
-  const [loadTimedOut, setLoadTimedOut] = useState(false);
 
   const load = useCallback(async () => {
     if (!pair?.base) return;
@@ -43,23 +42,12 @@ export function useMexcBook(pair, kind = "futures") {
   }, [pair?.base, pair?.contractBase, kind]);
 
   useEffect(() => {
-    setLoadTimedOut(false);
-    setDepth(null);
-    setTrades([]);
     load();
     const id = setInterval(load, 1500);
-    const to = setTimeout(() => setLoadTimedOut(true), 15_000);
-    return () => {
-      clearInterval(id);
-      clearTimeout(to);
-    };
+    return () => clearInterval(id);
   }, [load]);
-
-  useEffect(() => {
-    if (depth?.asks?.length || depth?.bids?.length) setLoadTimedOut(false);
-  }, [depth]);
 
   const mark = useMemo(() => depthMark(depth), [depth]);
 
-  return { depth, trades, live, mark, refresh: load, loadTimedOut };
+  return { depth, trades, live, mark, refresh: load };
 }

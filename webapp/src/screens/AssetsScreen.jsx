@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchReferralLink } from "../lib/referralShare";
+import { shareTradeInTelegram } from "../lib/shareTrade";
 import { haptic } from "../lib/telegram";
-import { useUserSettings } from "../context/UserSettingsContext";
-import { stashShareTrade } from "./ShareScreen";
 import { IconEye, IconEyeOff } from "../components/Icons";
 import { BalanceBig, KitPageHeader, KitScreen } from "../components/kit/layout";
 import { KitTradesBlock } from "../components/kit/trades";
@@ -62,7 +62,6 @@ function CoinSheet({ row, onClose, onBuy, onSell, onConvert }) {
 }
 
 export default function AssetsScreen({ openScreen, notify }) {
-  const { hideBalance: hideBal, setHideBalance: setHideBal } = useUserSettings();
   const paper = usePaper();
   const { total, rows, holdings, status, statusMessage, refresh } = paper;
   const [admin, setAdmin] = useState(false);
@@ -78,11 +77,11 @@ export default function AssetsScreen({ openScreen, notify }) {
 
   const cash = holdings?.USDT ?? 0;
   const trades = useMemo(() => closedTradesFromHistory(paper.history, 300), [paper.history]);
-  const shareTrade = useCallback((t) => {
+  const shareTrade = useCallback(async (t) => {
     haptic("light");
-    stashShareTrade(t);
-    openScreen("share");
-  }, [openScreen]);
+    const link = await fetchReferralLink();
+    shareTradeInTelegram(t, link || undefined);
+  }, []);
   const listed = useMemo(() => {
     const q = query.trim().toUpperCase();
     return rows.filter((r) => {
@@ -97,6 +96,8 @@ export default function AssetsScreen({ openScreen, notify }) {
     setDetail(null);
     setSheet(side === "sell" ? "sell" : "buy");
   };
+
+  const [hideBal, setHideBal] = useState(false);
 
   return (
     <>

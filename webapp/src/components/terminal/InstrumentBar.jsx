@@ -6,7 +6,6 @@ import { fundingCountdownMs, fmtFundingTimer } from "../../lib/tradeUtils";
 import { haptic } from "../../lib/telegram";
 import { t } from "../../i18n";
 import { IconChevron } from "../Icons";
-import PriceFlash from "../motion/PriceFlash";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 function Stat({ label, value, valueClass = "text-slate-200" }) {
@@ -41,8 +40,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
     return () => clearInterval(id);
   }, []);
 
-  const priceReady = Boolean(pair?.fromMexc && ((lastPrice ?? 0) > 0 || (pair?.price ?? 0) > 0));
-  const targetLast = priceReady ? lastPrice ?? pair?.price ?? 0 : 0;
+  const targetLast = lastPrice ?? pair?.price ?? 0;
   useEffect(() => {
     const id = setInterval(() => {
       setSmoothLast((p) => {
@@ -99,13 +97,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
           <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
           <IconChevron size={12} className="shrink-0 rotate-90 text-slate-500" />
         </button>
-        {priceReady ? (
-          <PriceFlash value={last} className="font-bold text-white">
-            {fmtPrice(last, pxTick)}
-          </PriceFlash>
-        ) : (
-          <span className="sk inline-block h-4 w-16 rounded" aria-hidden />
-        )}
+        <span className="font-bold text-white">{fmtPrice(last, pxTick)}</span>
         <span className={`font-semibold ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>
       </div>
     ) : null}
@@ -138,13 +130,7 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
         ) : null}
         </div>
         <div className="text-right">
-          {priceReady ? (
-            <PriceFlash value={last} className="text-xl font-bold tabular-nums text-white">
-              {fmtPrice(last, pxTick)}
-            </PriceFlash>
-          ) : (
-            <div className="sk ml-auto h-7 w-24 rounded" aria-hidden />
-          )}
+          <div className="text-xl font-bold tabular-nums text-white transition-colors duration-150">{fmtPrice(last, pxTick)}</div>
           <div className="text-[10px] text-slate-500">
             {isFutures ? t("last") : "24ч"} ·{" "}
             <span className={`text-xs font-semibold tabular-nums ${tone(displayChange)}`}>{formatPercent(displayChange)}</span>

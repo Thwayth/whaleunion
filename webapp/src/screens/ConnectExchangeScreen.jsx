@@ -347,7 +347,7 @@ export default function ConnectExchangeScreen({ closeScreen, notify }) {
                   type="checkbox"
                   checked={noWithdraw}
                   onChange={(e) => setNoWithdraw(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#3B82F6]"
                 />
                 <span className="text-[13px] leading-snug text-slate-300">
                   Я подтверждаю, что у ключа <b className="text-white">выключено право вывода средств</b>

@@ -7,7 +7,7 @@ export default {
         ink: "#0B1120",
         card: "#111827",
         line: "#1F2937",
-        accent: { DEFAULT: "var(--ac)", soft: "var(--ac)" },
+        accent: { DEFAULT: "#3B82F6", soft: "#60A5FA" },
         up: "#22C55E",
         down: "#EF4444",
       },
@@ -50,7 +50,7 @@ export default {
         "sheet-in": "sheet-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both",
       },
       boxShadow: {
-        glow: "var(--glow)",
+        glow: "0 0 0 1px rgba(59,130,246,0.25), 0 12px 40px -12px rgba(59,130,246,0.45)",
       },
     },
   },

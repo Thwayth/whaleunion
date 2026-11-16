@@ -17,7 +17,7 @@ export default function BotLegend({ open, onClose }) {
         ))}
       </div>
       <div className="px-4 pb-5 pt-2">
-        <button type="button" onClick={onClose} className="btn btn-pri btn-block">Понятно</button>
+        <button type="button" onClick={onClose} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white">Понятно</button>
       </div>
     </div>
   );
@@ -33,10 +33,10 @@ export function BotIntro({ onClose, onMore }) {
         <section className="wu-card px-4 py-4 text-sm leading-relaxed text-slate-300">
           {BOT_LEGEND_SHORT.map((line) => <p key={line} className="mt-2 first:mt-0">{line}</p>)}
         </section>
-        <button type="button" onClick={onMore} className="mt-4 block w-full text-center text-sm font-medium underline" style={{ color: "var(--ac)" }}>Подробнее</button>
+        <button type="button" onClick={onMore} className="mt-4 block w-full text-center text-sm font-medium text-accent-soft underline">Подробнее</button>
       </div>
       <div className="px-4 pb-5">
-        <button type="button" onClick={onClose} className="btn btn-pri btn-block">Понятно</button>
+        <button type="button" onClick={onClose} className="w-full rounded-2xl bg-accent py-3.5 text-sm font-semibold text-white">Понятно</button>
       </div>
     </div>
   );

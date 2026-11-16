@@ -27,6 +27,6 @@ export function authHeaders(extra = {}) {
 
 /** Выйти только с сайта (в Mini App сессии нет — кнопка скрыта). */
 export function logoutWeb() {
-  if (isTelegram()) return;
+  if (isTelegram) return;
   clearWebSession();
 }

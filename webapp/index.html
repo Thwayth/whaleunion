@@ -18,9 +18,7 @@
       <p id="boot" style="padding:28px 20px;font-size:15px">Загрузка WhaleUnion…</p>
     </div>
     <script>
-      window.__wuBootOk = false;
       window.addEventListener("error", function (e) {
-        if (window.__wuBootOk) return;
         var root = document.getElementById("root");
         if (root) root.innerHTML = '<p style="padding:28px 20px">Не удалось открыть биржу. Закройте и зайдите снова.<br><span style="color:#94a3b8;font-size:12px">' + (e.message || "ошибка скрипта") + "</span></p>";
       });

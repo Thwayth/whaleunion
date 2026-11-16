@@ -8,11 +8,11 @@ export async function fetchMe() {
   return res.json();
 }
 
-export async function completeOnboarding({ variant } = {}) {
+export async function completeOnboarding() {
   const res = await fetch(`${API_URL}/api/me/onboarding/complete`, {
     method: "POST",
     headers: { ...authHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify(variant ? { variant } : {}),
+    body: "{}",
   });
   if (!res.ok) throw new Error("complete");
   return res.json();

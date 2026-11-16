@@ -17,7 +17,7 @@ export async function fetchReferralLink() {
 
 /** FUNCTIONS.md §10 — только openTelegramLink. */
 export function inviteViaTelegram(link) {
-  if (!link) return Promise.resolve();
+  if (!link) return;
   const text = "Торгуй в Telegram — WhaleUnion";
-  return openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
+  openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
 }
