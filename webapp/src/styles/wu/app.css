@@ -1,7 +1,8 @@
 /* WhaleUnion — компоненты. Все цвета и радиусы берутся из tokens.css */
 
 .app{position:relative;background:var(--bg);color:var(--tx);font-family:var(--font);font-size:14px;line-height:1.35;
-  -webkit-font-smoothing:antialiased;box-sizing:border-box;overflow:hidden}
+  -webkit-font-smoothing:antialiased;box-sizing:border-box;overflow-x:hidden;min-height:100dvh}
+.app.ui-v2{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .app *,.app *::before,.app *::after{box-sizing:border-box}
 /* базовые сбросы через :where — нулевая специфичность, чтобы классы компонентов всегда побеждали */
 .app :where(button,input){font-family:inherit;color:inherit}

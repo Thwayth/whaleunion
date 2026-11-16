@@ -255,8 +255,12 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col ${kitUi ? "screen" : "text-slate-100"}`}
-      style={{ background: kitUi ? "var(--bg)" : TERMINAL.bg, color: kitUi ? "var(--tx)" : undefined }}
+      className={
+        kitUi
+          ? "screen -mx-0 col gap12 no-nav"
+          : "fixed inset-0 z-50 flex flex-col text-slate-100"
+      }
+      style={kitUi ? undefined : { background: TERMINAL.bg }}
     >
       <header className={kitUi ? "col gap10 px-4 pb-3 pt-4" : "border-b border-line/40 px-4 pb-3 pt-4"} style={kitUi ? { borderBottom: "1px solid var(--bd)" } : undefined}>
         <div className="flex items-center gap-3">

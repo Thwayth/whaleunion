@@ -18,7 +18,16 @@ export async function patchMeSettings(patch) {
     body: JSON.stringify(patch),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.detail || data?.message || "save");
+  if (!res.ok) {
+    const detail = data?.detail;
+    const msg =
+      typeof detail === "string"
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map((d) => d?.msg).filter(Boolean).join("; ")
+          : data?.message || "save";
+    throw new Error(`${res.status}:${msg || "save"}`);
+  }
   return data;
 }
 

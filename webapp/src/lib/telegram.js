@@ -9,26 +9,30 @@ const tg = typeof window !== "undefined" ? window.Telegram?.WebApp : undefined;
 /** Запущено ли приложение внутри Telegram (есть подписанные initData). */
 export const isTelegram = Boolean(tg && tg.initData);
 
+/** HEX фона из --bg на .app (или fallback по data-theme). */
+export function readThemeBgHex() {
+  const root = document.querySelector(".app") || document.documentElement;
+  const raw = getComputedStyle(root).getPropertyValue("--bg").trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw) || /^#[0-9a-fA-F]{3}$/.test(raw)) return raw;
+  const theme = root.getAttribute?.("data-theme");
+  return theme === "mono" ? "#000000" : "#060A12";
+}
+
+/** Перекрасить шапку / фон Mini App под текущую тему. */
+export function syncTelegramChromeFromTheme() {
+  applyThemeColors(readThemeBgHex());
+}
+
 /** Подготовка окна Mini App: раскрыть на весь экран и покрасить шапку под тему. */
 export function initTelegram() {
   if (!tg) return;
   tg.ready();
   tg.expand();
-  try {
-    tg.setHeaderColor("#0B1120");
-    tg.setBackgroundColor("#0B1120");
-  } catch {
-    /* старые клиенты Telegram не поддерживают — не критично */
-  }
+  syncTelegramChromeFromTheme();
   try {
     tg.disableVerticalSwipes?.();
   } catch {
     /* Bot API 7.7+ */
-  }
-  try {
-    tg.setBottomBarColor?.("#0B1120");
-  } catch {
-    /* Bot API 7.10+ */
   }
 }
 
@@ -64,7 +68,6 @@ export function haptic(type = "light") {
   }
 }
 
-/** Перекрасить шапку Mini App под тему (--bg). */
 export function applyThemeColors(bg = "#060A12") {
   if (!tg) return;
   try {

@@ -11,7 +11,9 @@ import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
 import { AUTH_EVENT, getAuthHeader, isAuthenticated } from "./lib/auth";
 import { startActivityTracker, trackNav } from "./lib/activityTracker";
-import { haptic } from "./lib/telegram";
+import { haptic, syncTelegramChromeFromTheme } from "./lib/telegram";
+import { rememberScroll, releaseBodyScrollLock, restoreScroll, scrollAppToTop } from "./lib/scrollChrome";
+import { OverlayScreen } from "./components/kit/layout";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
@@ -135,12 +137,6 @@ function Shell() {
     return undefined;
   }, [uiV2Ready, uiV2]);
 
-  useEffect(() => {
-    const place = screen || tab;
-    if (place) trackNav(place, { screen: screen || null, tab });
-  }, [screen, tab]);
-
-  const closeOnboarding = () => setOnboarding(null);
   const [screen, setScreen] = useState(null);
   const [tab, setTab] = useState(() => (isWebBrowser() ? "trade" : "home"));
   const tradeChrome = useTradeTabBar(tab);
@@ -155,20 +151,45 @@ function Shell() {
     timer.current = setTimeout(() => setToast(null), 2400);
   }, []);
 
-  const openScreen = useCallback((name) => {
-    haptic("light");
-    if (name === "usdt") {
-      setScreen(null);
-      setTab("usdt");
-      return;
-    }
-    setScreen(name);
+  const closeOnboarding = useCallback(() => {
+    releaseBodyScrollLock();
+    syncTelegramChromeFromTheme();
+    setOnboarding(null);
   }, []);
-  const closeScreen = useCallback(() => setScreen(null), []);
-  const goTab = useCallback((id) => {
+
+  useEffect(() => {
+    const place = screen || tab;
+    if (place) trackNav(place, { screen: screen || null, tab });
+  }, [screen, tab]);
+
+  const openScreen = useCallback(
+    (name) => {
+      haptic("light");
+      rememberScroll(screen ? `screen:${screen}` : `tab:${tab}`);
+      if (name === "usdt") {
+        setScreen(null);
+        setTab("usdt");
+        scrollAppToTop();
+        return;
+      }
+      setScreen(name);
+      scrollAppToTop();
+    },
+    [screen, tab],
+  );
+  const closeScreen = useCallback(() => {
     setScreen(null);
-    setTab(id);
-  }, []);
+    restoreScroll(`tab:${tab}`);
+  }, [tab]);
+  const goTab = useCallback(
+    (id) => {
+      rememberScroll(screen ? `screen:${screen}` : `tab:${tab}`);
+      setScreen(null);
+      setTab(id);
+      scrollAppToTop();
+    },
+    [screen, tab],
+  );
 
   useTelegramBackButton(!!screen, closeScreen);
 
@@ -299,10 +320,10 @@ function Shell() {
     <TradeChromeContext.Provider value={tradeChrome}>
       <div className={web ? "flex h-[100dvh] flex-col overflow-hidden bg-ink" : undefined}>
         {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
-        <div className={shellClass || undefined}>
+        <div className={shellClass || undefined} data-app-scroll={uiV2 && !screen ? "main" : undefined}>
           <div key={screen || tab} className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
             <ScreenGuard resetKey={screen || tab} onHome={() => { closeScreen(); goTab("home"); }}>
-              {content}
+              {uiV2 && screen ? <OverlayScreen>{content}</OverlayScreen> : content}
             </ScreenGuard>
           </div>
 

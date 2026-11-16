@@ -1,5 +1,4 @@
 import BotScreen from "../components/BotScreen";
-import { KitScreen } from "../components/kit/layout";
 import { startBotSession, finishBotSession } from "../lib/botApi";
 import { usePaper } from "../paper/PaperContext";
 
@@ -43,20 +42,13 @@ export default function BotV2Screen({ onBack, notify, openScreen }) {
   }
 
   return (
-    <KitScreen className="col gap12">
-      <header className="between">
-        <button type="button" className="ib" aria-label="Назад" onClick={onBack}>←</button>
-        <span className="h t18">Торговый бот</span>
-        <span style={{ width: 40 }} />
-      </header>
-      <BotScreen
-        kitUi
-        balance={balance}
-        onClose={onBack}
-        onStart={(margin, sessionId) => startBot(margin, sessionId)}
-        onFinish={(sessionId, pnl, margin, meta) => finishBot(sessionId, pnl, margin, meta)}
-        onDeposit={() => openScreen("usdt")}
-      />
-    </KitScreen>
+    <BotScreen
+      kitUi
+      balance={balance}
+      onClose={onBack}
+      onStart={(margin, sessionId) => startBot(margin, sessionId)}
+      onFinish={(sessionId, pnl, margin, meta) => finishBot(sessionId, pnl, margin, meta)}
+      onDeposit={() => openScreen("usdt")}
+    />
   );
 }

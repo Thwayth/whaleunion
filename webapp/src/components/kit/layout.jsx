@@ -20,6 +20,24 @@ export function KitScreen({ children, noNav = false, className = "", style }) {
   );
 }
 
+/** Полноэкранный оверлей со своим скроллом (профиль, бот, справка, …). */
+export function OverlayScreen({ children, className = "" }) {
+  return (
+    <div
+      className={`fixed inset-0 z-[55] flex flex-col bg-[var(--bg)] text-[var(--tx)] ${className}`.trim()}
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
+    >
+      <div
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        data-app-scroll="overlay"
+        style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)", WebkitOverflowScrolling: "touch" }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const backSvg = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m15 6-6 6 6 6" />

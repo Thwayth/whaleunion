@@ -568,6 +568,7 @@ async def me_settings_get(authorization: str | None = Header(default=None)):
     from wu_api.user_settings import CONSENT_CURRENT_VERSION, merged_settings
 
     user = await _telegram_user(authorization)
+    await _provider().ensure_account(user.id, user.username, user.first_name)
     if not state.pool:
         return {"settings": merged_settings({}), "consentVersion": CONSENT_CURRENT_VERSION, "consentAccepted": None}
     async with state.pool.acquire() as c:
@@ -592,6 +593,7 @@ async def me_settings_patch(body: UserSettingsPatch, authorization: str | None =
     from wu_api.user_settings import merged_settings, patch_settings
 
     user = await _telegram_user(authorization)
+    await _provider().ensure_account(user.id, user.username, user.first_name)
     if not state.pool:
         raise HTTPException(503, "Сервис временно недоступен")
     patch = body.model_dump(exclude_unset=True)

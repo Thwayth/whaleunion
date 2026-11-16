@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ONBOARDING_SLIDES } from "../onboarding/content/slides.js";
 import { completeOnboarding, logOnboardingEvent } from "../lib/onboardingApi.js";
-import { haptic, hapticSuccess, setVerticalSwipesEnabled } from "../lib/telegram";
+import { haptic, hapticSuccess, setVerticalSwipesEnabled, syncTelegramChromeFromTheme } from "../lib/telegram";
+import { releaseBodyScrollLock } from "../lib/scrollChrome";
 
 const N = 8;
 const TAIL =
@@ -239,7 +240,11 @@ export default function OceanOnboardingKit({
   useEffect(() => {
     if (preview) return undefined;
     setVerticalSwipesEnabled(false);
-    return () => setVerticalSwipesEnabled(true);
+    return () => {
+      releaseBodyScrollLock();
+      setVerticalSwipesEnabled(false);
+      syncTelegramChromeFromTheme();
+    };
   }, [preview]);
 
   useEffect(() => {

@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { AUTH_EVENT, isAuthenticated } from "../lib/auth";
 import { fetchMeSettings, patchMeSettings } from "../lib/settingsApi";
 import { readSettingsCache, setHapticsEnabled, writeSettingsCache } from "../lib/settingsRuntime";
-import { applyThemeColors, getTelegramUser } from "../lib/telegram";
+import { getTelegramUser, syncTelegramChromeFromTheme } from "../lib/telegram";
+import { loadCloudTheme, persistThemeEverywhere, readLocalTheme, writeLocalTheme } from "../lib/themeStorage";
 
 const DEFAULTS = {
   theme: "ocean",
@@ -18,14 +19,14 @@ function applyTheme(theme) {
   const t = theme === "mono" ? "mono" : "ocean";
   const root = document.querySelector(".app");
   if (root) root.setAttribute("data-theme", t);
-  const bg = t === "mono" ? "#000000" : "#060A12";
-  applyThemeColors(bg);
+  requestAnimationFrame(() => syncTelegramChromeFromTheme());
 }
 
 /** До React: кэш с прошлого визита — без мигания темы */
 export function bootstrapSettingsTheme() {
-  const cached = readSettingsCache();
-  if (cached?.theme) applyTheme(cached.theme);
+  const t = readLocalTheme() || readSettingsCache()?.theme;
+  if (t) applyTheme(t);
+  else syncTelegramChromeFromTheme();
 }
 
 export function UserSettingsProvider({ children, enabled }) {
@@ -41,9 +42,14 @@ export function UserSettingsProvider({ children, enabled }) {
     }
     try {
       const data = await fetchMeSettings();
+      const cloudTheme = await loadCloudTheme();
+      const localTheme = readLocalTheme();
       const s = { ...DEFAULTS, ...(data.settings || {}) };
+      if (localTheme) s.theme = localTheme;
+      else if (cloudTheme) s.theme = cloudTheme;
       setSettings(s);
       writeSettingsCache(s);
+      writeLocalTheme(s.theme);
       setHapticsEnabled(s.haptics);
       applyTheme(s.theme);
       setConsentOk(Boolean(data.consentOk));
@@ -77,8 +83,12 @@ export function UserSettingsProvider({ children, enabled }) {
       const next = { ...settings, ...patch };
       setSettings(next);
       writeSettingsCache(next);
+      if ("theme" in patch) {
+        writeLocalTheme(next.theme);
+        persistThemeEverywhere(next.theme);
+        applyTheme(next.theme);
+      }
       if ("haptics" in patch) setHapticsEnabled(next.haptics);
-      if ("theme" in patch) applyTheme(next.theme);
       if ("hideBalanceOnStart" in patch) setHideBalance(next.hideBalanceOnStart);
 
       let lastErr;
