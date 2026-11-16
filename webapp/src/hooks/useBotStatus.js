@@ -14,13 +14,6 @@ export function useBotStatus(balance, { pollMs = 12_000, actionError = "" } = {}
       .catch(() => setServerActive(null));
   }, []);
 
-  const syncSession = useCallback(() => {
-    setSession((prev) => {
-      const next = hydrateBotSession();
-      return next === prev ? prev : next;
-    });
-  }, []);
-
   useEffect(() => {
     const tick = setInterval(() => {
       setNow(Date.now());
@@ -62,7 +55,7 @@ export function useBotStatus(balance, { pollMs = 12_000, actionError = "" } = {}
     session,
     serverActive,
     refreshServer,
-    syncSession,
+    syncSession: () => setSession(hydrateBotSession()),
     view,
   };
 }
