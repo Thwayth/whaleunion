@@ -3,6 +3,7 @@ import {
   applyMargins,
   formatDuration,
   loadSetups,
+  loadSession,
   openFromSetup,
   replaySession,
   saveSession,
@@ -15,8 +16,6 @@ import { fmtPrice } from "../data/markets";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
 import { TERMINAL } from "./terminal/terminalTheme";
-import BotStatus from "./kit/BotStatus";
-import { hydrateBotSession, resolveBotStatus, statusMeta } from "../lib/botStatusCore";
 
 const SEEN_KEY = "wu-bot-intro-seen";
 
@@ -87,13 +86,23 @@ function SetupCard({ setup, isBest, disabled, onRun }) {
   );
 }
 
+function hydrateSession() {
+  const s = loadSession();
+  if (!s?.position) return null;
+  if (!s.position.serverStarted) {
+    clearSession();
+    return null;
+  }
+  return s;
+}
+
 export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onDeposit }) {
   const [setups, setSetups] = useState([]);
   const [setupTemplates, setSetupTemplates] = useState([]);
   const [actionError, setActionError] = useState("");
   const [loadState, setLoadState] = useState("loading");
   const loadGen = useRef(0);
-  const [session, setSession] = useState(() => hydrateBotSession());
+  const [session, setSession] = useState(() => hydrateSession());
   const [history, setHistory] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
@@ -243,14 +252,6 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const wins = history.filter((h) => Number(h.pnl) > 0).length;
   const totalHistPnl = history.reduce((s, h) => s + Number(h.pnl || 0), 0);
   const setupsReady = loadState === "ready" && setups.length > 0;
-  const botResolved = resolveBotStatus({
-    balance: bal,
-    session,
-    serverActive,
-    actionError,
-    now,
-  });
-  const botMeta = statusMeta(botResolved.key);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col text-slate-100" style={{ background: TERMINAL.bg }}>
@@ -265,17 +266,17 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           </button>
         </div>
         <div
-          className="mt-3 rounded-2xl border px-4 py-3"
+          className="mt-3 flex items-center justify-between rounded-2xl border px-4 py-3"
           style={{ borderColor: TERMINAL.border, background: TERMINAL.panel }}
         >
-          <BotStatus
-            variant="bar"
-            statusKey={botResolved.key}
-            meta={botMeta}
-            running={botResolved.running}
-            left={botResolved.left}
-            balance={bal}
-          />
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-slate-500">Статус</p>
+            <p className="text-sm font-semibold text-white">{running ? `В работе · ${formatDuration(view.left)}` : "Остановлен"}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] uppercase tracking-wide text-slate-500">Доступно</p>
+            <p className="text-sm font-semibold tabular-nums text-accent-soft">{money(bal)} USDT</p>
+          </div>
         </div>
       </header>
 
