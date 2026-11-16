@@ -1,4 +1,4 @@
-import { KitScreen, KitTopBar } from "../components/kit/layout";
+import { ScreenHeader } from "../components/ui";
 
 const STRATEGIES = [
   {
@@ -53,55 +53,31 @@ const STRATEGIES = [
 
 export default function StrategiesScreen({ closeScreen, goTab }) {
   return (
-    <KitScreen noNav>
-      <KitTopBar title="Стратегии" onBack={closeScreen} />
-      <div className="lbl t13" style={{ marginTop: -6 }}>
-        Короткие инструкции: когда входить, где стоп и где тейк.
-      </div>
-      <p className="lbl t13" style={{ lineHeight: 1.5 }}>
-        Это учебные схемы, а не сигнал. Сначала прочитай шаги, потом открой график и найди сетап сам.
-      </p>
-      {STRATEGIES.map((s) => (
-        <article key={s.title} className="card col gap12">
-          <div className="grow">
-            <h2 className="h t18">{s.title}</h2>
-            <div className="lbl">Когда: {s.when}</div>
-          </div>
-          <ol className="col gap10" style={{ margin: 0, padding: 0, listStyle: "none" }}>
-            {s.steps.map((step, i) => (
-              <li key={step} className="row gap10" style={{ alignItems: "flex-start" }}>
-                <span
-                  className="num xb t12 ac"
-                  style={{
-                    width: 22,
-                    height: 22,
-                    flex: "none",
-                    borderRadius: 7,
-                    background: "var(--ac-soft)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {i + 1}
-                </span>
-                <span className="t13" style={{ lineHeight: 1.5 }}>
-                  {step}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <div className="inset row gap8 t12" style={{ background: "rgba(245,184,61,.10)", borderColor: "rgba(245,184,61,.35)", alignItems: "flex-start" }}>
-            <span style={{ color: "var(--gold)" }}>⚠</span>
-            <span>
-              <b style={{ color: "var(--gold)" }}>Риск:</b> {s.risk}
-            </span>
-          </div>
-        </article>
-      ))}
-      <button type="button" className="btn btn-sec btn-block plain" style={{ fontWeight: 800 }} onClick={() => goTab("trade")}>
-        Открыть терминал
-      </button>
-    </KitScreen>
+    <>
+      <ScreenHeader title="Стратегии" subtitle="Инструкции" onBack={closeScreen} />
+      <main className="mt-5 space-y-3">
+        <p className="px-1 text-sm leading-relaxed text-slate-400">
+          Это учебные схемы, а не сигнал. Сначала прочитай шаги, потом открой график и найди сетап сам.
+        </p>
+        {STRATEGIES.map((s) => (
+          <section key={s.title} className="wu-card p-4">
+            <h2 className="text-[15px] font-semibold text-white">{s.title}</h2>
+            <p className="mt-1 text-[12px] text-slate-500">Когда использовать: {s.when}</p>
+            <ol className="mt-3 space-y-2 text-sm leading-relaxed text-slate-300">
+              {s.steps.map((step, i) => (
+                <li key={step} className="flex gap-2">
+                  <span className="mt-0.5 text-[11px] font-semibold text-accent-soft">{i + 1}</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 text-[12px] text-amber-200/80">Риск: {s.risk}</p>
+          </section>
+        ))}
+        <button type="button" onClick={() => goTab("trade")} className="wu-card w-full px-4 py-3 text-sm font-semibold text-slate-100">
+          Открыть терминал
+        </button>
+      </main>
+    </>
   );
 }

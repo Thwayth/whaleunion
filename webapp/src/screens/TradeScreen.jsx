@@ -5,8 +5,7 @@ import InstrumentBar from "../components/terminal/InstrumentBar";
 import MarketCenter from "../components/terminal/MarketCenter";
 import BottomDock from "../components/terminal/BottomDock";
 import { IconAlert, IconLink, IconLock, IconShield } from "../components/Icons";
-import { Button, Field, Notice, Segmented } from "../components/ui";
-import { KitScreen, KitSeg } from "../components/kit/layout";
+import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui";
 import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } from "../data/markets";
 import { useChartPair } from "../lib/chartPair";
 import { useMexcMarkets } from "../hooks/useMexcMarkets";
@@ -657,7 +656,8 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-[#0B1120] px-3 py-1.5">
-          <KitSeg
+          <Segmented
+            size="sm"
             value={market}
             onChange={(v) => {
               haptic("light");
@@ -716,27 +716,15 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
 
   return (
     <>
-      <KitScreen className={desktop ? "!px-0" : ""} style={desktop ? { paddingBottom: 28 } : undefined}>
-        {!desktop ? (
-          <div className="row gap10">
-            <div className="grow">
-              <KitSeg
-                value={market}
-                onChange={(v) => {
-                  haptic("light");
-                  setMarket(v);
-                }}
-                options={[
-                  { id: "futures", label: "Фьючерсы" },
-                  { id: "spot", label: "Спот" },
-                ]}
-              />
-            </div>
+      {!desktop ? (
+        <ScreenHeader
+          title="Торговля"
+          right={
             <button
               type="button"
               title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
               aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
-              className="ib"
+              className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
               onClick={() => {
                 haptic("light");
                 setHideTradeTabBar(!prefHide);
@@ -744,23 +732,11 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             >
               {prefHide ? "⤒" : "⤓"}
             </button>
-            <button
-              type="button"
-              className="ib"
-              aria-label="Пополнить"
-              onClick={() => {
-                haptic("light");
-                openScreen("usdt");
-              }}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </button>
-          </div>
-        ) : null}
+          }
+        />
+      ) : null}
 
-      <main className={`${desktop ? "mt-0" : ""} space-y-0`}>
+      <main className={`${desktop ? "mt-0" : "mt-3"} space-y-0`}>
         {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
         {useLedger && status === "ready" && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
@@ -780,21 +756,20 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           </div>
         )}
 
-        {desktop ? (
-          <div className="pb-2">
-            <KitSeg
-              value={market}
-              onChange={(v) => {
-                haptic("light");
-                setMarket(v);
-              }}
-              options={[
-                { id: "futures", label: "Фьючерсы" },
-                { id: "spot", label: "Спот" },
-              ]}
-            />
-          </div>
-        ) : null}
+        <div className="animate-fade-up flex flex-wrap items-center gap-2 px-0 pb-2">
+          <Segmented
+            size="lg"
+            value={market}
+            onChange={(v) => {
+              haptic("light");
+              setMarket(v);
+            }}
+            options={[
+              { id: "futures", label: "Фьючерсы" },
+              { id: "spot", label: "Спот" },
+            ]}
+          />
+        </div>
 
         {!useLedger && !exchange && (
           <Notice icon={IconLink} className="animate-fade-up mx-0 mt-2">
@@ -840,7 +815,6 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           </div>
         )}
       </main>
-      </KitScreen>
 
       <AddFundsSheet open={false} onClose={() => setAddOpen(false)} initialAsset="USDT" />
       <PairSheet

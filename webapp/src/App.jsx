@@ -25,7 +25,6 @@ import LoginScreen from "./screens/LoginScreen";
 import WebTopNav from "./components/WebTopNav";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
-import { BotStatusProvider } from "./context/BotStatusContext";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
 import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
@@ -154,10 +153,10 @@ function Shell() {
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
   else if (screen === "referral") content = <ReferralScreen {...nav} onBack={closeScreen} />;
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
-  else if (screen === "history") content = <TradeHistoryScreen {...nav} closeScreen={closeScreen} />;
+  else if (screen === "history") content = <TradeHistoryScreen {...nav} />;
   else if (tab === "assets") content = <AssetsScreen {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
-  else if (tab === "referral") content = <ReferralScreen {...nav} onBack={undefined} />;
+  else if (tab === "referral") content = <ReferralScreen {...nav} />;
   else if (tab === "usdt") content = <UsdtWalletScreen {...nav} />;
   else content = <HomeScreen {...nav} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
 
@@ -172,7 +171,7 @@ function Shell() {
         ? `pb-[calc(env(safe-area-inset-bottom)+${tradeChrome.tabBarVisible && !web ? TAB_NAV_HEIGHT : 0}px)]`
         : web
           ? "pb-8"
-          : "pb-[calc(env(safe-area-inset-bottom)+112px)]";
+          : "pb-[calc(env(safe-area-inset-bottom)+96px)]";
 
   const shellClass = tradeDesktop
     ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-ink ${mainPb}`
@@ -255,11 +254,9 @@ export default function App() {
     <ConnectionProvider>
       <AuthGate>
         <PaperProvider>
-          <BotStatusProvider>
-            <div className="app" data-theme="ocean">
-              <Shell />
-            </div>
-          </BotStatusProvider>
+          <div className="app" data-theme="ocean">
+            <Shell />
+          </div>
         </PaperProvider>
       </AuthGate>
     </ConnectionProvider>

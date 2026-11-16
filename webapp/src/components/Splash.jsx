@@ -1,6 +1,5 @@
 import { Logo } from "./Icons";
 
-/** Короткий splash (Tailwind), скрывается в App через ~1.7 с. */
 export default function Splash() {
   return (
     <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B1120] text-slate-100">

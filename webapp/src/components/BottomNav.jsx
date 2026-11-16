@@ -1,98 +1,56 @@
 import { haptic } from "../lib/telegram";
 import { TAB_BAR_TRANSITION_MS } from "../hooks/useTradeTabBar.js";
+import { IconCoins, IconHome, IconTrade, IconUsers, IconWallet } from "./Icons";
 
-const NAV = [
-  {
-    id: "home",
-    label: "Главная",
-    icon: (
-      <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
-    ),
-  },
-  {
-    id: "assets",
-    label: "Активы",
-    icon: (
-      <>
-        <path d="M12 3 3 8l9 5 9-5z" />
-        <path d="m3 13 9 5 9-5" />
-      </>
-    ),
-  },
-  {
-    id: "trade",
-    label: "Торговля",
-    icon: (
-      <>
-        <path d="M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4" />
-      </>
-    ),
-  },
-  {
-    id: "referral",
-    label: "Рефералы",
-    icon: (
-      <>
-        <circle cx="9" cy="8" r="3.5" />
-        <path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" />
-        <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2" />
-      </>
-    ),
-  },
-  {
-    id: "usdt",
-    label: "Кошелёк",
-    icon: (
-      <>
-        <rect x="3" y="6" width="18" height="14" rx="3" />
-        <path d="M3 10h18M16 15h2" />
-      </>
-    ),
-  },
+export const TABS = [
+  { id: "home", label: "Главная", icon: IconHome },
+  { id: "assets", label: "Активы", icon: IconCoins },
+  { id: "trade", label: "Торговля", icon: IconTrade },
+  { id: "referral", label: "Рефералы", icon: IconUsers },
+  { id: "usdt", label: "Кошелёк", icon: IconWallet },
 ];
 
-function NavIcon({ children }) {
-  return (
-    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-
-/** Нижняя навигация UI v2 (классы kit `.nav`). */
-export const TABS = NAV.map((t) => ({ id: t.id, label: t.label }));
-
+/** Нижняя навигация: тёмный фон, активный пункт — синий с индикатором. */
 export default function BottomNav({ active, onChange, hidden = false }) {
   return (
     <nav
-      className="nav"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line/80 bg-[#0B1120]/90 backdrop-blur-xl"
       style={{
-        transform: hidden ? "translate(-50%, 100%)" : "translateX(-50%)",
+        transform: hidden ? "translateY(100%)" : "translateY(0)",
         transition: `transform ${TAB_BAR_TRANSITION_MS}ms ease-out`,
       }}
       aria-hidden={hidden}
-      aria-label="Основная навигация"
     >
-      {NAV.map((t) => {
-        const isActive = t.id === active;
-        return (
-          <button
-            key={t.id}
-            type="button"
-            className={isActive ? "on" : ""}
-            aria-current={isActive ? "page" : undefined}
-            onClick={() => {
-              if (!isActive) haptic("light");
-              onChange(t.id);
-            }}
-          >
-            <span>
-              <NavIcon>{t.icon}</NavIcon>
-            </span>
-            {t.label}
-          </button>
-        );
-      })}
+      <div className="relative mx-auto grid max-w-md grid-cols-5 px-1 pb-[env(safe-area-inset-bottom)]">
+        {TABS.map((t) => {
+          const isActive = t.id === active;
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                if (!isActive) haptic("light");
+                onChange(t.id);
+              }}
+              className={`relative flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium transition-colors duration-200 ${
+                isActive ? "text-accent-soft" : "text-slate-500 hover:text-slate-300"
+              }`}
+              aria-current={isActive ? "page" : undefined}
+            >
+              {isActive && <span className="absolute top-0 h-0.5 w-10 rounded-full bg-accent" />}
+              <span
+                className={`grid h-8 w-12 place-items-center rounded-xl transition-all duration-200 ${
+                  isActive ? "bg-accent/15" : ""
+                }`}
+              >
+                <Icon size={21} />
+              </span>
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }

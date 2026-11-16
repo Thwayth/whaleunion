@@ -8,8 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:chart": "node src/lib/chartMath.test.mjs",
-    "test:format": "node src/lib/numberFormat.test.mjs",
-    "test:boot": "node src/smoke/legacyBoot.mjs"
+    "test:format": "node src/lib/numberFormat.test.mjs"
   },
   "dependencies": {
     "@walletconnect/ethereum-provider": "^2.17.0",

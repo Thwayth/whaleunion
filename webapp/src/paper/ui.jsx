@@ -189,9 +189,9 @@ export function PaperStatusNotice({ status, message, onRetry }) {
   }
   return (
     <div className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] px-4 py-3.5 text-sm text-amber-100/90 animate-fade-up">
-      <div className="font-semibold">{status === "unauthenticated" ? "Нужен вход через Telegram" : "Не удалось загрузить"}</div>
+      <div className="font-semibold">{status === "unauthenticated" ? "Нужен вход через Telegram" : "Сервер недоступен"}</div>
       <div className="mt-1 text-xs leading-relaxed text-amber-100/70">
-        {message || "Счёт не ответил вовремя."}
+        {message || "Не удалось загрузить счёт."}
       </div>
       {status === "error" && onRetry && (
         <button
