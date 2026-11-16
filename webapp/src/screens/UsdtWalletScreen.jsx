@@ -628,14 +628,15 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
         </>
       ) : (
         <>
-          <div className="flex items-center justify-between rounded-xl border border-line bg-ink px-3.5 py-3">
-            <span className="text-xs text-slate-400">Доступно</span>
-            <span className="text-[15px] font-semibold text-white">{usdt(info?.balance?.available)} USDT</span>
+          <div className="card tight between" style={{ padding: "12px 14px" }}>
+            <span className="lbl">Доступно</span>
+            <span className="h num t16">{usdt(info?.balance?.available)} USDT</span>
           </div>
           <div>
-            <div className="mb-1.5 text-xs font-medium text-slate-400">Сеть получателя</div>
-            <Segmented
-              size="lg"
+            <div className="lbl b" style={{ marginBottom: 8 }}>
+              Сеть получателя
+            </div>
+            <KitSeg
               value={net}
               onChange={(v) => {
                 setNet(v);
@@ -679,9 +680,9 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
             }}
             error={addrProblem}
           />
-          <Button className="w-full" disabled={!canContinue} onClick={() => setStep("confirm")}>
+          <button type="button" className="btn btn-pri btn-block" disabled={!canContinue} onClick={() => setStep("confirm")}>
             Продолжить
-          </Button>
+          </button>
           {available < min && (
             <p className="text-center text-[11px] text-slate-500">Минимальная сумма вывода — {usdt(min)} USDT.</p>
           )}

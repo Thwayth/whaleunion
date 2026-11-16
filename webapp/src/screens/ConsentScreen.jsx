@@ -15,18 +15,21 @@ export default function ConsentScreen({ consentVersion = 1, onDone, openScreen, 
   const { setConsentOk } = useUserSettings();
   const [checked, setChecked] = useState(() => Object.fromEntries(ITEMS.map((i) => [i.id, false])));
   const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   const all = ITEMS.every((i) => checked[i.id]);
 
   async function submit(e) {
     e.preventDefault();
     if (!all || busy) return;
     setBusy(true);
+    setSaveError(null);
     try {
       await postConsent(consentVersion);
       hapticSuccess();
       setConsentOk(true);
       onDone?.();
     } catch {
+      setSaveError("Не удалось сохранить согласие. Проверьте интернет и нажмите «Повторить».");
       notify?.("Не удалось сохранить согласие");
     } finally {
       setBusy(false);
@@ -52,8 +55,9 @@ export default function ConsentScreen({ consentVersion = 1, onDone, openScreen, 
         ))}
         <button type="button" className="btn btn-ghost" onClick={() => openScreen?.("legal")}>Читать документы</button>
         <button type="submit" className="btn btn-pri lg btn-block" disabled={!all || busy}>
-          {busy ? "Сохраняем…" : "Войти на биржу"}
+          {busy ? "Сохраняем…" : saveError ? "Повторить" : "Войти на биржу"}
         </button>
+        {saveError && <p className="lbl" style={{ textAlign: "center", color: "var(--dn)" }}>{saveError}</p>}
         {!all && <p className="lbl" style={{ textAlign: "center" }}>Отметьте все пункты, чтобы продолжить</p>}
       </form>
     </KitScreen>

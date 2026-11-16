@@ -87,8 +87,13 @@ export function hapticSuccess() {
 
 /** Открыть ссылку t.me внутри Telegram (или в новой вкладке в браузере). */
 export function openTelegramLink(url) {
-  if (tg?.openTelegramLink) tg.openTelegramLink(url);
-  else window.open(url, "_blank", "noopener");
+  try {
+    if (tg?.openTelegramLink) tg.openTelegramLink(url);
+    else window.open(url, "_blank", "noopener");
+  } catch {
+    /* Mini App может бросить при возврате из share */
+  }
+  return Promise.resolve();
 }
 
 /** Открыть внешнюю ссылку (браузер / приложение кошелька). */

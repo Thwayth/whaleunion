@@ -146,6 +146,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   depth,
   depthLive,
   desktop = false,
+  kitUi = false,
 }) {
   const [tf, setTf] = useState("15m");
   const tfUserPickedRef = useRef(false);
@@ -249,17 +250,21 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           </span>
         </div>
       ) : null}
-      <div className="flex flex-nowrap items-center gap-1 overflow-x-auto px-3 pt-1 scrollbar-none">
+      <div className={kitUi ? "tf px-3 pt-1" : "flex flex-nowrap items-center gap-1 overflow-x-auto px-3 pt-1 scrollbar-none"}>
         {TIMEFRAMES.filter((t) => TIMEFRAMES_MAIN.includes(t.id)).map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => pickTf(t.id)}
-            className="rounded-md px-2 py-0.5 text-[10px] font-semibold"
-            style={{
-              background: tf === t.id ? TERMINAL.chip : "transparent",
-              color: tf === t.id ? TERMINAL.text : TERMINAL.muted,
-            }}
+            className={kitUi ? (tf === t.id ? "on" : "") : "rounded-md px-2 py-0.5 text-[10px] font-semibold"}
+            style={
+              kitUi
+                ? undefined
+                : {
+                    background: tf === t.id ? TERMINAL.chip : "transparent",
+                    color: tf === t.id ? TERMINAL.text : TERMINAL.muted,
+                  }
+            }
           >
             {t.label}
           </button>
@@ -369,24 +374,48 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   a.depthLive === b.depthLive &&
   a.desktop === b.desktop);
 
-function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, onLevelDragEnd, depth, depthLive, onLastPrice, liveMark, desktop = false }) {
+function MarketCenter({
+  pair,
+  pairKey,
+  pairSnapshot,
+  isFutures,
+  levels,
+  onLevelDragEnd,
+  depth,
+  depthLive,
+  onLastPrice,
+  liveMark,
+  desktop = false,
+  kitUi = false,
+}) {
   const [centerTab, setCenterTab] = useState("chart");
   const [chartSplitDepth, setChartSplitDepth] = useState(false);
+  const centerTabs = [
+    { id: "chart", label: "График" },
+    { id: "overview", label: "Обзор" },
+    { id: "depth", label: "Глубина" },
+    { id: "info", label: "Инфо" },
+  ];
 
   return (
     <section className={desktop ? "flex h-full min-h-0 flex-col" : undefined} style={{ background: TERMINAL.bg }}>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
-        <Segmented
-          size="sm"
-          value={centerTab}
-          onChange={setCenterTab}
-          options={[
-            { id: "chart", label: "График" },
-            { id: "overview", label: "Обзор" },
-            { id: "depth", label: "Глубина" },
-            { id: "info", label: "Инфо" },
-          ]}
-        />
+        {kitUi ? (
+          <div className="term-tabs sm grow">
+            {centerTabs.map((opt) => (
+              <button key={opt.id} type="button" className={centerTab === opt.id ? "on" : ""} onClick={() => setCenterTab(opt.id)}>
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Segmented
+            size="sm"
+            value={centerTab}
+            onChange={setCenterTab}
+            options={centerTabs}
+          />
+        )}
       </div>
       <div
         className={`${centerTab === "chart" ? "" : "hidden"} ${desktop ? "flex min-h-0 flex-1 flex-col" : ""}`}
@@ -405,6 +434,7 @@ function MarketCenter({ pair, pairKey, pairSnapshot, isFutures, levels, onLevelD
           depthLive={depthLive}
           chartSplitDepth={chartSplitDepth}
           desktop={desktop}
+          kitUi={kitUi}
           onOpenDepth={() => {
             setChartSplitDepth((v) => !v);
             setCenterTab("chart");

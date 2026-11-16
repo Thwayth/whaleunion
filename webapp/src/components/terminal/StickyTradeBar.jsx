@@ -59,6 +59,7 @@ export default function StickyTradeBar({
   hidden = false,
   openPosition,
   onOpenPositions,
+  kitUi = false,
 }) {
   if (hidden) return null;
 
@@ -81,6 +82,29 @@ export default function StickyTradeBar({
       </button>
     );
   })() : null;
+
+  if (kitUi) {
+    return (
+      <div
+        className="trade-bar fixed inset-x-0 z-[45] mx-auto max-w-md"
+        style={{
+          bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
+          minHeight: TRADE_BAR_HEIGHT,
+          transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
+        }}
+      >
+        {posLine}
+        <button type="button" className="btn btn-long" onClick={() => { haptic("medium"); onLong(); }}>
+          <span className="t16">{t("long")}</span>
+          <BestPrice side="long" price={bestAsk} step={step} />
+        </button>
+        <button type="button" className="btn btn-short" onClick={() => { haptic("medium"); onShort(); }}>
+          <span className="t16">{t("short")}</span>
+          <BestPrice side="short" price={bestBid} step={step} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

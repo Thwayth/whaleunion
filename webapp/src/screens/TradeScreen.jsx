@@ -386,7 +386,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
 
 // ---------- Спот ----------
 
-function SpotForm({ pair, account, exchange, openScreen, notify }) {
+function SpotForm({ pair, account, exchange, openScreen, notify, kitUi = false }) {
   const paperCtx = usePaper();
   const ledger = account === "paper" || account === "account";
   const usdtAvailable = ledger ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
@@ -471,29 +471,67 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
   };
 
   return (
-    <section className="wu-card space-y-4 p-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
-      <Segmented
-        size="lg"
-        value={side}
-        onChange={(v) => {
-          haptic("light");
-          setSide(v);
-          setServerError(null);
-        }}
-        options={[
-          { id: "buy", label: "Купить", tone: "up" },
-          { id: "sell", label: "Продать", tone: "down" },
-        ]}
-      />
+    <section
+      className={kitUi ? "card col gap12" : "wu-card space-y-4 p-4 animate-fade-up"}
+      style={kitUi ? { padding: 16, margin: "0 0 12px" } : { animationDelay: "60ms" }}
+    >
+      {kitUi ? (
+        <div className="side">
+          {[
+            { id: "buy", label: "Купить", cls: "long" },
+            { id: "sell", label: "Продать", cls: "short" },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`${opt.cls} ${side === opt.id ? "on" : ""}`}
+              onClick={() => {
+                haptic("light");
+                setSide(opt.id);
+                setServerError(null);
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Segmented
+          size="lg"
+          value={side}
+          onChange={(v) => {
+            haptic("light");
+            setSide(v);
+            setServerError(null);
+          }}
+          options={[
+            { id: "buy", label: "Купить", tone: "up" },
+            { id: "sell", label: "Продать", tone: "down" },
+          ]}
+        />
+      )}
 
-      <Segmented
-        value={type}
-        onChange={setType}
-        options={[
-          { id: "market", label: "Рыночный" },
-          { id: "limit", label: "Лимитный" },
-        ]}
-      />
+      {kitUi ? (
+        <div className="seg sm">
+          {[
+            { id: "market", label: "Рыночный" },
+            { id: "limit", label: "Лимитный" },
+          ].map((opt) => (
+            <button key={opt.id} type="button" className={type === opt.id ? "on" : ""} onClick={() => setType(opt.id)}>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Segmented
+          value={type}
+          onChange={setType}
+          options={[
+            { id: "market", label: "Рыночный" },
+            { id: "limit", label: "Лимитный" },
+          ]}
+        />
+      )}
 
       {type === "limit" && (
         <Field
@@ -710,6 +748,7 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
           onSelect={pickPair}
           kind={market}
           exchange={exchange}
+          kitUi={kitUi}
         />
       </div>
     );
@@ -816,7 +855,7 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
         )}
 
         {pair && useLedger && !isFutures && (
-          <div className="-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
+          <div className={kitUi ? "term-kit col gap0" : "-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]"}>
             <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
             <MarketCenter
               pair={pair}
@@ -824,11 +863,12 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
               pairSnapshot={spotChart.snapshot}
               isFutures={false}
               levels={[]}
+              kitUi={kitUi}
             />
-            <div className="p-3">
-              <SpotForm pair={pair} account="account" exchange={exchange} openScreen={openScreen} notify={notify} />
+            <div className={kitUi ? "px-0" : "p-3"}>
+              <SpotForm pair={pair} account="account" exchange={exchange} openScreen={openScreen} notify={notify} kitUi={kitUi} />
             </div>
-            <BottomDock notify={notify} />
+            <BottomDock notify={notify} kitUi={kitUi} />
           </div>
         )}
 
@@ -854,6 +894,7 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
         onSelect={pickPair}
         kind={market}
         exchange={exchange}
+        kitUi={kitUi}
       />
     </>
   );

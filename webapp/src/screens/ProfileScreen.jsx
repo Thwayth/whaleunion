@@ -4,7 +4,7 @@ import { KitToggle } from "../components/kit/Toggle";
 import { useUserSettings } from "../context/UserSettingsContext";
 import { usePaper } from "../paper/PaperContext";
 import { closedTradesFromHistory } from "../lib/tradeHistory";
-import { listingStep } from "../lib/listingRate";
+import { listingRate } from "../lib/listingRate";
 import { haptic, openTelegramLink } from "../lib/telegram";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
@@ -22,7 +22,8 @@ export default function ProfileScreen({ onBack, notify, openScreen }) {
   const closed = useMemo(() => closedTradesFromHistory(history), [history]);
   const wins = closed.filter((t) => Number(t.pnl) > 0).length;
   const winRate = closed.length ? Math.round((wins / closed.length) * 100) : null;
-  const level = listingStep(Number(paper.state?.balance?.deposited ?? 0));
+  const deposited = Number(paper.holdings?.USDT) || 0;
+  const monthRate = listingRate(deposited);
 
   const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(" ") || "Трейдер";
   const username = user?.username ? `@${user.username}` : "";
@@ -67,7 +68,7 @@ export default function ProfileScreen({ onBack, notify, openScreen }) {
           <div className="h t18">{displayName}</div>
           <div className="lbl">{username}{username && idFmt ? " · " : ""}{idFmt ? `ID ${idFmt}` : ""}</div>
         </div>
-        <span className="chip ac">Уровень {level}</span>
+        <span className="chip ac">Ставка {String(monthRate).replace(".", ",")}%</span>
       </section>
 
       <div className="g3">

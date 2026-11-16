@@ -197,6 +197,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         bookPick={bookPick}
         bestAsk={bestAsk}
         bestBid={bestBid}
+        kitUi={kitUi}
       />
       <PriceAlertSheet
         open={alertsOpen}
@@ -280,6 +281,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
               depth={depth}
               depthLive={bookLive}
               desktop
+              kitUi={kitUi}
             />
           </section>
           <section className="min-h-0 overflow-hidden border-r" style={{ ...terminalBorderStyle, background: TERMINAL.panel }}>
@@ -291,15 +293,16 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
               notify={notify}
               onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
               fillHeight
+              kitUi={kitUi}
             />
           </section>
           <section className="min-h-0 overflow-y-auto" style={{ background: TERMINAL.panel }}>
-            <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} />
+            <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} kitUi={kitUi} />
           </section>
         </div>
 
         <div className="max-h-[28vh] min-h-[140px] shrink-0 overflow-auto border-t" style={terminalBorderStyle}>
-          <BottomDock notify={notify} filterSymbol={null} activeTab={dockTab} onTabChange={setDockTab} />
+          <BottomDock notify={notify} filterSymbol={null} activeTab={dockTab} onTabChange={setDockTab} kitUi={kitUi} />
         </div>
         {sheets}
       </div>
@@ -350,6 +353,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
           liveMark={chartLiveMark}
           depth={depth}
           depthLive={bookLive}
+          kitUi={kitUi}
         />
       </section>
 
@@ -365,10 +369,11 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
             live={bookLive}
             notify={notify}
             onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
+            kitUi={kitUi}
           />
         </div>
         <div className="col-span-7 min-w-0">
-          <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} />
+          <FuturesOrderPanel pair={pairLive} notify={notify} bookPick={bookPick} kitUi={kitUi} />
         </div>
       </section>
 
@@ -381,11 +386,12 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
             live={bookLive}
             notify={notify}
             onPickPrice={(pick) => setBookPick({ ...pick, at: Date.now() })}
+            kitUi={kitUi}
           />
         </div>
       </section>
 
-      <BottomDock notify={notify} filterSymbol={null} activeTab={dockTab} onTabChange={setDockTab} />
+      <BottomDock notify={notify} filterSymbol={null} activeTab={dockTab} onTabChange={setDockTab} kitUi={kitUi} />
 
       <StickyTradeBar
         bestAsk={bestAsk}
@@ -395,6 +401,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         hidden={!!orderSheet}
         openPosition={openPos}
         onOpenPositions={() => setDockTab("positions")}
+        kitUi={kitUi}
         onLong={() => {
           setAlertsOpen(false);
           setOrderSheet("long");

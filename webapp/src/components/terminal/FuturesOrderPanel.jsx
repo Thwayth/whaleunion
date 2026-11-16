@@ -81,7 +81,7 @@ function selectAllOnFocus(e) {
   });
 }
 
-function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = false, sheetSide, bestAsk, bestBid }) {
+function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = false, sheetSide, bestAsk, bestBid, kitUi = false }) {
   const paperCtx = usePaper();
   const { bottomInsetPx } = useTradeChrome();
   if (!pair?.base) return null;
@@ -447,7 +447,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         />
       ) : null}
 
-      <div className={`${embedded ? "" : "mt-2"} grid grid-cols-3 gap-0.5 rounded-lg bg-ink p-0.5 text-[10px]`}>
+      <div className={kitUi ? "seg sm" : `${embedded ? "" : "mt-2"} grid grid-cols-3 gap-0.5 rounded-lg bg-ink p-0.5 text-[10px]`}>
         {[
           { id: "market", label: t("market") },
           { id: "limit", label: t("limit") },
@@ -465,7 +465,13 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
               if (opt.id !== "conditional") setTriggerPrice("");
               setServerError(null);
             }}
-            className={`rounded-md py-1.5 font-semibold ${orderType === opt.id ? "bg-card text-white" : "text-slate-500"}`}
+            className={
+              kitUi
+                ? orderType === opt.id
+                  ? "on"
+                  : ""
+                : `rounded-md py-1.5 font-semibold ${orderType === opt.id ? "bg-card text-white" : "text-slate-500"}`
+            }
           >
             {opt.label}
           </button>

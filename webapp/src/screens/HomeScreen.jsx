@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { KitTradeRow } from "../components/kit/trades";
-import BotScreen from "../components/BotScreen";
 import ListingInfoSheet from "../components/ListingInfoSheet";
 import Skeleton from "../components/Skeleton";
 import { TabGuide } from "../components/Onboarding";
@@ -75,7 +74,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const { futures } = useMexcMarkets();
   const [rate, setRate] = useState(null);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [botOpen, setBotOpen] = useState(false);
   const [tradeFilter, setTradeFilter] = useState("all");
   const sessionSec = useSessionTimer();
   const today = new Date().toDateString();
@@ -90,7 +88,13 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const [serverAdmin, setServerAdmin] = useState(false);
 
   const chartReady = paper.status === "ready";
-  const { points: snapshotPoints, loading: historyLoading } = useBalanceHistory(balancePeriod, chartReady);
+  const {
+    points: snapshotPoints,
+    loading: historyLoading,
+    fetching: historyFetching,
+    error: historyError,
+    retry: historyRetry,
+  } = useBalanceHistory(balancePeriod, chartReady);
 
   useEffect(() => {
     if (!chartReady) return;
@@ -222,7 +226,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const changeUp = changePeriodValue >= 0;
   const openBot = () => {
     haptic("light");
-    setBotOpen(true);
+    openScreen("bot");
   };
 
   const shareTrade = useCallback((t) => {
@@ -234,10 +238,9 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const { syncLocalSession, refreshServer, session: botSession } = bot;
   const picked = botSession?.position;
   useEffect(() => {
-    if (botOpen) return;
     syncLocalSession();
     refreshServer();
-  }, [botOpen, syncLocalSession, refreshServer]);
+  }, [syncLocalSession, refreshServer]);
 
   const initial = (user?.first_name || "W").charAt(0).toUpperCase();
 
@@ -310,22 +313,34 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                 </div>
               )}
               <div className="row gap8">
-                {historyLoading ? (
+                {historyLoading && !spark.length ? (
                   <span className="sk" style={{ height: 24, width: 160, borderRadius: 8 }} />
                 ) : (
-                  <span className={`chip num ${changeUp ? "up" : "dn"}`} style={{ fontSize: 12 }}>
+                  <span
+                    className={`chip num ${changeUp ? "up" : "dn"}`}
+                    style={{ fontSize: 12, opacity: historyFetching ? 0.55 : 1 }}
+                  >
                     {changeUp ? "▲" : "▼"} {signed(changePeriodValue)} USDT · {pct(changePct)}
                   </span>
                 )}
                 <span className="lbl">за {periodLabel(balancePeriod)}</span>
               </div>
-              <div style={{ margin: "2px -4px 0" }}>
-                {historyLoading ? (
-                  <div className="sk" style={{ height: 64, borderRadius: 12 }} />
-                ) : (
-                  <BalanceSparkChart points={spark} />
-                )}
-              </div>
+              {historyError ? (
+                <div className="col gap8" style={{ margin: "2px -4px 0" }}>
+                  <p className="lbl t12">Не удалось загрузить график</p>
+                  <button type="button" className="btn btn-sec sm" onClick={historyRetry}>
+                    Повторить
+                  </button>
+                </div>
+              ) : (
+                <div style={{ margin: "2px -4px 0", opacity: historyFetching && spark.length ? 0.55 : 1 }}>
+                  {historyLoading && !spark.length ? (
+                    <div className="sk" style={{ height: 64, borderRadius: 12 }} />
+                  ) : (
+                    <BalanceSparkChart points={spark} />
+                  )}
+                </div>
+              )}
               <div className="pills" style={{ flexWrap: "nowrap" }}>
                 {BALANCE_PERIOD_KEYS.map((key) => (
                   <button
@@ -676,18 +691,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
         ) : null}
       </div>
 
-      {botOpen && (
-        <>
-          <BotScreen
-            balance={usdtBalance}
-            onClose={() => setBotOpen(false)}
-            onStart={(margin, sessionId) => startBot(margin, sessionId)}
-            onFinish={(sessionId, pnl, margin, meta) => finishBot(sessionId, pnl, margin, meta)}
-            onDeposit={() => openScreen("usdt")}
-          />
-          <TabGuide id="bot" />
-        </>
-      )}
       <ListingInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} rate={rate} />
     </>
   );

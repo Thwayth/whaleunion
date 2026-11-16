@@ -1,4 +1,4 @@
-/* Kit v2 — мягкая перекраска терминала без смены логики (класс .term-kit на корне). */
+/* Kit v2 — терминал: className по FUNCTIONS.md §6 (логика без изменений). */
 
 .term-kit {
   background: var(--bg) !important;
@@ -24,4 +24,211 @@
 .term-kit .text-slate-100,
 .term-kit .text-slate-200 {
   color: var(--tx) !important;
+}
+
+.term-kit .term-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--bd);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.term-kit .term-tabs::-webkit-scrollbar {
+  display: none;
+}
+.term-kit .term-tabs button {
+  border: 0;
+  background: none;
+  color: var(--mu);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 0;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.term-kit .term-tabs button.on {
+  color: var(--tx);
+  font-weight: 800;
+  border-bottom-color: var(--ac);
+}
+.term-kit .term-tabs.sm button {
+  font-size: 13px;
+  padding: 9px 0;
+}
+
+.term-kit .tf {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.term-kit .tf button {
+  border: 0;
+  background: none;
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.term-kit .tf button.on {
+  background: var(--s2);
+  color: var(--tx);
+}
+
+.term-kit .ohlc {
+  display: flex;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--mu);
+  flex-wrap: wrap;
+}
+.term-kit .ohlc b {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.term-kit .now-btn {
+  border: 1px solid var(--bd);
+  background: var(--s1);
+  color: var(--tx);
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+
+.term-kit .ob3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  position: relative;
+  font-size: 12.5px;
+  padding: 3px 6px;
+}
+.term-kit .ob3 i {
+  position: absolute;
+  right: 0;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 4px;
+}
+.term-kit .ob3 span {
+  position: relative;
+}
+.term-kit .ob3.ask i {
+  background: var(--dn-soft);
+}
+.term-kit .ob3.bid i {
+  background: var(--up-soft);
+}
+
+.term-kit .group {
+  display: flex;
+  gap: 4px;
+}
+.term-kit .group button {
+  border: 1px solid var(--bd);
+  background: transparent;
+  color: var(--mu);
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 7px;
+  padding: 4px 9px;
+}
+.term-kit .group button.on {
+  background: var(--s2);
+  color: var(--tx);
+}
+
+.term-kit .trade-bar {
+  padding: 10px 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  z-index: 4;
+  background: linear-gradient(180deg, transparent, var(--bg) 28%);
+}
+
+.term-kit .tsheet .panel {
+  background: var(--s1);
+  border-top: 1px solid var(--bd);
+  border-radius: 28px 28px 0 0;
+  padding: 6px 16px 24px;
+}
+
+.term-kit .side {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--s2);
+  border-radius: calc(var(--rs) + 4px);
+}
+.term-kit .side button {
+  border: 0;
+  min-height: 44px;
+  border-radius: var(--rs);
+  font-weight: 800;
+  font-size: 15px;
+  background: transparent;
+  color: var(--mu);
+}
+.term-kit .side button.long.on {
+  background: var(--up);
+  color: var(--on-up);
+}
+.term-kit .side button.short.on {
+  background: var(--dn);
+  color: var(--on-dn);
+}
+
+.term-kit .lev-presets {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.term-kit .lev-presets button {
+  border: 1px solid var(--bd);
+  background: transparent;
+  color: var(--tx);
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 9px;
+  min-height: 34px;
+}
+.term-kit .lev-presets button.on {
+  background: var(--ac-soft);
+  border-color: var(--ac-line);
+  color: var(--ac);
+}
+
+.term-kit .unitsw {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--s2);
+  border-radius: 9px;
+}
+.term-kit .unitsw button {
+  border: 0;
+  background: transparent;
+  color: var(--mu);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 7px;
+}
+.term-kit .unitsw button.on {
+  background: var(--seg-on);
+  color: var(--seg-on-tx);
+}
+
+.term-kit .err {
+  color: var(--dn);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.term-kit .card.hl {
+  border-color: var(--bd);
 }

@@ -14,6 +14,7 @@ try {
       <App />
     </React.StrictMode>
   );
+  window.__wuBootOk = true;
 } catch (error) {
   const root = document.getElementById("root");
   if (root) root.textContent = `Не удалось открыть биржу: ${error.message}`;

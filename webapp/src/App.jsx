@@ -4,6 +4,7 @@ import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
 import { TabGuide } from "./components/Onboarding";
 import OceanOnboarding from "./components/OceanOnboarding.jsx";
+import OceanOnboardingKit from "./components/OceanOnboardingKit.jsx";
 import { fetchMe } from "./lib/onboardingApi.js";
 import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
 import { setDemoMode } from "./lib/demoMode.js";
@@ -58,19 +59,23 @@ class ScreenGuard extends Component {
   }
   render() {
     if (this.state.error) {
+      const { onHome } = this.props;
       return (
-        <div className="wu-card space-y-3 p-5 text-sm text-slate-300">
-          <p>Экран не открылся. Можно попробовать снова.</p>
+        <div className="card col gap12" style={{ padding: 16 }}>
+          <p className="b">Экран не открылся · можно попробовать снова.</p>
           {this.state.detail ? (
-            <p className="break-all font-mono text-[11px] text-amber-400/90">{this.state.detail}</p>
+            <p className="lbl break-all" style={{ fontFamily: "monospace", fontSize: 11, color: "var(--gold)" }}>
+              {this.state.detail}
+            </p>
           ) : null}
-          <button
-            type="button"
-            className="w-full rounded-xl bg-accent py-2.5 text-sm font-semibold text-white"
-            onClick={() => this.setState({ error: null, detail: null })}
-          >
+          <button type="button" className="btn btn-pri btn-block" onClick={() => this.setState({ error: null, detail: null })}>
             Повторить
           </button>
+          {onHome ? (
+            <button type="button" className="btn btn-sec btn-block" onClick={onHome}>
+              На главную
+            </button>
+          ) : null}
         </div>
       );
     }
@@ -95,6 +100,7 @@ function Shell() {
   }, []);
 
   useEffect(() => {
+    if (!uiV2Ready) return undefined;
     const authorization = getAuthHeader();
     const force =
       typeof window !== "undefined" &&
@@ -104,19 +110,28 @@ function Shell() {
       fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: authorization } }).catch(() => {});
       fetchMe()
         .then((me) => {
-          const stale =
-            (me.onboardingCurrentVersion ?? 0) > (me.onboardingVersion ?? 0);
-          if (force || !me.onboardingCompleted || stale) {
-            setOnboarding({ open: true, preview: force, mode: "carousel" });
+          if (uiV2) {
+            const stale =
+              (me.onboardingV2CurrentVersion ?? 0) > (me.onboardingV2Version ?? 0);
+            if (force || !me.onboardingV2Completed || stale) {
+              setOnboarding({ open: true, preview: force, mode: "carousel", slide: 0 });
+            }
+          } else {
+            const stale =
+              (me.onboardingCurrentVersion ?? 0) > (me.onboardingVersion ?? 0);
+            if (force || !me.onboardingCompleted || stale) {
+              setOnboarding({ open: true, preview: force, mode: "carousel" });
+            }
           }
         })
         .catch(() => {
-          if (force) setOnboarding({ open: true, preview: true, mode: "carousel" });
+          if (force) setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
         });
     } else if (force) {
-      setOnboarding({ open: true, preview: true, mode: "carousel" });
+      setOnboarding({ open: true, preview: true, mode: "carousel", slide: uiV2 ? 0 : undefined });
     }
-  }, []);
+    return undefined;
+  }, [uiV2Ready, uiV2]);
 
   const closeOnboarding = () => setOnboarding(null);
   const [screen, setScreen] = useState(null);
@@ -207,7 +222,22 @@ function Shell() {
 
   let content;
   if (screen === "profile") content = <ProfileScreen {...nav} onBack={closeScreen} />;
-  else if (screen === "guide") content = <GuideScreen {...nav} onBack={closeScreen} goTab={goTab} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
+  else if (screen === "guide")
+    content = (
+      <GuideScreen
+        {...nav}
+        onBack={closeScreen}
+        goTab={goTab}
+        openGuide={(opts) =>
+          setOnboarding({
+            open: true,
+            preview: true,
+            mode: "carousel",
+            slide: typeof opts === "object" && opts?.slide != null ? opts.slide : 0,
+          })
+        }
+      />
+    );
   else if (screen === "legal") content = <LegalScreen onBack={closeScreen} />;
   else if (screen === "terms") content = <TermsScreen onBack={closeScreen} />;
   else if (screen === "share") content = <ShareScreen onBack={closeScreen} notify={notify} />;
@@ -222,7 +252,20 @@ function Shell() {
   else if (tab === "trade") content = <TradeScreen {...nav} kitUi={uiV2} />;
   else if (tab === "referral") content = <Referral {...nav} onBack={undefined} />;
   else if (tab === "usdt") content = <Wallet {...nav} />;
-  else content = <Home {...nav} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
+  else
+    content = (
+      <Home
+        {...nav}
+        openGuide={(opts) =>
+          setOnboarding({
+            open: true,
+            preview: true,
+            mode: "carousel",
+            slide: typeof opts === "object" && opts?.slide != null ? opts.slide : 0,
+          })
+        }
+      />
+    );
 
   const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
 
@@ -251,33 +294,48 @@ function Shell() {
         {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
         <div className={shellClass || undefined}>
           <div key={screen || tab} className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
-            <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
+            <ScreenGuard resetKey={screen || tab} onHome={() => { closeScreen(); goTab("home"); }}>
+              {content}
+            </ScreenGuard>
           </div>
 
           {splash && <Splash />}
           {onboarding?.open ? (
-            <OceanOnboarding
-              mode={onboarding.mode || "carousel"}
-              preview={onboarding.preview}
-              onDone={closeOnboarding}
-              onGoHome={() => {
-                closeOnboarding();
-                goTab("home");
-              }}
-              onOpenWallet={() => {
-                closeOnboarding();
-                openScreen("usdt");
-              }}
-              onStartDemo={() => {
-                setDemoMode(true);
-                closeOnboarding();
-                goTab("trade");
-              }}
-              onStartTrade={() => {
-                closeOnboarding();
-                goTab("trade");
-              }}
-            />
+            uiV2 ? (
+              <OceanOnboardingKit
+                mode={onboarding.mode || "carousel"}
+                preview={onboarding.preview}
+                initialStep={onboarding.slide ?? 0}
+                onDone={closeOnboarding}
+                onStartTrade={() => {
+                  closeOnboarding();
+                  goTab("trade");
+                }}
+              />
+            ) : (
+              <OceanOnboarding
+                mode={onboarding.mode || "carousel"}
+                preview={onboarding.preview}
+                onDone={closeOnboarding}
+                onGoHome={() => {
+                  closeOnboarding();
+                  goTab("home");
+                }}
+                onOpenWallet={() => {
+                  closeOnboarding();
+                  openScreen("usdt");
+                }}
+                onStartDemo={() => {
+                  setDemoMode(true);
+                  closeOnboarding();
+                  goTab("trade");
+                }}
+                onStartTrade={() => {
+                  closeOnboarding();
+                  goTab("trade");
+                }}
+              />
+            )
           ) : null}
           {tabGuideId && !web ? <TabGuide id={tabGuideId} /> : null}
           {uiV2 && !screen && TIP_COPY[tab] ? (

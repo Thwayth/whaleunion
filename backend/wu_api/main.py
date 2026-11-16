@@ -38,6 +38,7 @@ from .triggers import run_during_spike, trigger_loop
 log = logging.getLogger("wu_api")
 
 _ONBOARDING_CUR_VERSION = 5
+_ONBOARDING_V2_CUR_VERSION = 1
 
 _MONEY = re.compile(r"^\d{1,20}(\.\d{1,18})?$")
 _ASSET = re.compile(r"^[A-Z0-9]{2,12}$")
@@ -870,6 +871,9 @@ async def get_me(authorization: str | None = Header(default=None)):
             "onboardingCompleted": False,
             "onboardingVersion": 0,
             "onboardingCurrentVersion": _ONBOARDING_CUR_VERSION,
+            "onboardingV2Version": 0,
+            "onboardingV2CurrentVersion": _ONBOARDING_V2_CUR_VERSION,
+            "onboardingV2Completed": False,
             "consentVersion": CONSENT_CURRENT_VERSION,
             "consentOk": False,
             "settings": merged_settings(None),
@@ -884,10 +888,14 @@ async def get_me(authorization: str | None = Header(default=None)):
     ver = int(row["onboarding_version"] or 0) if row else 0
     consent_ver = int(row["consent_version"] or 0) if row else 0
     raw = dict(row["user_settings"] or {}) if row else {}
+    v2_ver = int(raw.get("onboardingV2Version") or 0)
     return {
         "onboardingCompleted": completed,
         "onboardingVersion": ver,
         "onboardingCurrentVersion": _ONBOARDING_CUR_VERSION,
+        "onboardingV2Version": v2_ver,
+        "onboardingV2CurrentVersion": _ONBOARDING_V2_CUR_VERSION,
+        "onboardingV2Completed": v2_ver >= _ONBOARDING_V2_CUR_VERSION,
         "consentVersion": CONSENT_CURRENT_VERSION,
         "consentAcceptedVersion": consent_ver,
         "consentOk": consent_ver >= CONSENT_CURRENT_VERSION,
@@ -902,20 +910,39 @@ class OnboardingEventBody(StrictBody):
     topic: str | None = Field(default=None, max_length=64)
 
 
+class OnboardingCompleteBody(StrictBody):
+    variant: str | None = Field(default=None, max_length=8)
+
+
 @app.post("/api/me/onboarding/complete")
-async def onboarding_complete(authorization: str | None = Header(default=None)):
+async def onboarding_complete(
+    body: OnboardingCompleteBody | None = None,
+    authorization: str | None = Header(default=None),
+):
     user = await _telegram_user(authorization)
     if not state.pool:
         raise HTTPException(503, "Сервис временно недоступен")
     await _provider().ensure_account(user.id, user.username, user.first_name)
+    variant = (body.variant if body else None) or ""
     async with state.pool.acquire() as c:
-        await c.execute(
-            "update wu.users set onboarding_completed_at = coalesce(onboarding_completed_at, now()), "
-            "onboarding_version = greatest(onboarding_version, $2) where telegram_id = $1",
-            user.id,
-            _ONBOARDING_CUR_VERSION,
-        )
-    log.info("onboarding_completed user=%s", user.id)
+        if variant == "v2":
+            row = await c.fetchrow("select user_settings from wu.users where telegram_id = $1", user.id)
+            raw = dict(row["user_settings"] or {}) if row else {}
+            raw["onboardingV2Version"] = max(int(raw.get("onboardingV2Version") or 0), _ONBOARDING_V2_CUR_VERSION)
+            await c.execute(
+                "update wu.users set user_settings = $2::jsonb where telegram_id = $1",
+                user.id,
+                __import__("json").dumps(raw),
+            )
+            log.info("onboarding_v2_completed user=%s", user.id)
+        else:
+            await c.execute(
+                "update wu.users set onboarding_completed_at = coalesce(onboarding_completed_at, now()), "
+                "onboarding_version = greatest(onboarding_version, $2) where telegram_id = $1",
+                user.id,
+                _ONBOARDING_CUR_VERSION,
+            )
+            log.info("onboarding_completed user=%s", user.id)
     return {"ok": True}
 
 

@@ -50,7 +50,9 @@ export default function ShareScreen({ onBack, notify }) {
   const pct = trade.pnlPct != null ? `${Number(trade.pnlPct).toFixed(2)}%` : "";
 
   function sendChat() {
-    shareTradeInTelegram(trade, ref).then(() => hapticSuccess()).catch(() => notify?.("Не удалось открыть Telegram"));
+    Promise.resolve(shareTradeInTelegram(trade, ref))
+      .then(() => hapticSuccess())
+      .catch(() => notify?.("Не удалось открыть Telegram"));
   }
 
   return (
