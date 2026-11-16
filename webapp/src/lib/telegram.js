@@ -6,8 +6,12 @@ import { getHapticsEnabled } from "./settingsRuntime";
 
 const tg = typeof window !== "undefined" ? window.Telegram?.WebApp : undefined;
 
-/** Запущено ли приложение внутри Telegram (есть подписанные initData). */
-export const isTelegram = Boolean(tg && tg.initData);
+/** Запущено ли приложение внутри Telegram (есть подписанные initData). Функция — initData может появиться чуть позже ready(). */
+export function isTelegram() {
+  if (typeof window === "undefined") return false;
+  const w = window.Telegram?.WebApp;
+  return Boolean(w && w.initData);
+}
 
 /** HEX фона из --bg на .app (или fallback по data-theme). */
 export function readThemeBgHex() {

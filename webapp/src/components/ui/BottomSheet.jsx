@@ -172,7 +172,7 @@ export default function BottomSheet({
           {header ? (
             <div className="flex min-w-0 shrink-0 items-center gap-2 px-4 pb-2 pt-2">
               <div className="min-w-0 w-full flex-1 overflow-hidden">{header}</div>
-              {!isTelegram ? (
+              {!isTelegram() ? (
                 <button
                   type="button"
                   aria-label="Закрыть"
@@ -186,7 +186,7 @@ export default function BottomSheet({
           ) : title ? (
             <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-2">
               <h3 className="min-w-0 truncate text-sm font-semibold text-white">{title}</h3>
-              {!isTelegram ? (
+              {!isTelegram() ? (
                 <button type="button" onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-400">
                   Закрыть
                 </button>
