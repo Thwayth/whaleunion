@@ -30,21 +30,4 @@ services:
         name: Cache-Control
         value: no-cache, no-store, must-revalidate
 
-  # Staging Mini App (новый UI). Боевой whaleunion-app остаётся на main.
-  - type: web
-    name: whaleunion-app-staging
-    runtime: static
-    rootDir: webapp
-    branch: fix/home-v2-safe
-    buildCommand: npm ci && VITE_API_URL=https://whaleunion.onrender.com npm run build
-    staticPublishPath: dist
-    headers:
-      - path: /assets/*
-        name: Cache-Control
-        value: public, max-age=31536000, immutable
-      - path: /index.html
-        name: Cache-Control
-        value: no-cache, no-store, must-revalidate
-      - path: /*
-        name: Cache-Control
-        value: no-cache, no-store, must-revalidate
+  # Staging static — не используется; UI v2 на проде через UI_V2 (см. docs/UI_V2_FLAG.md).

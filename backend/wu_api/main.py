@@ -498,6 +498,19 @@ async def admin_me(authorization: str | None = Header(default=None)):
     return {"admin": bool(admin_id) and user.id == admin_id}
 
 
+@app.get("/api/me/ui-v2")
+async def me_ui_v2(authorization: str | None = Header(default=None)):
+    from wu_api.ui_v2 import is_admin_telegram_id, ui_v2_mode, user_has_ui_v2
+
+    mode = ui_v2_mode()
+    try:
+        user = user_from_authorization(authorization)
+    except AuthError:
+        return {"enabled": False, "mode": mode}
+    is_admin = is_admin_telegram_id(user.id)
+    return {"enabled": user_has_ui_v2(user.id, is_admin=is_admin), "mode": mode}
+
+
 @app.get("/api/market/spikes")
 async def market_spikes():
     now = time.time() * 1000

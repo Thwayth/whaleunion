@@ -16,16 +16,22 @@ import AssetsScreen from "./screens/AssetsScreen";
 import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
 import ConnectWalletScreen from "./screens/ConnectWalletScreen";
 import HomeScreen from "./screens/HomeScreen";
+import HomeScreenLegacy from "./screens/legacy/HomeScreen";
 import AdminScreen from "./screens/AdminScreen";
 import ReferralScreen from "./screens/ReferralScreen";
+import ReferralScreenLegacy from "./screens/legacy/ReferralScreen";
 import TradeScreen from "./screens/TradeScreen";
 import TradeHistoryScreen from "./screens/TradeHistoryScreen";
+import TradeHistoryScreenLegacy from "./screens/legacy/TradeHistoryScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
+import UsdtWalletScreenLegacy from "./screens/legacy/UsdtWalletScreen";
+import AssetsScreenLegacy from "./screens/legacy/AssetsScreen";
 import LoginScreen from "./screens/LoginScreen";
 import WebTopNav from "./components/WebTopNav";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 import { BotStatusProvider } from "./context/BotStatusContext";
+import { UiV2Provider, useUiV2 } from "./context/UiV2Context";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
 import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
@@ -64,6 +70,7 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
+  const { enabled: uiV2, ready: uiV2Ready } = useUiV2();
   const [onboarding, setOnboarding] = useState(null);
   const [splash, setSplash] = useState(true);
 
@@ -147,19 +154,32 @@ function Shell() {
   }, []);
 
   const nav = { notify, openScreen, closeScreen, goTab };
+  const Home = uiV2 ? HomeScreen : HomeScreenLegacy;
+  const Referral = uiV2 ? ReferralScreen : ReferralScreenLegacy;
+  const History = uiV2 ? TradeHistoryScreen : TradeHistoryScreenLegacy;
+  const Wallet = uiV2 ? UsdtWalletScreen : UsdtWalletScreenLegacy;
+  const Assets = uiV2 ? AssetsScreen : AssetsScreenLegacy;
+
+  if (!uiV2Ready) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-ink px-5 text-sm text-slate-400">
+        Загрузка WhaleUnion…
+      </div>
+    );
+  }
 
   let content;
   if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
-  else if (screen === "referral") content = <ReferralScreen {...nav} onBack={closeScreen} />;
+  else if (screen === "referral") content = <Referral {...nav} onBack={closeScreen} />;
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
-  else if (screen === "history") content = <TradeHistoryScreen {...nav} closeScreen={closeScreen} />;
-  else if (tab === "assets") content = <AssetsScreen {...nav} />;
+  else if (screen === "history") content = <History {...nav} closeScreen={closeScreen} />;
+  else if (tab === "assets") content = <Assets {...nav} />;
   else if (tab === "trade") content = <TradeScreen {...nav} />;
-  else if (tab === "referral") content = <ReferralScreen {...nav} onBack={undefined} />;
-  else if (tab === "usdt") content = <UsdtWalletScreen {...nav} />;
-  else content = <HomeScreen {...nav} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
+  else if (tab === "referral") content = <Referral {...nav} onBack={undefined} />;
+  else if (tab === "usdt") content = <Wallet {...nav} />;
+  else content = <Home {...nav} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
 
   const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
 
@@ -250,18 +270,32 @@ function AuthGate({ children }) {
   return children;
 }
 
+function BotStatusOptional({ enabled, children }) {
+  if (enabled) return <BotStatusProvider>{children}</BotStatusProvider>;
+  return children;
+}
+
 export default function App() {
   return (
     <ConnectionProvider>
       <AuthGate>
-        <PaperProvider>
-          <BotStatusProvider>
-            <div className="app" data-theme="ocean">
-              <Shell />
-            </div>
-          </BotStatusProvider>
-        </PaperProvider>
+        <UiV2Provider>
+          <AppWithUiV2 />
+        </UiV2Provider>
       </AuthGate>
     </ConnectionProvider>
+  );
+}
+
+function AppWithUiV2() {
+  const { enabled: uiV2 } = useUiV2();
+  return (
+    <PaperProvider>
+      <BotStatusOptional enabled={uiV2}>
+        <div className="app" data-theme="ocean">
+          <Shell />
+        </div>
+      </BotStatusOptional>
+    </PaperProvider>
   );
 }
