@@ -29,7 +29,7 @@ from .config import settings
 from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
 from . import mexc
-from .balance_snapshots import fetch_balance_history, maybe_record_snapshot
+from .balance_snapshots import fetch_balance_history, snapshot_all_paper_accounts
 from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
 from .prices import SPIKES, set_spike
 from .spike_store import fetch_spike_wicks, persist_spike, sync_active_spikes
@@ -422,11 +422,6 @@ async def _with_state(account_id: int, result: dict | tuple) -> Response:
     else:
         payload = result
         snapshot = await _provider().state(account_id)
-    if state.pool:
-        try:
-            await maybe_record_snapshot(state.pool, account_id, snapshot)
-        except Exception:
-            log.exception("balance_snapshot")
     return respond({"result": payload, "state": snapshot, "serverTime": int(time.time() * 1000)})
 
 
@@ -455,6 +450,23 @@ async def health():
         "version": "2026-10-12-routes-restored",
         "gitCommit": git_commit,
     }
+
+
+@app.post("/api/internal/balance-snapshots")
+async def cron_balance_snapshots(request: Request):
+    """Почасовые снимки баланса для всех paper-счетов. Вызов с Render Cron: заголовок X-Cron-Secret."""
+    secret = (os.getenv("CRON_SECRET") or "").strip()
+    if not secret:
+        raise HTTPException(404)
+    if request.headers.get("X-Cron-Secret") != secret:
+        raise HTTPException(401, "Неверный ключ")
+    if not state.pool or not state.paper:
+        raise HTTPException(503, "Сервис временно недоступен")
+
+    async def _state_for(account_id: int):
+        return await state.paper.state(account_id)
+
+    return await snapshot_all_paper_accounts(state.pool, _state_for)
 
 
 @app.get("/health/ready")

@@ -111,7 +111,13 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const sessionSec = useSessionTimer();
   const today = new Date().toDateString();
   const [botSessions, setBotSessions] = useState([]);
-  const [balancePeriod, setBalancePeriod] = useState("24h");
+  const [balancePeriod, setBalancePeriod] = useState(() => {
+    try {
+      return localStorage.getItem("homePeriod") || "24h";
+    } catch {
+      return "24h";
+    }
+  });
   const [snapshotPoints, setSnapshotPoints] = useState([]);
   const [serverAdmin, setServerAdmin] = useState(false);
 
@@ -126,8 +132,18 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
 
   useEffect(() => {
     if (paper.status !== "ready") return;
-    fetchBalanceHistory(balancePeriod).then((data) => setSnapshotPoints(data.points || [])).catch(() => setSnapshotPoints([]));
-  }, [paper.status, balancePeriod, paper.now]);
+    let cancelled = false;
+    fetchBalanceHistory(balancePeriod)
+      .then((data) => {
+        if (!cancelled) setSnapshotPoints(data.points || []);
+      })
+      .catch(() => {
+        if (!cancelled) setSnapshotPoints([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [paper.status, balancePeriod]);
 
   const usdtBalance = Number(paper.holdings?.USDT) || 0;
   const bot = useBotStatus(usdtBalance);
@@ -254,14 +270,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     setBotOpen(true);
   };
 
-  const { syncSession, refreshServer } = bot;
-  useEffect(() => {
-    if (!botOpen) {
-      syncSession();
-      refreshServer();
-    }
-  }, [botOpen, syncSession, refreshServer]);
-
   const initial = (user?.first_name || "W").charAt(0).toUpperCase();
 
   return (
@@ -351,6 +359,11 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                     onClick={() => {
                       haptic("light");
                       setBalancePeriod(key);
+                      try {
+                        localStorage.setItem("homePeriod", key);
+                      } catch {
+                        /* ignore */
+                      }
                     }}
                   >
                     {periodLabel(key)}

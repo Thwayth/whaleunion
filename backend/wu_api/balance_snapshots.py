@@ -1,9 +1,13 @@
 """Почасовые снимки USDT для графика баланса."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
+from typing import Awaitable, Callable
 
 from .bot_pool import paper_usdt_available
+
+log = logging.getLogger("wu_api")
 
 _PERIOD_HOURS = {"24h": 24, "7d": 24 * 7, "30d": 24 * 30, "all": 24 * 365 * 10}
 
@@ -64,3 +68,28 @@ async def fetch_balance_history(pool, account_id: int, period: str = "7d") -> di
             )
     points = [{"t": int(r["t"]), "balance": float(r["balance"])} for r in rows]
     return {"points": points, "source": "snapshots"}
+
+
+async def snapshot_all_paper_accounts(
+    pool,
+    state_for_account: Callable[[int], Awaitable[dict | None]],
+) -> dict:
+    """Почасовые снимки для всех paper-счетов (cron / воркер Render)."""
+    if not pool:
+        return {"ok": False, "recorded": 0, "reason": "no_pool"}
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "select id from wu.accounts where book = 'paper' order by id"
+        )
+    recorded = 0
+    errors = 0
+    for row in rows:
+        account_id = int(row["id"])
+        try:
+            snap = await state_for_account(account_id)
+            await maybe_record_snapshot(pool, account_id, snap)
+            recorded += 1
+        except Exception:
+            errors += 1
+            log.exception("balance_snapshot_cron account=%s", account_id)
+    return {"ok": True, "recorded": recorded, "errors": errors, "accounts": len(rows)}

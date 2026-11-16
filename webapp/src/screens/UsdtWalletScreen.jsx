@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { IconAlert, IconArrowDown, IconArrowUp, IconCheck, IconClock, IconCopy, IconRefresh, IconShield } from "../components/Icons";
-import { Button, Field, Notice } from "../components/ui";
+import { Button, Field, Notice, Segmented } from "../components/ui";
 import { BalanceBig, KitPageHeader, KitScreen, KitSeg } from "../components/kit/layout";
 import { Sheet } from "../paper/ui";
 import { copyText, haptic, hapticSuccess } from "../lib/telegram";
