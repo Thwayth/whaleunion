@@ -1,6 +1,7 @@
 /* WhaleUnion UI v2 — после Tailwind (см. main.jsx: index.css → wu/index.css). */
 @import "./tokens.css";
 @import "./app.css";
+@import "./terminal-kit.css";
 
 /* React shell: нижняя навигация фиксирована в колонке max-w-md */
 .app {

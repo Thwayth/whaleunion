@@ -511,6 +511,84 @@ async def me_ui_v2(authorization: str | None = Header(default=None)):
     return {"enabled": user_has_ui_v2(user.id, is_admin=is_admin), "mode": mode}
 
 
+class UserSettingsPatch(StrictBody):
+    theme: Literal["ocean", "mono"] | None = None
+    haptics: bool | None = None
+    hideBalanceOnStart: bool | None = None
+    notifyTrades: bool | None = None
+    homePeriod: Literal["24h", "7d", "30d", "all"] | None = None
+
+
+class ConsentBody(StrictBody):
+    version: int = Field(ge=1, le=100)
+
+
+@app.get("/api/me/settings")
+async def me_settings_get(authorization: str | None = Header(default=None)):
+    from wu_api.user_settings import CONSENT_CURRENT_VERSION, merged_settings
+
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        return {"settings": merged_settings({}), "consentVersion": CONSENT_CURRENT_VERSION, "consentAccepted": None}
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow(
+            "select user_settings, consent_version, consent_accepted_at from wu.users where telegram_id = $1",
+            user.id,
+        )
+    raw = dict(row["user_settings"] or {}) if row else {}
+    consent_ver = int(row["consent_version"] or 0) if row else 0
+    accepted = row["consent_accepted_at"].isoformat() if row and row["consent_accepted_at"] else None
+    return {
+        "settings": merged_settings(raw),
+        "consentVersion": CONSENT_CURRENT_VERSION,
+        "consentAcceptedVersion": consent_ver,
+        "consentAcceptedAt": accepted,
+        "consentOk": consent_ver >= CONSENT_CURRENT_VERSION,
+    }
+
+
+@app.patch("/api/me/settings")
+async def me_settings_patch(body: UserSettingsPatch, authorization: str | None = Header(default=None)):
+    from wu_api.user_settings import merged_settings, patch_settings
+
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        raise HTTPException(503, "Сервис временно недоступен")
+    patch = body.model_dump(exclude_unset=True)
+    if not patch:
+        raise HTTPException(400, "Пустой запрос")
+    async with state.pool.acquire() as c:
+        row = await c.fetchrow("select user_settings from wu.users where telegram_id = $1", user.id)
+        raw = dict(row["user_settings"] or {}) if row else {}
+        next_settings = patch_settings(raw, patch)
+        await c.execute(
+            "update wu.users set user_settings = $2::jsonb where telegram_id = $1",
+            user.id,
+            json.dumps(next_settings),
+        )
+    return {"settings": next_settings}
+
+
+@app.post("/api/consent")
+async def post_consent(body: ConsentBody, authorization: str | None = Header(default=None)):
+    from wu_api.user_settings import CONSENT_CURRENT_VERSION
+
+    user = await _telegram_user(authorization)
+    if not state.pool:
+        raise HTTPException(503, "Сервис временно недоступен")
+    ver = body.version
+    if ver < CONSENT_CURRENT_VERSION:
+        raise HTTPException(400, "Устаревшая версия согласия")
+    async with state.pool.acquire() as c:
+        await c.execute(
+            "update wu.users set consent_version = greatest(consent_version, $2), "
+            "consent_accepted_at = coalesce(consent_accepted_at, now()) where telegram_id = $1",
+            user.id,
+            ver,
+        )
+    return {"ok": True, "version": ver}
+
+
 @app.get("/api/market/spikes")
 async def market_spikes():
     now = time.time() * 1000
@@ -785,23 +863,35 @@ async def get_me(authorization: str | None = Header(default=None)):
     """Профиль mini app: флаг онбординга на сервере."""
     user = await _telegram_user(authorization)
     await _provider().ensure_account(user.id, user.username, user.first_name)
+    from wu_api.user_settings import CONSENT_CURRENT_VERSION, merged_settings
+
     if not state.pool:
         return {
             "onboardingCompleted": False,
             "onboardingVersion": 0,
             "onboardingCurrentVersion": _ONBOARDING_CUR_VERSION,
+            "consentVersion": CONSENT_CURRENT_VERSION,
+            "consentOk": False,
+            "settings": merged_settings(None),
         }
     async with state.pool.acquire() as c:
         row = await c.fetchrow(
-            "select onboarding_completed_at, onboarding_version from wu.users where telegram_id = $1",
+            "select onboarding_completed_at, onboarding_version, consent_version, consent_accepted_at, user_settings "
+            "from wu.users where telegram_id = $1",
             user.id,
         )
     completed = bool(row and row["onboarding_completed_at"])
     ver = int(row["onboarding_version"] or 0) if row else 0
+    consent_ver = int(row["consent_version"] or 0) if row else 0
+    raw = dict(row["user_settings"] or {}) if row else {}
     return {
         "onboardingCompleted": completed,
         "onboardingVersion": ver,
         "onboardingCurrentVersion": _ONBOARDING_CUR_VERSION,
+        "consentVersion": CONSENT_CURRENT_VERSION,
+        "consentAcceptedVersion": consent_ver,
+        "consentOk": consent_ver >= CONSENT_CURRENT_VERSION,
+        "settings": merged_settings(raw),
     }
 
 

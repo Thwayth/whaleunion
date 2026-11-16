@@ -1,0 +1,27 @@
+/* Kit v2 — мягкая перекраска терминала без смены логики (класс .term-kit на корне). */
+
+.term-kit {
+  background: var(--bg) !important;
+  color: var(--tx);
+}
+
+.term-kit [class*="rounded-2xl"][class*="border"] {
+  border-color: var(--bd) !important;
+  background: var(--s1) !important;
+}
+
+.term-kit .bg-card,
+.term-kit .bg-ink {
+  background: var(--s1) !important;
+}
+
+.term-kit .text-slate-400,
+.term-kit .text-slate-500 {
+  color: var(--mu) !important;
+}
+
+.term-kit .text-white,
+.term-kit .text-slate-100,
+.term-kit .text-slate-200 {
+  color: var(--tx) !important;
+}

@@ -2,6 +2,7 @@
 // Вне Telegram (обычный браузер) — вход через Login Widget (см. webAuth.js).
 
 import { getWebSession } from "./webAuth";
+import { getHapticsEnabled } from "./settingsRuntime";
 
 const tg = typeof window !== "undefined" ? window.Telegram?.WebApp : undefined;
 
@@ -55,6 +56,7 @@ export function getInitData() {
 
 /** Лёгкая вибрация на нажатия. */
 export function haptic(type = "light") {
+  if (!getHapticsEnabled()) return;
   try {
     tg?.HapticFeedback?.impactOccurred(type);
   } catch {
@@ -62,7 +64,20 @@ export function haptic(type = "light") {
   }
 }
 
+/** Перекрасить шапку Mini App под тему (--bg). */
+export function applyThemeColors(bg = "#060A12") {
+  if (!tg) return;
+  try {
+    tg.setHeaderColor?.(bg);
+    tg.setBackgroundColor?.(bg);
+    tg.setBottomBarColor?.(bg);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function hapticSuccess() {
+  if (!getHapticsEnabled()) return;
   try {
     tg?.HapticFeedback?.notificationOccurred("success");
   } catch {

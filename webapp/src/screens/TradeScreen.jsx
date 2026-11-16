@@ -580,7 +580,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
 
 // ---------- Экран ----------
 
-export default function TradeScreen({ openScreen, notify, goTab }) {
+export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }) {
   const { exchange } = useConnections();
   const { prefHide, setHideTradeTabBar } = useTradeChrome();
   const desktop = useIsWebDesktop();
@@ -698,6 +698,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             onOpenPicker={() => setPickerOpen(true)}
             onCyclePair={cyclePair}
             notify={notify}
+            kitUi={kitUi}
           />
         </div>
         <PairSheet
@@ -810,6 +811,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             onOpenPicker={() => setPickerOpen(true)}
             onCyclePair={cyclePair}
             notify={notify}
+            kitUi={kitUi}
           />
         )}
 

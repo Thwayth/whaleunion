@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { KitTradeRow } from "../components/kit/trades";
-import { fetchReferralLink } from "../lib/referralShare";
-import { shareTradeInTelegram } from "../lib/shareTrade";
 import BotScreen from "../components/BotScreen";
 import ListingInfoSheet from "../components/ListingInfoSheet";
 import Skeleton from "../components/Skeleton";
@@ -21,6 +19,8 @@ import {
 } from "../lib/balancePeriod";
 import { useBalanceHistory } from "../hooks/useBalanceHistory";
 import { useBotStatus, useBotStatusRetain } from "../context/BotStatusContext";
+import { useUserSettings } from "../context/UserSettingsContext";
+import { stashShareTrade } from "./ShareScreen";
 import BalanceSparkChart from "../components/kit/BalanceSparkChart";
 import BotStatus from "../components/kit/BotStatus";
 import { getAuthHeader } from "../lib/auth";
@@ -67,6 +67,7 @@ function priceStr(v) {
 }
 
 export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
+  const { hideBalance, setHideBalance, settings } = useUserSettings();
   useBotStatusRetain();
   const paper = usePaper();
   const { exchange } = useConnections();
@@ -75,7 +76,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const [rate, setRate] = useState(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [botOpen, setBotOpen] = useState(false);
-  const [hideBalance, setHideBalance] = useState(false);
   const [tradeFilter, setTradeFilter] = useState("all");
   const sessionSec = useSessionTimer();
   const today = new Date().toDateString();
@@ -225,11 +225,11 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     setBotOpen(true);
   };
 
-  const shareTrade = useCallback(async (t) => {
+  const shareTrade = useCallback((t) => {
     haptic("light");
-    const link = await fetchReferralLink();
-    shareTradeInTelegram(t, link || undefined);
-  }, []);
+    stashShareTrade(t);
+    openScreen("share");
+  }, [openScreen]);
 
   const { syncLocalSession, refreshServer, session: botSession } = bot;
   const picked = botSession?.position;
@@ -259,13 +259,13 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               <path d="M20 20v-4h-4" />
             </svg>
           </button>
-          {user?.photo_url ? (
-            <img src={user.photo_url} alt="" className="avatar" style={{ width: 40, height: 40, borderRadius: "50%", objectFit: "cover" }} />
-          ) : (
-            <span className="avatar plain" aria-label="Профиль" style={{ width: 40, height: 40 }}>
-              {initial}
-            </span>
-          )}
+          <button type="button" className="plain" aria-label="Профиль" onClick={() => openScreen("profile")}>
+            {user?.photo_url ? (
+              <img src={user.photo_url} alt="" className="avatar" style={{ width: 40, height: 40, borderRadius: "50%", objectFit: "cover" }} />
+            ) : (
+              <span className="avatar" style={{ width: 40, height: 40 }}>{initial}</span>
+            )}
+          </button>
         </header>
 
         <PaperStatusNotice status={paper.status} message={paper.statusMessage} onRetry={paper.refresh} />

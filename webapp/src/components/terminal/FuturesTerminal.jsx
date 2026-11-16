@@ -25,7 +25,8 @@ import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { effectiveMarkPrice, subscribeMarketSpikes } from "../../lib/marketSpikes.js";
 import { useIsWebDesktop } from "../../hooks/useIsWebDesktop.js";
 
-export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify }) {
+export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, kitUi = false }) {
+  const termClass = kitUi ? " term-kit" : "";
   const desktop = useIsWebDesktop();
   const { depth, trades, live: bookLive, mark: bookMark } = useMexcBook(pair?.base ? pair : null, "futures");
   const { pairKey, snapshot } = useChartPair(pair, "futures");
@@ -307,7 +308,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
 
   return (
     <div
-      className="-mx-4 flex flex-col overscroll-contain md:pb-0"
+      className={`-mx-4 flex flex-col overscroll-contain md:pb-0${termClass}`}
       style={{
         background: TERMINAL.bg,
         color: TERMINAL.text,

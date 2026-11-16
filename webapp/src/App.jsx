@@ -35,6 +35,15 @@ import { UiV2Provider, useUiV2 } from "./context/UiV2Context";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
 import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
+import { UserSettingsProvider, useUserSettings } from "./context/UserSettingsContext";
+import ProfileScreen from "./screens/ProfileScreen";
+import ConsentScreen from "./screens/ConsentScreen";
+import GuideScreen from "./screens/GuideScreen";
+import LegalScreen from "./screens/LegalScreen";
+import TermsScreen from "./screens/TermsScreen";
+import ShareScreen from "./screens/ShareScreen";
+import BotV2Screen from "./screens/BotV2Screen";
+import { ScreenTip, TIP_COPY } from "./components/kit/ScreenTip";
 
 class ScreenGuard extends Component {
   state = { error: null, detail: null };
@@ -71,6 +80,7 @@ class ScreenGuard extends Component {
 
 function Shell() {
   const { enabled: uiV2, ready: uiV2Ready } = useUiV2();
+  const { consentOk, ready: settingsReady } = useUserSettings();
   const [onboarding, setOnboarding] = useState(null);
   const [splash, setSplash] = useState(true);
 
@@ -141,6 +151,22 @@ function Shell() {
   useTelegramBackButton(!!screen, closeScreen);
 
   useEffect(() => {
+    const tg = window.Telegram?.WebApp;
+    if (!uiV2 || !tg?.SettingsButton) return undefined;
+    tg.SettingsButton.show();
+    const onSettings = () => openScreen("profile");
+    tg.SettingsButton.onClick(onSettings);
+    return () => {
+      try {
+        tg.SettingsButton.offClick(onSettings);
+        tg.SettingsButton.hide();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [uiV2, openScreen]);
+
+  useEffect(() => {
     const pull = async () => {
       try {
         const res = await fetch(`${(import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "")}/api/market/spikes`);
@@ -160,7 +186,7 @@ function Shell() {
   const Wallet = uiV2 ? UsdtWalletScreen : UsdtWalletScreenLegacy;
   const Assets = uiV2 ? AssetsScreen : AssetsScreenLegacy;
 
-  if (!uiV2Ready) {
+  if (!uiV2Ready || (uiV2 && !settingsReady)) {
     return (
       <div className="grid min-h-screen place-items-center bg-ink px-5 text-sm text-slate-400">
         Загрузка WhaleUnion…
@@ -168,15 +194,32 @@ function Shell() {
     );
   }
 
+  if (uiV2 && !consentOk) {
+    return (
+      <ConsentScreen
+        consentVersion={1}
+        notify={notify}
+        openScreen={openScreen}
+        onDone={() => goTab("home")}
+      />
+    );
+  }
+
   let content;
-  if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
+  if (screen === "profile") content = <ProfileScreen {...nav} onBack={closeScreen} />;
+  else if (screen === "guide") content = <GuideScreen {...nav} onBack={closeScreen} goTab={goTab} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
+  else if (screen === "legal") content = <LegalScreen onBack={closeScreen} />;
+  else if (screen === "terms") content = <TermsScreen onBack={closeScreen} />;
+  else if (screen === "share") content = <ShareScreen onBack={closeScreen} notify={notify} />;
+  else if (screen === "bot") content = <BotV2Screen {...nav} onBack={closeScreen} />;
+  else if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
   else if (screen === "referral") content = <Referral {...nav} onBack={closeScreen} />;
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
   else if (screen === "history") content = <History {...nav} closeScreen={closeScreen} />;
   else if (tab === "assets") content = <Assets {...nav} />;
-  else if (tab === "trade") content = <TradeScreen {...nav} />;
+  else if (tab === "trade") content = <TradeScreen {...nav} kitUi={uiV2} />;
   else if (tab === "referral") content = <Referral {...nav} onBack={undefined} />;
   else if (tab === "usdt") content = <Wallet {...nav} />;
   else content = <Home {...nav} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
@@ -237,6 +280,9 @@ function Shell() {
             />
           ) : null}
           {tabGuideId && !web ? <TabGuide id={tabGuideId} /> : null}
+          {uiV2 && !screen && TIP_COPY[tab] ? (
+            <ScreenTip id={tab} title={TIP_COPY[tab].title} body={TIP_COPY[tab].body} />
+          ) : null}
           {!screen && !web ? (
             <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
           ) : null}
@@ -291,11 +337,13 @@ function AppWithUiV2() {
   const { enabled: uiV2 } = useUiV2();
   return (
     <PaperProvider>
-      <BotStatusOptional enabled={uiV2}>
-        <div className="app" data-theme="ocean">
-          <Shell />
-        </div>
-      </BotStatusOptional>
+      <UserSettingsProvider enabled={uiV2}>
+        <BotStatusOptional enabled={uiV2}>
+          <div className={`app${uiV2 ? " ui-v2" : ""}`} data-theme="ocean">
+            <Shell />
+          </div>
+        </BotStatusOptional>
+      </UserSettingsProvider>
     </PaperProvider>
   );
 }
