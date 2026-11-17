@@ -10,7 +10,7 @@ import { allMarketPairs, findPairByKey, normalizeMarketPool } from "../lib/marke
 import { AssetIcon } from "../paper/ui";
 
 /** Нижняя шторка выбора пары: поиск + вкладки «Избранное / Основные / Мем». */
-export default function PairSheet({ open, onClose, pairs, value, onSelect, kind, exchange }) {
+export default function PairSheet({ open, onClose, pairs, value, onSelect, kind, exchange, kitUi = false }) {
   const pool = useMemo(() => normalizeMarketPool(pairs), [pairs]);
   const current = findPairByKey(pool, value);
   const [group, setGroup] = useState(current?.group === "meme" ? "meme" : "major");
@@ -54,27 +54,53 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
       title={`${kind === "futures" ? "Фьючерсы" : "Спот"} · USDT`}
       zIndex={120}
       maxHeight="82vh"
+      kitUi={kitUi}
     >
         <div className="space-y-3 pb-1">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Поиск: BTC, PEPE…"
-            autoCapitalize="characters"
-            className="h-11 w-full rounded-xl border border-line bg-ink px-3.5 text-sm text-white placeholder:text-slate-600 focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20"
-          />
-
-          {!query && (
-            <Segmented
-              value={group}
-              onChange={setGroup}
-              options={[
-                { id: "fav", label: "★" },
-                { id: "major", label: "Основные" },
-                { id: "meme", label: "Мем" },
-              ]}
+          <div className={kitUi ? "input" : ""} style={kitUi ? { minHeight: 48 } : undefined}>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Поиск: BTC, PEPE…"
+              autoCapitalize="characters"
+              className={
+                kitUi
+                  ? ""
+                  : "h-11 w-full rounded-xl border border-line bg-ink px-3.5 text-sm text-white placeholder:text-slate-600 focus:border-[var(--ac-line)] focus:outline-none focus:ring-2 focus:ring-[var(--ac-soft)]"
+              }
             />
-          )}
+          </div>
+
+          {!query &&
+            (kitUi ? (
+              <div className="pills" style={{ flexWrap: "nowrap" }}>
+                {[
+                  { id: "fav", label: "★" },
+                  { id: "major", label: "Основные" },
+                  { id: "meme", label: "Мем" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`pill${group === opt.id ? " on" : ""}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setGroup(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Segmented
+                value={group}
+                onChange={setGroup}
+                options={[
+                  { id: "fav", label: "★" },
+                  { id: "major", label: "Основные" },
+                  { id: "meme", label: "Мем" },
+                ]}
+              />
+            ))}
 
           {(group === "meme" || query) && (
             <p className="text-[11px] leading-relaxed text-slate-500">
@@ -94,7 +120,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
               <li key={p.key}>
                 <div
                   className={`flex w-full items-center gap-2 rounded-xl px-1 py-1 transition ${
-                    active ? "bg-accent/10" : "hover:bg-white/[0.03]"
+                    active ? "bg-[var(--ac-soft)]" : "hover:bg-white/[0.03]"
                   }`}
                 >
                   <button
@@ -129,7 +155,7 @@ export default function PairSheet({ open, onClose, pairs, value, onSelect, kind,
                       <span className="block text-sm font-medium text-slate-200">{fmtPrice(p.price)}</span>
                       <span className={`block text-[11px] font-medium ${tone(p.change)}`}>{pct(p.change)}</span>
                     </span>
-                    {active && <IconCheck size={16} className="shrink-0 text-accent-soft" />}
+                    {active && <IconCheck size={16} className="shrink-0" style={{ color: "var(--ac)" }} />}
                   </button>
                 </div>
               </li>

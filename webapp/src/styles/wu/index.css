@@ -1,2 +1,48 @@
-/* WhaleUnion UI v2 — токены глобально; app.css подключаем по мере переноса экранов. */
+/* WhaleUnion UI v2 — после Tailwind (см. main.jsx: index.css → wu/index.css). */
 @import "./tokens.css";
+@import "./app.css";
+@import "./terminal-kit.css";
+
+/* React shell: нижняя навигация фиксирована в колонке max-w-md */
+.app {
+  min-height: 100dvh;
+}
+.app .nav {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  width: 100%;
+  max-width: 28rem;
+  transform: translateX(-50%);
+  z-index: 40;
+}
+.app .nav button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--mu) !important;
+  font-size: 11px;
+  font-weight: 500 !important;
+  width: 100%;
+}
+.app .nav button span {
+  width: 56px;
+  height: 30px;
+  border-radius: 99px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.app .nav button.on {
+  color: var(--tx) !important;
+  font-weight: 700 !important;
+}
+.app .nav button.on span {
+  background: var(--nav-on-bg);
+  color: var(--nav-on-ic);
+}

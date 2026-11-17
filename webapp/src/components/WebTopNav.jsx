@@ -1,10 +1,12 @@
 import { Logo } from "./Icons";
-import { TABS } from "./BottomNav";
+import { TABS as TABS_V2 } from "./BottomNav";
+import { TABS as TABS_LEGACY } from "./legacy/BottomNav";
 import { getTelegramUser } from "../lib/telegram";
 import { logoutWeb } from "../lib/auth";
 
 /** Верхняя навигация сайта (как у Bybit) — вместо нижней панели Mini App. */
-export default function WebTopNav({ active, onChange }) {
+export default function WebTopNav({ active, onChange, legacy = false }) {
+  const TABS = legacy ? TABS_LEGACY : TABS_V2;
   const user = getTelegramUser();
   const name = user?.first_name || user?.username || "Аккаунт";
 

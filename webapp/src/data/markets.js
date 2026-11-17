@@ -175,15 +175,17 @@ export function makePair(base, kind) {
   const quote = QUOTES[base] || [0.001, 0];
   const thousand = kind === "futures" && THOUSAND_CONTRACT.has(base);
   const mult = thousand ? 1000 : 1;
-  const price = quote[0] * mult;
   const contractBase = thousand ? `1000${base}` : base;
   const group = FUTURES_MAJOR.includes(base) && !["DOGE", "SHIB", "PEPE"].includes(base) ? "major" : "meme";
+  /** Только для шага/тика; в UI price=0 до MEXC. */
+  const refPx = Math.max((quote[0] || 0.001) * mult, 1e-8);
   return {
     key: `${kind}:${base}`, kind, base, contractBase, mult,
     symbol: `${contractBase}USDT`, name: NAMES[base] || base, group,
-    price, change: quote[1],
-    priceTick: priceTick(price),
-    step: kind === "spot" ? qtyStep(price) / 100 : qtyStep(price),
+    price: 0,
+    change: 0,
+    priceTick: priceTick(refPx),
+    step: kind === "spot" ? qtyStep(refPx) / 100 : qtyStep(refPx),
     maxLeverage: kind === "futures" ? (MAX_LEVERAGE[base] ?? 25) : 1,
   };
 }
@@ -194,10 +196,8 @@ export function livePair(pair, now = Date.now()) {
     const px = pair.price;
     return px > 0 ? { ...pair, priceTick: pair.priceTick ?? priceTick(px) } : pair;
   }
-  const p = unitPrice(pair.base, now);
-  if (!p) return pair;
-  const price = p * pair.mult;
-  return { ...pair, price, priceTick: priceTick(price) };
+  void now;
+  return { ...pair, price: 0, change: 0, priceTick: pair.priceTick ?? 0.1 };
 }
 
 export const FUTURES_PAIRS = {

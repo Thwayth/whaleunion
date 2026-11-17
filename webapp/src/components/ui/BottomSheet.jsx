@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { isTelegram } from "../../lib/telegram";
 import { useTelegramBackButton } from "../../hooks/useTelegramBackButton.js";
 import { SheetKeyboardContext } from "../../context/SheetKeyboardContext.jsx";
+import { ensureSheetPortalRoot } from "../../lib/sheetPortalRoot.js";
 
 function readVisualViewport() {
   const vv = typeof window !== "undefined" ? window.visualViewport : null;
@@ -29,22 +30,38 @@ export default function BottomSheet({
   footer,
   zIndex = 65,
   maxHeight = "90vh",
+  kitUi = false,
 }) {
   const [dragY, setDragY] = useState(0);
   const [kbInset, setKbInset] = useState(0);
   const [entered, setEntered] = useState(false);
+  const [visible, setVisible] = useState(open);
+  const [exiting, setExiting] = useState(false);
   const [vp, setVp] = useState(() => readVisualViewport());
   const dragRef = useRef(null);
   const scrollRef = useRef(null);
   const scrollYRef = useRef(0);
 
   useEffect(() => {
-    if (!open) {
-      setDragY(0);
-      setKbInset(0);
+    if (open) {
+      setVisible(true);
+      setExiting(false);
+    } else if (visible) {
+      setExiting(true);
       setEntered(false);
-      return undefined;
+      const t = setTimeout(() => {
+        setVisible(false);
+        setExiting(false);
+        setDragY(0);
+        setKbInset(0);
+      }, 200);
+      return () => clearTimeout(t);
     }
+    return undefined;
+  }, [open, visible]);
+
+  useEffect(() => {
+    if (!open || !visible) return undefined;
     scrollYRef.current = window.scrollY;
     const prevOverflow = document.body.style.overflow;
     const prevPos = document.body.style.position;
@@ -54,7 +71,7 @@ export default function BottomSheet({
     document.body.style.position = "fixed";
     document.body.style.top = `-${scrollYRef.current}px`;
     document.body.style.width = "100%";
-    requestAnimationFrame(() => setEntered(true));
+    requestAnimationFrame(() => requestAnimationFrame(() => setEntered(true)));
     return () => {
       document.body.style.overflow = prevOverflow;
       document.body.style.position = prevPos;
@@ -62,9 +79,9 @@ export default function BottomSheet({
       document.body.style.width = prevWidth;
       window.scrollTo(0, scrollYRef.current);
     };
-  }, [open]);
+  }, [open, visible]);
 
-  useTelegramBackButton(open, onClose);
+  useTelegramBackButton(open && visible, onClose);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -85,7 +102,7 @@ export default function BottomSheet({
     };
   }, [open]);
 
-  if (!open) return null;
+  if (!visible) return null;
 
   const sheetH = kbInset > 40 ? vp.height : Math.min(vp.height * 0.92, vp.height);
 
@@ -116,12 +133,6 @@ export default function BottomSheet({
     if (el && typeof el.blur === "function") el.blur();
   };
 
-  const sheetTransform = dragY
-    ? `translateY(${dragY}px)`
-    : entered
-      ? "translateY(0)"
-      : "translateY(100%)";
-
   const hideFooter = kbInset > 40;
 
   const sheet = (
@@ -141,15 +152,18 @@ export default function BottomSheet({
         <button
           type="button"
           aria-label="Закрыть"
-          className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+          className={`absolute inset-0 bg-black/70 backdrop-blur-[2px] ${exiting ? "sheet-backdrop-out" : "sheet-backdrop-in"}`}
           onClick={onClose}
         />
         <div
-          className="relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t border-line bg-[#0F172A] shadow-2xl transition-transform duration-200 ease-out"
+          className={`relative flex w-full min-w-0 max-w-md flex-col overflow-hidden overscroll-x-none rounded-t-2xl border-t shadow-2xl ${
+            kitUi ? "term-kit border-[var(--bd)]" : "border-line"
+          } ${exiting ? "sheet-panel-out" : "sheet-panel-in"}`}
           style={{
             height: sheetH,
             maxHeight: sheetH,
-            transform: sheetTransform,
+            transform: dragY ? `translateY(${dragY}px)` : entered ? "translateY(0)" : "translateY(100%)",
+            background: "var(--s1, #111113)",
           }}
         >
           <div
@@ -160,8 +174,8 @@ export default function BottomSheet({
           />
           {header ? (
             <div className="flex min-w-0 shrink-0 items-center gap-2 px-4 pb-2 pt-2">
-              <div className="min-w-0 flex-1 overflow-hidden">{header}</div>
-              {!isTelegram ? (
+              <div className="min-w-0 w-full flex-1 overflow-hidden">{header}</div>
+              {!isTelegram() ? (
                 <button
                   type="button"
                   aria-label="Закрыть"
@@ -175,7 +189,7 @@ export default function BottomSheet({
           ) : title ? (
             <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-2">
               <h3 className="min-w-0 truncate text-sm font-semibold text-white">{title}</h3>
-              {!isTelegram ? (
+              {!isTelegram() ? (
                 <button type="button" onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-400">
                   Закрыть
                 </button>
@@ -191,15 +205,15 @@ export default function BottomSheet({
           </div>
           {footer && !hideFooter ? (
             <div
-              className="min-w-0 shrink-0 border-t border-line/60 bg-[#0F172A] px-4 py-3"
+              className="min-w-0 shrink-0 border-t border-line/60 bg-[var(--s1)] px-4 py-3"
               style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
             >
               {footer}
             </div>
           ) : null}
           {hideFooter ? (
-            <div className="flex shrink-0 justify-end border-t border-line/50 bg-[#0F172A] px-4 py-2.5">
-              <button type="button" className="text-sm font-semibold text-accent-soft" onClick={dismissKeyboard}>
+            <div className="flex shrink-0 justify-end border-t border-line/50 bg-[var(--s1)] px-4 py-2.5">
+              <button type="button" className="text-sm font-semibold" style={{ color: "var(--ac)" }} onClick={dismissKeyboard}>
                 Готово
               </button>
             </div>
@@ -209,5 +223,6 @@ export default function BottomSheet({
     </SheetKeyboardContext.Provider>
   );
 
-  return typeof document !== "undefined" ? createPortal(sheet, document.body) : sheet;
+  const portalRoot = typeof document !== "undefined" ? ensureSheetPortalRoot() : null;
+  return portalRoot ? createPortal(sheet, portalRoot) : sheet;
 }

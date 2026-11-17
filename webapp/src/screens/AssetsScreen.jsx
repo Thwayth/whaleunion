@@ -1,33 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
-import { IconChevron, IconEye, IconEyeOff, IconShield } from "../components/Icons";
-import { Field, Notice, ScreenHeader } from "../components/ui";
-import { checkServerAdmin } from "../lib/admin";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { haptic } from "../lib/telegram";
+import { useUserSettings } from "../context/UserSettingsContext";
+import { stashShareTrade } from "./ShareScreen";
+import { IconEye, IconEyeOff } from "../components/Icons";
+import { BalanceBig, KitPageHeader, KitScreen } from "../components/kit/layout";
+import { KitTradesBlock } from "../components/kit/trades";
+import { checkServerAdmin } from "../lib/admin";
 import { usePaper } from "../paper/PaperContext";
 import { BuySheet, SwapSheet } from "../paper/sheets";
-import TradeHistory from "../components/TradeHistory";
 import { closedTradesFromHistory } from "../lib/tradeHistory";
 import { AssetIcon, PaperStatusNotice, fmtAmount, fmtUsd } from "../paper/ui";
 import { PAPER_ASSETS } from "../paper/services";
 
-function Action({ label, icon, onClick, primary }) {
+function QuickAct({ label, children, onClick, primary }) {
   return (
-    <button
-      type="button"
-      onClick={() => {
-        haptic("light");
-        onClick();
-      }}
-      className="flex flex-col items-center gap-1.5 py-1 active:scale-95"
-    >
-      <span
-        className={`grid h-12 w-12 place-items-center rounded-2xl text-lg font-semibold ${
-          primary ? "bg-accent text-white" : "border border-line bg-card text-accent-soft"
-        }`}
-      >
-        {icon}
-      </span>
-      <span className="text-[11px] font-medium text-slate-300">{label}</span>
+    <button type="button" className={`act plain${primary ? " pri" : ""}`} onClick={() => { haptic("light"); onClick(); }}>
+      <span>{children}</span>
+      {label}
     </button>
   );
 }
@@ -73,6 +62,7 @@ function CoinSheet({ row, onClose, onBuy, onSell, onConvert }) {
 }
 
 export default function AssetsScreen({ openScreen, notify }) {
+  const { hideBalance: hideBal, setHideBalance: setHideBal } = useUserSettings();
   const paper = usePaper();
   const { total, rows, holdings, status, statusMessage, refresh } = paper;
   const [admin, setAdmin] = useState(false);
@@ -88,6 +78,11 @@ export default function AssetsScreen({ openScreen, notify }) {
 
   const cash = holdings?.USDT ?? 0;
   const trades = useMemo(() => closedTradesFromHistory(paper.history, 300), [paper.history]);
+  const shareTrade = useCallback((t) => {
+    haptic("light");
+    stashShareTrade(t);
+    openScreen("share");
+  }, [openScreen]);
   const listed = useMemo(() => {
     const q = query.trim().toUpperCase();
     return rows.filter((r) => {
@@ -105,99 +100,139 @@ export default function AssetsScreen({ openScreen, notify }) {
 
   return (
     <>
-      <ScreenHeader title="Спот" subtitle="Кэш и монеты на балансе" />
-
-      <main className="mt-5 space-y-3">
-        <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />
-
-        <section className="rounded-3xl border border-line bg-card p-5">
-          <div className="text-sm text-slate-400">Всего на споте</div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-[34px] font-bold leading-none tracking-tight text-white tabular-nums">{fmtUsd(total)}</span>
-            <span className="text-sm text-slate-500">USDT</span>
-          </div>
-          <div className="mt-3 text-sm text-slate-400">
-            Кэш: <span className="font-semibold tabular-nums text-white">{fmtAmount("USDT", cash)} USDT</span>
-          </div>
-          <div className="mt-4 grid grid-cols-4 gap-1">
-            <Action label="Пополнить" icon="+" primary onClick={() => openScreen("usdt")} />
-            <Action label="Вывести" icon="↑" onClick={() => openScreen("usdt")} />
-            <Action label="Купить" icon="↓" onClick={() => openBuy("BTC", "buy")} />
-            <Action label="Конверт." icon="⇅" onClick={() => setSheet("swap")} />
-          </div>
-        </section>
-
-        <section className="wu-card p-3">
-          <div className="flex items-center gap-2 px-1 pb-2">
-            <Field
-              className="min-w-0 flex-1"
-              placeholder="BTC, ETH…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={() => setHideSmall((v) => !v)}
-              className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-line text-slate-400"
-              aria-label={hideSmall ? "Показать мелкие балансы" : "Скрыть мелкие балансы"}
-            >
-              {hideSmall ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+      <KitScreen>
+        <KitPageHeader
+          title="Активы"
+          subtitle="Спот: кэш и монеты на балансе"
+          right={
+            <button type="button" className="ib" aria-label="История сделок" onClick={() => openScreen("history")}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5M12 7v5l3 2" />
+              </svg>
             </button>
-          </div>
-          <ul className="divide-y divide-line/60">
-            {listed.map((r) => (
-              <li key={r.symbol}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptic("light");
-                    setDetail(r);
-                  }}
-                  className="flex w-full items-center gap-3 px-2 py-3 text-left"
-                >
-                  <AssetIcon symbol={r.symbol} />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-white">{r.symbol}</span>
-                      <span className="text-sm font-semibold tabular-nums text-white">
-                        {fmtAmount(r.symbol, r.amount)}
-                      </span>
-                    </span>
-                    <span className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span className="truncate">{r.name}</span>
-                      <span className="tabular-nums">{r.value != null ? `${fmtUsd(r.value)} $` : "—"}</span>
-                    </span>
-                  </span>
-                  <IconChevron size={16} className="text-slate-600" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <TradeHistory
-          title="История сделок"
-          trades={trades}
-          pageSize={20}
-          onShowAll={() => openScreen("history")}
-          emptyText="Закрытых сделок пока нет"
+          }
         />
 
-        {admin && (
-          <button
-            type="button"
-            onClick={() => openScreen("admin")}
-            className="wu-card w-full px-3.5 py-3 text-left text-sm font-semibold text-slate-100"
-          >
+        <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />
+
+        <section className="card hl col gap12" style={{ padding: 18 }}>
+          <div className="between">
+            <span className="lbl t13">Всего на споте</span>
+            <button type="button" className="ib bare" aria-label="Скрыть баланс" onClick={() => setHideBal((v) => !v)}>
+              {hideBal ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+            </button>
+          </div>
+          {status === "loading" ? (
+            <>
+              <div className="sk" style={{ height: 40, width: "70%", borderRadius: 12 }} />
+              <div className="sk" style={{ height: 16, width: "55%", borderRadius: 8 }} />
+            </>
+          ) : hideBal ? (
+            <div className="h num t28 mu">••••••</div>
+          ) : (
+            <BalanceBig value={total} size={34} />
+          )}
+          {status !== "loading" ? (
+            <div className="lbl">
+              Кэш: <b style={{ color: "var(--tx)" }}>{fmtAmount("USDT", cash)} USDT</b> · Монеты: {fmtUsd(Math.max(0, total - cash))}
+            </div>
+          ) : (
+            <div className="sk" style={{ height: 14, width: "80%", borderRadius: 8 }} />
+          )}
+          <div className="g4" style={{ gap: 8 }}>
+            <QuickAct label="Пополнить" primary onClick={() => openScreen("usdt")}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </QuickAct>
+            <QuickAct label="Вывести" onClick={() => openScreen("usdt")}>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M12 19V5M5 12l7-7 7 7" />
+              </svg>
+            </QuickAct>
+            <QuickAct label="Купить" onClick={() => openBuy("BTC", "buy")}>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </QuickAct>
+            <QuickAct label="Конверт." onClick={() => setSheet("swap")}>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M7 16V4M17 20v-8M3 8h4M13 16h4" />
+              </svg>
+            </QuickAct>
+          </div>
+        </section>
+
+        <div className="row gap8">
+          <div className="input grow" style={{ minHeight: 48 }}>
+            <span className="mu">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+            </span>
+            <input placeholder="BTC, ETH…" aria-label="Поиск монеты" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <button type="button" className="ib" style={{ width: 48, height: 48 }} aria-label="Скрыть нулевые" onClick={() => setHideSmall((v) => !v)}>
+            {hideSmall ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+          </button>
+        </div>
+
+        <div className="card flush divide">
+          {listed.map((r) => (
+            <button
+              key={r.symbol}
+              type="button"
+              className="li plain"
+              style={{ width: "100%", border: 0, background: "transparent", textAlign: "left" }}
+              onClick={() => {
+                haptic("light");
+                setDetail(r);
+              }}
+            >
+              <span className="coin" style={{ width: 40, height: 40 }}>
+                <AssetIcon symbol={r.symbol} size={40} />
+              </span>
+              <div className="grow">
+                <div className="b t15">{r.symbol}</div>
+                <div className="lbl">{r.name}</div>
+              </div>
+              <div className="r num">
+                <div className="b">{fmtAmount(r.symbol, r.amount)}</div>
+                <div className="lbl">{r.value != null ? `≈ ${fmtUsd(r.value)} $` : "—"}</div>
+              </div>
+              <span className="mu">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <KitTradesBlock
+          trades={trades}
+          title="История сделок"
+          limit={4}
+          onShowAll={() => openScreen("history")}
+          showAllLabel="Посмотреть все сделки"
+          onShare={shareTrade}
+        />
+
+        {admin ? (
+          <button type="button" className="btn btn-sec btn-block" onClick={() => openScreen("admin")}>
             Админ
           </button>
-        )}
+        ) : null}
 
-        <Notice icon={IconShield}>
-          Кэш — USDT с пополнения. Купленные монеты лежат на споте и не идут в фьючерсную маржу, пока вы сами не
-          сконвертируете их обратно в USDT.
-        </Notice>
-      </main>
+        <div className="card tight row gap10" style={{ alignItems: "flex-start" }}>
+          <span className="ac">ⓘ</span>
+          <div className="t13 mu" style={{ lineHeight: 1.5 }}>
+            Кэш — USDT с пополнения. Купленные монеты лежат на споте и не идут в фьючерсную маржу, пока вы сами не сконвертируете их обратно в USDT.
+          </div>
+        </div>
+      </KitScreen>
 
       <BuySheet
         open={sheet === "buy" || sheet === "sell"}

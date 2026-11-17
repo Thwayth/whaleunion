@@ -8,7 +8,10 @@ import { TAB_BAR_TRANSITION_MS, TRADE_BAR_HEIGHT } from "../../hooks/useTradeTab
 const UP = "#1FC77E";
 const DOWN = "#F0475A";
 
-function BestPrice({ side, price, step }) {
+function BestPrice({ side, price, step, loading }) {
+  if (loading) {
+    return <span className="sk mt-0.5 inline-block h-3 w-14 rounded" aria-hidden />;
+  }
   const txt = price > 0 ? formatPrice(price, step ?? 0.1) : "—";
   return (
     <span className="mt-0.5 flex items-center gap-1 text-[12px] font-medium tabular-nums text-white/90">
@@ -27,24 +30,26 @@ function BestPrice({ side, price, step }) {
   );
 }
 
-function TradeBtn({ side, label, price, step, onClick }) {
+function TradeBtn({ side, label, price, step, onClick, disabled }) {
   const isLong = side === "long";
   const base = isLong ? UP : DOWN;
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => {
+        if (disabled) return;
         haptic("medium");
         onClick();
       }}
-      className="flex min-h-[52px] flex-1 flex-col items-center justify-center rounded-[14px] px-2 py-2 text-white active:scale-[0.97] active:brightness-95"
+      className="flex min-h-[52px] flex-1 flex-col items-center justify-center rounded-[14px] px-2 py-2 text-white active:scale-[0.97] active:brightness-95 disabled:pointer-events-none disabled:opacity-50"
       style={{
         background: `linear-gradient(180deg, color-mix(in srgb, ${base} 94%, white) 0%, ${base} 100%)`,
         touchAction: "manipulation",
       }}
     >
       <span className="text-[16px] font-semibold leading-tight">{label}</span>
-      <BestPrice side={side} price={price} step={step} />
+      <BestPrice side={side} price={price} step={step} loading={disabled} />
     </button>
   );
 }
@@ -59,6 +64,8 @@ export default function StickyTradeBar({
   hidden = false,
   openPosition,
   onOpenPositions,
+  kitUi = false,
+  priceReady = true,
 }) {
   if (hidden) return null;
 
@@ -82,6 +89,29 @@ export default function StickyTradeBar({
     );
   })() : null;
 
+  if (kitUi) {
+    return (
+      <div
+        className="trade-bar fixed inset-x-0 z-[45] mx-auto max-w-md"
+        style={{
+          bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
+          minHeight: TRADE_BAR_HEIGHT,
+          transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
+        }}
+      >
+        {posLine}
+        <button type="button" className="btn btn-long" disabled={!priceReady} onClick={() => { if (!priceReady) return; haptic("medium"); onLong(); }}>
+          <span className="t16">{t("long")}</span>
+          <BestPrice side="long" price={bestAsk} step={step} loading={!priceReady} />
+        </button>
+        <button type="button" className="btn btn-short" disabled={!priceReady} onClick={() => { if (!priceReady) return; haptic("medium"); onShort(); }}>
+          <span className="t16">{t("short")}</span>
+          <BestPrice side="short" price={bestBid} step={step} loading={!priceReady} />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       className="fixed inset-x-0 z-[45] mx-auto max-w-md px-3 pt-2"
@@ -97,8 +127,8 @@ export default function StickyTradeBar({
       >
         {posLine}
         <div className="flex gap-2">
-          <TradeBtn side="long" label={t("long")} price={bestAsk} step={step} onClick={onLong} />
-          <TradeBtn side="short" label={t("short")} price={bestBid} step={step} onClick={onShort} />
+          <TradeBtn side="long" label={t("long")} price={bestAsk} step={step} onClick={onLong} disabled={!priceReady} />
+          <TradeBtn side="short" label={t("short")} price={bestBid} step={step} onClick={onShort} disabled={!priceReady} />
         </div>
       </div>
     </div>

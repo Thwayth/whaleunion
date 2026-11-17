@@ -17,9 +17,9 @@ export function useIsWebDesktop() {
     return () => mql.removeEventListener("change", onChange);
   }, []);
 
-  return !isTelegram && wide;
+  return !isTelegram() && wide;
 }
 
 export function isWebBrowser() {
-  return !isTelegram;
+  return !isTelegram();
 }

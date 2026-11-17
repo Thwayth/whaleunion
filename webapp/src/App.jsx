@@ -3,13 +3,19 @@ import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
 import { TabGuide } from "./components/Onboarding";
-import OceanOnboarding from "./components/OceanOnboarding.jsx";
+import OceanOnboardingKit from "./components/OceanOnboardingKit.jsx";
 import { fetchMe } from "./lib/onboardingApi.js";
 import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
 import { setDemoMode } from "./lib/demoMode.js";
 import Splash from "./components/Splash";
-import { AUTH_EVENT, getAuthHeader, isAuthenticated } from "./lib/auth";
-import { haptic } from "./lib/telegram";
+import { AUTH_EVENT, getAuthHeader, isAuthenticated, isTelegram } from "./lib/auth";
+import { BootError, BootSplash } from "./components/BootScreen";
+import { startActivityTracker, trackNav } from "./lib/activityTracker";
+import { haptic, syncTelegramChromeFromTheme } from "./lib/telegram";
+import { rememberScroll, releaseBodyScrollLock, restoreScroll, scrollAppToTop } from "./lib/scrollChrome";
+import { OverlayScreen } from "./components/kit/layout";
+import PressHapticsRoot from "./components/motion/PressHapticsRoot";
+import TabContentTransition from "./components/motion/TabContentTransition";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
@@ -25,9 +31,20 @@ import LoginScreen from "./screens/LoginScreen";
 import WebTopNav from "./components/WebTopNav";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
+import { BotStatusProvider } from "./context/BotStatusContext";
+import { UiV2Provider } from "./context/UiV2Context";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
 import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
+import { UserSettingsProvider, useUserSettings } from "./context/UserSettingsContext";
+import ProfileScreen from "./screens/ProfileScreen";
+import ConsentScreen from "./screens/ConsentScreen";
+import GuideScreen from "./screens/GuideScreen";
+import LegalScreen from "./screens/LegalScreen";
+import TermsScreen from "./screens/TermsScreen";
+import ShareScreen from "./screens/ShareScreen";
+import BotV2Screen from "./screens/BotV2Screen";
+import { ScreenTip, TIP_COPY } from "./components/kit/ScreenTip";
 
 class ScreenGuard extends Component {
   state = { error: null, detail: null };
@@ -43,19 +60,10 @@ class ScreenGuard extends Component {
   render() {
     if (this.state.error) {
       return (
-        <div className="wu-card space-y-3 p-5 text-sm text-slate-300">
-          <p>Экран не открылся. Можно попробовать снова.</p>
-          {this.state.detail ? (
-            <p className="break-all font-mono text-[11px] text-amber-400/90">{this.state.detail}</p>
-          ) : null}
-          <button
-            type="button"
-            className="w-full rounded-xl bg-accent py-2.5 text-sm font-semibold text-white"
-            onClick={() => this.setState({ error: null, detail: null })}
-          >
-            Повторить
-          </button>
-        </div>
+        <BootError
+          detail={this.state.detail}
+          onRetry={() => this.setState({ error: null, detail: null })}
+        />
       );
     }
     return this.props.children;
@@ -63,12 +71,19 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
+  const { consentOk, ready: settingsReady } = useUserSettings();
   const [onboarding, setOnboarding] = useState(null);
   const [splash, setSplash] = useState(true);
+  const [bootStuck, setBootStuck] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setSplash(false), 1700);
     return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBootStuck(true), 10_000);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -81,27 +96,36 @@ function Shell() {
     const force =
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("onboarding") === "force";
+    const shot =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("screenshot") === "onboarding";
     const api = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
     if (authorization) {
+      startActivityTracker();
       fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: authorization } }).catch(() => {});
       fetchMe()
         .then((me) => {
-          const stale =
-            (me.onboardingCurrentVersion ?? 0) > (me.onboardingVersion ?? 0);
-          if (force || !me.onboardingCompleted || stale) {
-            setOnboarding({ open: true, preview: force, mode: "carousel" });
+          const stale = (me.onboardingV2CurrentVersion ?? 0) > (me.onboardingV2Version ?? 0);
+          if (force || shot || !me.onboardingV2Completed || stale) {
+            setOnboarding({
+              open: true,
+              preview: force || shot,
+              mode: "carousel",
+              slide: Number(new URLSearchParams(window.location.search).get("slide") || 0),
+            });
           }
         })
         .catch(() => {
-          if (force) setOnboarding({ open: true, preview: true, mode: "carousel" });
+          if (force || shot) setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
         });
-    } else if (force) {
-      setOnboarding({ open: true, preview: true, mode: "carousel" });
+    } else if (force || shot) {
+      setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
     }
+    return undefined;
   }, []);
 
-  const closeOnboarding = () => setOnboarding(null);
   const [screen, setScreen] = useState(null);
+  const [screenExiting, setScreenExiting] = useState(false);
   const [tab, setTab] = useState(() => (isWebBrowser() ? "trade" : "home"));
   const tradeChrome = useTradeTabBar(tab);
   const desktop = useIsWebDesktop();
@@ -112,25 +136,75 @@ function Shell() {
   const notify = useCallback((text) => {
     clearTimeout(timer.current);
     setToast({ id: Date.now(), text });
-    timer.current = setTimeout(() => setToast(null), 2400);
+    timer.current = setTimeout(() => setToast(null), 2000);
   }, []);
 
-  const openScreen = useCallback((name) => {
-    haptic("light");
-    if (name === "usdt") {
-      setScreen(null);
-      setTab("usdt");
+  const closeOnboarding = useCallback(() => {
+    releaseBodyScrollLock();
+    syncTelegramChromeFromTheme();
+    setOnboarding(null);
+  }, []);
+
+  useEffect(() => {
+    const place = screen || tab;
+    if (place) trackNav(place, { screen: screen || null, tab });
+  }, [screen, tab]);
+
+  const openScreen = useCallback(
+    (name) => {
+      haptic("light");
+      rememberScroll(screen ? `screen:${screen}` : `tab:${tab}`);
+      if (name === "usdt") {
+        setScreen(null);
+        setTab("usdt");
+        scrollAppToTop();
+        return;
+      }
+      setScreen(name);
+      scrollAppToTop();
+    },
+    [screen, tab],
+  );
+  const closeScreen = useCallback(() => {
+    if (screen) {
+      setScreenExiting(true);
+      window.setTimeout(() => {
+        setScreen(null);
+        setScreenExiting(false);
+        restoreScroll(`tab:${tab}`);
+      }, 240);
       return;
     }
-    setScreen(name);
-  }, []);
-  const closeScreen = useCallback(() => setScreen(null), []);
-  const goTab = useCallback((id) => {
     setScreen(null);
-    setTab(id);
-  }, []);
+    restoreScroll(`tab:${tab}`);
+  }, [tab, screen]);
+  const goTab = useCallback(
+    (id) => {
+      rememberScroll(screen ? `screen:${screen}` : `tab:${tab}`);
+      setScreen(null);
+      setTab(id);
+      scrollAppToTop();
+    },
+    [screen, tab],
+  );
 
   useTelegramBackButton(!!screen, closeScreen);
+
+  useEffect(() => {
+    const tg = window.Telegram?.WebApp;
+    if (!tg?.SettingsButton) return undefined;
+    tg.SettingsButton.show();
+    const onSettings = () => openScreen("profile");
+    tg.SettingsButton.onClick(onSettings);
+    return () => {
+      try {
+        tg.SettingsButton.offClick(onSettings);
+        tg.SettingsButton.hide();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [openScreen]);
 
   useEffect(() => {
     const pull = async () => {
@@ -146,19 +220,74 @@ function Shell() {
   }, []);
 
   const nav = { notify, openScreen, closeScreen, goTab };
+  const Home = HomeScreen;
+  const Referral = ReferralScreen;
+  const History = TradeHistoryScreen;
+  const Wallet = UsdtWalletScreen;
+  const Assets = AssetsScreen;
+
+  if (!settingsReady) {
+    if (bootStuck) return <BootError onRetry={() => window.location.reload()} />;
+    return <BootSplash />;
+  }
+
+  if (!consentOk) {
+    return (
+      <ConsentScreen
+        consentVersion={1}
+        notify={notify}
+        openScreen={openScreen}
+        onDone={() => goTab("home")}
+      />
+    );
+  }
 
   let content;
-  if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
+  if (screen === "profile") content = <ProfileScreen {...nav} onBack={closeScreen} />;
+  else if (screen === "guide")
+    content = (
+      <GuideScreen
+        {...nav}
+        onBack={closeScreen}
+        goTab={goTab}
+        openGuide={(opts) =>
+          setOnboarding({
+            open: true,
+            preview: true,
+            mode: "carousel",
+            slide: typeof opts === "object" && opts?.slide != null ? opts.slide : 0,
+          })
+        }
+      />
+    );
+  else if (screen === "legal") content = <LegalScreen onBack={closeScreen} />;
+  else if (screen === "terms") content = <TermsScreen onBack={closeScreen} />;
+  else if (screen === "share") content = <ShareScreen onBack={closeScreen} notify={notify} />;
+  else if (screen === "bot") content = <BotV2Screen {...nav} onBack={closeScreen} />;
+  else if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
-  else if (screen === "referral") content = <ReferralScreen {...nav} onBack={closeScreen} />;
+  else if (screen === "referral") content = <Referral {...nav} onBack={closeScreen} />;
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
-  else if (screen === "history") content = <TradeHistoryScreen {...nav} />;
-  else if (tab === "assets") content = <AssetsScreen {...nav} />;
-  else if (tab === "trade") content = <TradeScreen {...nav} />;
-  else if (tab === "referral") content = <ReferralScreen {...nav} />;
-  else if (tab === "usdt") content = <UsdtWalletScreen {...nav} />;
-  else content = <HomeScreen {...nav} openGuide={() => setOnboarding({ open: true, preview: true, mode: "guide" })} />;
+  else if (screen === "history") content = <History {...nav} closeScreen={closeScreen} />;
+  else if (tab === "assets") content = <Assets {...nav} />;
+  else if (tab === "trade") content = <TradeScreen {...nav} kitUi />;
+  else if (tab === "referral") content = <Referral {...nav} onBack={undefined} />;
+  else if (tab === "usdt") content = <Wallet {...nav} />;
+  else
+    content = (
+      <Home
+        {...nav}
+        openGuide={(opts) =>
+          setOnboarding({
+            open: true,
+            preview: true,
+            mode: "carousel",
+            slide: typeof opts === "object" && opts?.slide != null ? opts.slide : 0,
+          })
+        }
+      />
+    );
 
   const tabGuideId = !screen && (tab === "assets" || tab === "trade") ? tab : null;
 
@@ -171,10 +300,10 @@ function Shell() {
         ? `pb-[calc(env(safe-area-inset-bottom)+${tradeChrome.tabBarVisible && !web ? TAB_NAV_HEIGHT : 0}px)]`
         : web
           ? "pb-8"
-          : "pb-[calc(env(safe-area-inset-bottom)+96px)]";
+          : "pb-[calc(env(safe-area-inset-bottom)+112px)]";
 
   const shellClass = tradeDesktop
-    ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-ink ${mainPb}`
+    ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[var(--bg)] ${mainPb}`
     : desktop
       ? `mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-x-hidden px-6 pt-4 ${mainPb}`
       : web
@@ -183,32 +312,34 @@ function Shell() {
 
   return (
     <TradeChromeContext.Provider value={tradeChrome}>
-      <div className={web ? "flex h-[100dvh] flex-col overflow-hidden bg-ink" : undefined}>
+      <div
+        className={`app ui-v2${tradeDesktop ? " trade-lock" : ""}`}
+        data-theme="ocean"
+      >
+      <div className={web ? "flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[var(--bg)]" : undefined}>
         {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
-        <div className={shellClass || undefined}>
-          <div key={screen || tab} className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
-            <ScreenGuard resetKey={screen || tab}>{content}</ScreenGuard>
-          </div>
+        <div className={shellClass || undefined} data-app-scroll={!screen && !tradeDesktop ? "main" : undefined}>
+          {screen ? (
+            <ScreenGuard resetKey={screen} onHome={() => { closeScreen(); goTab("home"); }}>
+              <OverlayScreen exiting={screenExiting}>{content}</OverlayScreen>
+            </ScreenGuard>
+          ) : (
+            <TabContentTransition activeKey={tab} fill={tradeDesktop} quiet={tradeDesktop || web}>
+              <div className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
+                <ScreenGuard resetKey={tab} onHome={() => goTab("home")}>
+                  {content}
+                </ScreenGuard>
+              </div>
+            </TabContentTransition>
+          )}
 
           {splash && <Splash />}
           {onboarding?.open ? (
-            <OceanOnboarding
+            <OceanOnboardingKit
               mode={onboarding.mode || "carousel"}
               preview={onboarding.preview}
+              initialStep={onboarding.slide ?? 0}
               onDone={closeOnboarding}
-              onGoHome={() => {
-                closeOnboarding();
-                goTab("home");
-              }}
-              onOpenWallet={() => {
-                closeOnboarding();
-                openScreen("usdt");
-              }}
-              onStartDemo={() => {
-                setDemoMode(true);
-                closeOnboarding();
-                goTab("trade");
-              }}
               onStartTrade={() => {
                 closeOnboarding();
                 goTab("trade");
@@ -216,36 +347,56 @@ function Shell() {
             />
           ) : null}
           {tabGuideId && !web ? <TabGuide id={tabGuideId} /> : null}
+          {!screen && TIP_COPY[tab] ? (
+            <ScreenTip id={tab} title={TIP_COPY[tab].title} body={TIP_COPY[tab].body} />
+          ) : null}
           {!screen && !web ? (
             <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
           ) : null}
           <Toast message={toast} raised={!screen} />
         </div>
       </div>
+      </div>
     </TradeChromeContext.Provider>
   );
 }
 
 function AuthGate({ children }) {
-  const [ready, setReady] = useState(false);
-  const [authed, setAuthed] = useState(false);
+  const [authed, setAuthed] = useState(() => isAuthenticated());
+  const [ready, setReady] = useState(() => !isTelegram() || isAuthenticated());
+  const [authTimedOut, setAuthTimedOut] = useState(false);
 
   useEffect(() => {
-    const sync = () => setAuthed(isAuthenticated());
+    let cancelled = false;
+    const sync = () => {
+      setAuthed(isAuthenticated());
+      if (isAuthenticated() || !isTelegram()) setReady(true);
+    };
     sync();
-    setReady(true);
+    const poll = setInterval(sync, 250);
+    const deadline = setTimeout(() => {
+      if (!cancelled) {
+        setAuthTimedOut(true);
+        setReady(true);
+      }
+    }, 10_000);
     window.addEventListener(AUTH_EVENT, sync);
-    return () => window.removeEventListener(AUTH_EVENT, sync);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      clearTimeout(deadline);
+      window.removeEventListener(AUTH_EVENT, sync);
+    };
   }, []);
 
-  if (!ready) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-ink px-5 text-sm text-slate-400">
-        Загрузка WhaleUnion…
-      </div>
-    );
+  if (authTimedOut && isTelegram() && !isAuthenticated()) {
+    return <BootError detail="Не удалось получить данные Telegram. Закройте и откройте мини-апп снова." />;
   }
-  if (!authed) return <LoginScreen />;
+  if (!ready) return <BootSplash label="WhaleUnion…" />;
+  if (!authed) {
+    if (isTelegram()) return <BootSplash label="Авторизация…" />;
+    return <LoginScreen />;
+  }
   return children;
 }
 
@@ -253,12 +404,31 @@ export default function App() {
   return (
     <ConnectionProvider>
       <AuthGate>
-        <PaperProvider>
-          <div className="app" data-theme="ocean">
-            <Shell />
-          </div>
-        </PaperProvider>
+        <UiV2Provider>
+          <AppWithUiV2 />
+        </UiV2Provider>
       </AuthGate>
     </ConnectionProvider>
+  );
+}
+
+function AppWithUiV2() {
+  useEffect(() => {
+    document.documentElement.classList.add("ui-v2");
+    import("./styles/wu/index.css");
+  }, []);
+
+  return (
+    <ScreenGuard resetKey="ui-v2" onHome={undefined}>
+      <PaperProvider>
+        <UserSettingsProvider enabled>
+          <BotStatusProvider>
+            <PressHapticsRoot>
+              <Shell />
+            </PressHapticsRoot>
+          </BotStatusProvider>
+        </UserSettingsProvider>
+      </PaperProvider>
+    </ScreenGuard>
   );
 }

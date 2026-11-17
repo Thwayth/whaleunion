@@ -1,7 +1,7 @@
 /** Стилизованные «скриншоты» с подсветкой до появления реальных снимков. */
 
 const HIGHLIGHT =
-  "ring-2 ring-accent ring-offset-2 ring-offset-[#0a1220] shadow-[0_0_20px_rgba(59,130,246,0.45)]";
+  "ring-2 ring-accent ring-offset-2 ring-offset-[#0a1220] shadow-[var(--glow)]";
 
 export default function MockScreen({ variant }) {
   const frame = "mx-auto w-full max-w-[280px] overflow-hidden rounded-[1.25rem] border border-white/10 bg-[#10192B] shadow-lg";

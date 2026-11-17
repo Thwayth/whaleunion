@@ -82,7 +82,7 @@ export default function DepositSheet({ open, onClose, onPaid }) {
               key={n.id}
               type="button"
               onClick={() => { setNet(n.id); setNote(""); setShowQr(false); }}
-              className={`rounded-2xl px-2 py-2.5 text-xs font-medium ${net === n.id ? "bg-sky-500 text-white" : "bg-white/5 text-slate-300"}`}
+              className={`btn sm ${net === n.id ? "btn-pri" : "btn-sec"}`}
             >
               {n.id === "sol" ? "SOL" : n.id.toUpperCase()}
             </button>
@@ -92,7 +92,7 @@ export default function DepositSheet({ open, onClose, onPaid }) {
         <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
           <div className="text-[11px] uppercase tracking-wide text-slate-500">{current.chain}</div>
           <div className="mt-2 break-all font-mono text-sm leading-5 text-slate-100">{address}</div>
-          <button type="button" onClick={copyAddress} className="mt-3 w-full rounded-xl bg-sky-500 py-3 text-sm font-semibold">
+          <button type="button" onClick={copyAddress} className="btn btn-pri btn-block mt-3">
             Скопировать адрес
           </button>
           {note && <div className="mt-2 text-center text-xs text-emerald-300">{note}</div>}

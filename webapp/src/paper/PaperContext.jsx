@@ -256,7 +256,14 @@ export function PaperProvider({ children }) {
 
   // Первая загрузка + повтор при входе/выходе на сайте
   useEffect(() => {
-    refresh();
+    let slowTimer = setTimeout(() => {
+      setStatus((cur) => {
+        if (cur !== "loading") return cur;
+        setStatusMessage("Превышено время ожидания. Нажмите «Повторить».");
+        return "error";
+      });
+    }, 15_000);
+    refresh().finally(() => clearTimeout(slowTimer));
     const onShow = () => {
       if (document.visibilityState === "visible") refresh();
     };
@@ -264,6 +271,7 @@ export function PaperProvider({ children }) {
     document.addEventListener("visibilitychange", onShow);
     window.addEventListener(AUTH_EVENT, onAuth);
     return () => {
+      clearTimeout(slowTimer);
       document.removeEventListener("visibilitychange", onShow);
       window.removeEventListener(AUTH_EVENT, onAuth);
     };

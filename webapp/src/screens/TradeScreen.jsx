@@ -6,6 +6,7 @@ import MarketCenter from "../components/terminal/MarketCenter";
 import BottomDock from "../components/terminal/BottomDock";
 import { IconAlert, IconLink, IconLock, IconShield } from "../components/Icons";
 import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui";
+import { KitScreen, KitSeg } from "../components/kit/layout";
 import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } from "../data/markets";
 import { useChartPair } from "../lib/chartPair";
 import { useMexcMarkets } from "../hooks/useMexcMarkets";
@@ -269,7 +270,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
           max={maxLev}
           value={lev}
           onChange={(e) => setLeverage(Number(e.target.value))}
-          className="w-full accent-[#3B82F6]"
+          className="w-full"
           aria-label="Плечо"
         />
         <div className="mt-2 grid grid-cols-5 gap-1.5">
@@ -385,7 +386,7 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
 
 // ---------- Спот ----------
 
-function SpotForm({ pair, account, exchange, openScreen, notify }) {
+function SpotForm({ pair, account, exchange, openScreen, notify, kitUi = false }) {
   const paperCtx = usePaper();
   const ledger = account === "paper" || account === "account";
   const usdtAvailable = ledger ? paperCtx.holdings.USDT ?? 0 : DEMO_AVAILABLE_USDT;
@@ -470,29 +471,67 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
   };
 
   return (
-    <section className="wu-card space-y-4 p-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
-      <Segmented
-        size="lg"
-        value={side}
-        onChange={(v) => {
-          haptic("light");
-          setSide(v);
-          setServerError(null);
-        }}
-        options={[
-          { id: "buy", label: "Купить", tone: "up" },
-          { id: "sell", label: "Продать", tone: "down" },
-        ]}
-      />
+    <section
+      className={kitUi ? "card col gap12" : "wu-card space-y-4 p-4 animate-fade-up"}
+      style={kitUi ? { padding: 16, margin: "0 0 12px" } : { animationDelay: "60ms" }}
+    >
+      {kitUi ? (
+        <div className="side">
+          {[
+            { id: "buy", label: "Купить", cls: "long" },
+            { id: "sell", label: "Продать", cls: "short" },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`${opt.cls} ${side === opt.id ? "on" : ""}`}
+              onClick={() => {
+                haptic("light");
+                setSide(opt.id);
+                setServerError(null);
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Segmented
+          size="lg"
+          value={side}
+          onChange={(v) => {
+            haptic("light");
+            setSide(v);
+            setServerError(null);
+          }}
+          options={[
+            { id: "buy", label: "Купить", tone: "up" },
+            { id: "sell", label: "Продать", tone: "down" },
+          ]}
+        />
+      )}
 
-      <Segmented
-        value={type}
-        onChange={setType}
-        options={[
-          { id: "market", label: "Рыночный" },
-          { id: "limit", label: "Лимитный" },
-        ]}
-      />
+      {kitUi ? (
+        <div className="seg sm">
+          {[
+            { id: "market", label: "Рыночный" },
+            { id: "limit", label: "Лимитный" },
+          ].map((opt) => (
+            <button key={opt.id} type="button" className={type === opt.id ? "on" : ""} onClick={() => setType(opt.id)}>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Segmented
+          value={type}
+          onChange={setType}
+          options={[
+            { id: "market", label: "Рыночный" },
+            { id: "limit", label: "Лимитный" },
+          ]}
+        />
+      )}
 
       {type === "limit" && (
         <Field
@@ -579,7 +618,7 @@ function SpotForm({ pair, account, exchange, openScreen, notify }) {
 
 // ---------- Экран ----------
 
-export default function TradeScreen({ openScreen, notify, goTab }) {
+export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }) {
   const { exchange } = useConnections();
   const { prefHide, setHideTradeTabBar } = useTradeChrome();
   const desktop = useIsWebDesktop();
@@ -652,22 +691,40 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
     [isFutures],
   );
 
+  const marketSeg = (
+    <Segmented
+      size={desktop ? "sm" : "lg"}
+      value={market}
+      onChange={(v) => {
+        haptic("light");
+        setMarket(v);
+      }}
+      options={[
+        { id: "futures", label: "Фьючерсы" },
+        { id: "spot", label: "Спот" },
+      ]}
+    />
+  );
+
+  const marketKitSeg = (
+    <KitSeg
+      value={market}
+      onChange={(v) => {
+        haptic("light");
+        setMarket(v);
+      }}
+      options={[
+        { id: "futures", label: "Фьючерсы" },
+        { id: "spot", label: "Спот" },
+      ]}
+    />
+  );
+
   if (desktop && useLedger && isFutures && pair) {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line/80 bg-[#0B1120] px-3 py-1.5">
-          <Segmented
-            size="sm"
-            value={market}
-            onChange={(v) => {
-              haptic("light");
-              setMarket(v);
-            }}
-            options={[
-              { id: "futures", label: "Фьючерсы" },
-              { id: "spot", label: "Спот" },
-            ]}
-          />
+          {kitUi ? marketKitSeg : marketSeg}
           <div className="flex items-center gap-3">
             {status === "ready" ? (
               <span className="text-xs text-slate-400">
@@ -698,6 +755,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
             onOpenPicker={() => setPickerOpen(true)}
             onCyclePair={cyclePair}
             notify={notify}
+            kitUi={kitUi}
           />
         </div>
         <PairSheet
@@ -709,112 +767,144 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
           onSelect={pickPair}
           kind={market}
           exchange={exchange}
+          kitUi={kitUi}
         />
       </div>
     );
   }
 
+  const tradeMain = (
+    <main className={`${desktop ? "mt-0" : kitUi ? "" : "mt-3"} space-y-0`}>
+      {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
+      {useLedger && status === "ready" && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
+          <span className="text-xs text-slate-400">
+            Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              haptic("light");
+              openScreen("usdt");
+            }}
+            className="rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-100"
+          >
+            + Пополнить
+          </button>
+        </div>
+      )}
+
+      {kitUi && desktop ? <div className="pb-2">{marketKitSeg}</div> : null}
+      {!kitUi ? <div className="animate-fade-up flex flex-wrap items-center gap-2 px-0 pb-2">{marketSeg}</div> : null}
+
+      {!useLedger && !exchange && (
+        <Notice icon={IconLink} className="animate-fade-up mx-0 mt-2">
+          Ордера исполняются только на вашем аккаунте биржи. Подключите биржу по API-ключу без права вывода —
+          после проверки ключа кнопка ордера станет активной.
+        </Notice>
+      )}
+
+      {pair && useLedger && isFutures && (
+        <FuturesTerminal
+          pair={pair}
+          positions={openPositions}
+          onOpenPicker={() => setPickerOpen(true)}
+          onCyclePair={cyclePair}
+          notify={notify}
+          kitUi={kitUi}
+        />
+      )}
+
+      {pair && useLedger && !isFutures && (
+        <div className={kitUi ? "term-kit col gap0" : "-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]"}>
+          <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
+          <MarketCenter
+            pair={pair}
+            pairKey={spotChart.pairKey}
+            pairSnapshot={spotChart.snapshot}
+            isFutures={false}
+            levels={[]}
+            kitUi={kitUi}
+          />
+          <div className={kitUi ? "px-0" : "p-3"}>
+            <SpotForm pair={pair} account="account" exchange={exchange} openScreen={openScreen} notify={notify} kitUi={kitUi} />
+          </div>
+          <BottomDock notify={notify} kitUi={kitUi} />
+        </div>
+      )}
+
+      {pair && !useLedger && (
+        <div className="mt-3 space-y-3">
+          {isFutures ? (
+            <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
+          ) : (
+            <SpotForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} kitUi={kitUi} />
+          )}
+        </div>
+      )}
+    </main>
+  );
+
   return (
     <>
-      {!desktop ? (
-        <ScreenHeader
-          title="Торговля"
-          right={
-            <button
-              type="button"
-              title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
-              aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
-              className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
-              onClick={() => {
-                haptic("light");
-                setHideTradeTabBar(!prefHide);
-              }}
-            >
-              {prefHide ? "⤒" : "⤓"}
-            </button>
-          }
-        />
-      ) : null}
-
-      <main className={`${desktop ? "mt-0" : "mt-3"} space-y-0`}>
-        {useLedger && <PaperStatusNotice status={status} message={statusMessage} onRetry={refresh} />}
-        {useLedger && status === "ready" && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
-            <span className="text-xs text-slate-400">
-              Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                haptic("light");
-                openScreen("usdt");
-              }}
-              className="rounded-lg bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-100"
-            >
-              + Пополнить
-            </button>
-          </div>
-        )}
-
-        <div className="animate-fade-up flex flex-wrap items-center gap-2 px-0 pb-2">
-          <Segmented
-            size="lg"
-            value={market}
-            onChange={(v) => {
-              haptic("light");
-              setMarket(v);
-            }}
-            options={[
-              { id: "futures", label: "Фьючерсы" },
-              { id: "spot", label: "Спот" },
-            ]}
-          />
-        </div>
-
-        {!useLedger && !exchange && (
-          <Notice icon={IconLink} className="animate-fade-up mx-0 mt-2">
-            Ордера исполняются только на вашем аккаунте биржи. Подключите биржу по API-ключу без права вывода —
-            после проверки ключа кнопка ордера станет активной.
-          </Notice>
-        )}
-
-        {pair && useLedger && isFutures && (
-          <FuturesTerminal
-            pair={pair}
-            positions={openPositions}
-            onOpenPicker={() => setPickerOpen(true)}
-            onCyclePair={cyclePair}
-            notify={notify}
-          />
-        )}
-
-        {pair && useLedger && !isFutures && (
-          <div className="-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
-            <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
-            <MarketCenter
-              pair={pair}
-              pairKey={spotChart.pairKey}
-              pairSnapshot={spotChart.snapshot}
-              isFutures={false}
-              levels={[]}
-            />
-            <div className="p-3">
-              <SpotForm pair={pair} account="account" exchange={exchange} openScreen={openScreen} notify={notify} />
+      {kitUi ? (
+        <KitScreen className={desktop ? "!px-0" : ""} style={desktop ? { paddingBottom: 28 } : undefined}>
+          {!desktop ? (
+            <div className="row gap10">
+              <div className="grow">{marketKitSeg}</div>
+              <button
+                type="button"
+                title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
+                aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
+                className="ib"
+                onClick={() => {
+                  haptic("light");
+                  setHideTradeTabBar(!prefHide);
+                }}
+              >
+                {prefHide ? "⤒" : "⤓"}
+              </button>
+              <button
+                type="button"
+                className="ib"
+                aria-label="Пополнить"
+                onClick={() => {
+                  haptic("light");
+                  openScreen("usdt");
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
             </div>
-            <BottomDock notify={notify} />
-          </div>
-        )}
-
-        {pair && !useLedger && (
-          <div className="mt-3 space-y-3">
-            {isFutures ? (
-              <FuturesForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
-            ) : (
-              <SpotForm pair={pair} account={account} exchange={exchange} openScreen={openScreen} notify={notify} />
-            )}
-          </div>
-        )}
-      </main>
+          ) : null}
+          {tradeMain}
+        </KitScreen>
+      ) : (
+        <>
+          {!desktop ? (
+            <ScreenHeader
+              title="Торговля"
+              right={
+                <button
+                  type="button"
+                  title={`${prefHide ? "Показывать нижнее меню" : "Скрыть меню"} · ${BUILD_LABEL}`}
+                  aria-label={prefHide ? "Показывать нижнее меню" : "Скрыть меню"}
+                  className="grid h-9 w-9 place-items-center rounded-xl border border-line bg-card text-base text-slate-300"
+                  onClick={() => {
+                    haptic("light");
+                    setHideTradeTabBar(!prefHide);
+                  }}
+                >
+                  {prefHide ? "⤒" : "⤓"}
+                </button>
+              }
+            />
+          ) : null}
+          {tradeMain}
+        </>
+      )}
 
       <AddFundsSheet open={false} onClose={() => setAddOpen(false)} initialAsset="USDT" />
       <PairSheet
@@ -826,6 +916,7 @@ export default function TradeScreen({ openScreen, notify, goTab }) {
         onSelect={pickPair}
         kind={market}
         exchange={exchange}
+        kitUi={kitUi}
       />
     </>
   );

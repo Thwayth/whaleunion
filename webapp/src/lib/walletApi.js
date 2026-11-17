@@ -2,6 +2,7 @@
 // Пользователь определяется сервером по подписанной initData, а не по данным из браузера.
 
 import { getAuthHeader } from "./auth";
+import { formatUsd } from "./numberFormat.js";
 
 const API_URL = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 
@@ -73,15 +74,10 @@ export function newKey() {
 
 // ---------------------------------------------------------------- форматирование и проверки
 
-/** "10.017000" → "10.017", "1234.5" → "1 234.50" */
+/** USDT: всегда ru-RU, 2 знака (например «3 316,27»). */
 export function usdt(value) {
   if (value === null || value === undefined || value === "") return "—";
-  const s = String(value);
-  const [int, frac = ""] = s.split(".");
-  const trimmed = frac.replace(/0+$/, "");
-  const decimals = trimmed.length > 2 ? trimmed : trimmed.padEnd(2, "0");
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  return `${grouped}.${decimals}`;
+  return formatUsd(value);
 }
 
 /** Ввод пользователя "10,5" → "10.5" (строка для API) или null. */
