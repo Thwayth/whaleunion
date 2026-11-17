@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtPrice } from "../../data/markets";
-import { formatPercent, formatQty, signed } from "../../lib/format";
+import { formatPercent, formatQty, signed, signedMoney } from "../../lib/format";
 import { haptic, hapticSuccess } from "../../lib/telegram";
 import { cleanInput, num } from "../../lib/tradeUtils";
 import { sanitizeClosePnl } from "../../lib/tradeHistory";
@@ -12,6 +12,7 @@ import { fmtUsd } from "../../paper/ui";
 import { Button } from "../ui";
 import BottomSheet from "../ui/BottomSheet";
 import { KitTradeRow } from "../kit/trades";
+import { IconLayers } from "../Icons";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const CLOSE_PCTS = [25, 50, 75, 100];
@@ -208,7 +209,7 @@ function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTp
         </div>
         <div>
           <div className="lbl t11">Нереализ. PnL</div>
-          <div className={`pnl-hero num ${pnl >= 0 ? "up" : "dn"}`}>{signed(pnl)} USDT</div>
+          <div className={`pnl-hero num ${pnl >= 0 ? "up" : "dn"}`}>{signedMoney(pnl)}</div>
           <div className="lbl num t11">
             {roe > 0 ? "+" : ""}
             {roe.toFixed(2)}% ROE
@@ -228,7 +229,7 @@ function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTp
             {fmtPrice(p.entry)}
           </div>
           <div>
-            <div className="k">Liq</div>
+            <div className="k">Ликвидация</div>
             <span className="dn">{fmtPrice(p.liq)}</span>
           </div>
           <div>
@@ -332,7 +333,7 @@ function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTp
             onClick={() => onReverse(p)}
             className="rounded border border-accent/40 py-1.5 text-[10px] font-semibold text-accent-soft"
           >
-            Reverse
+            Перевернуть
           </button>
           <button type="button" onClick={() => setEdit(true)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-400">
             TP/SL
@@ -419,6 +420,97 @@ function OrderRow({ o, onCancel, busy, kitUi = false }) {
       >
         Отменить
       </button>
+    </div>
+  );
+}
+
+function OrderHistRow({ h, kitUi = false }) {
+  const side =
+    h.side === "long" ? "LONG" : h.side === "short" ? "SHORT" : h.side === "buy" ? "BUY" : h.side === "sell" ? "SELL" : "";
+  const long = h.side === "long" || h.side === "buy";
+  const typeMap = {
+    fut_open: "Рыночный",
+    fut_limit_place: "Лимит",
+    fut_limit_fill: "Лимит",
+    fut_conditional_place: "Stop",
+    fut_conditional_fill: "Stop",
+    spot_buy: "Спот",
+    spot_sell: "Спот",
+  };
+  const kind = typeMap[h.type] || "Ордер";
+  const status =
+    h.status === "open"
+      ? "Открыт"
+      : h.status === "filled" || h.type?.includes("fill") || h.type === "fut_open"
+        ? "Исполнен"
+        : h.status === "cancelled" || h.type?.includes("cancel")
+          ? "Отменён"
+          : "Исполнен";
+  const sym = (h.symbol || h.asset || "BTC").replace(/-USDT-PERP$/i, "").replace(/USDT$/i, "") + "USDT";
+  const price =
+    h.limitPrice != null
+      ? h.limitPrice
+      : h.triggerPrice != null
+        ? h.triggerPrice
+        : h.entry != null
+          ? h.entry
+          : h.price;
+  const when = h.timestamp
+    ? new Date(h.timestamp).toLocaleString("ru-RU", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+
+  if (kitUi) {
+    return (
+      <article className="ord-card card tight">
+        <div className="between">
+          <div className="row gap6" style={{ flexWrap: "wrap" }}>
+            <span className="b">{sym}</span>
+            {side ? (
+              <span className={`chip ${long ? "up" : "dn"}`}>
+                {side}
+              </span>
+            ) : null}
+            <span className="chip mu">{kind}</span>
+          </div>
+          <span className="lbl t11">{status}</span>
+        </div>
+        <div className="stat3 num" style={{ marginTop: 10 }}>
+          <div>
+            <div className="k">Цена</div>
+            {price != null ? fmtPrice(price) : "—"}
+          </div>
+          <div>
+            <div className="k">Объём</div>
+            {h.qty != null ? formatQty(h.qty, 0.0001) : "—"}
+          </div>
+          <div>
+            <div className="k">Время</div>
+            {when || "—"}
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <span className="font-semibold text-white">{sym}</span>
+          <span className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${long ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}>
+            {kind}
+          </span>
+        </div>
+        <span className="text-[10px] text-slate-500">{status}</span>
+      </div>
+      <div className="mt-1 tabular-nums text-slate-400">
+        {price != null ? fmtPrice(price) : "—"} · {h.qty != null ? formatQty(h.qty, 0.0001) : "—"} · {when}
+      </div>
     </div>
   );
 }
@@ -605,16 +697,27 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
             }
           >
             {t.label}
-            {t.id === "positions" && posList.length > 0 ? ` (${posList.length})` : ""}
-            {t.id === "orders" && orderList.length > 0 ? ` (${orderList.length})` : ""}
-            {t.id === "orderHist" && orderHist.length > 0 ? ` (${orderHist.length})` : ""}
-            {t.id === "trades" && tradeHist.length > 0 ? ` (${tradeHist.length})` : ""}
+            {kitUi
+              ? t.id === "positions" && posList.length > 0
+                ? ` ${posList.length}`
+                : t.id === "orders" && orderList.length > 0
+                  ? ` ${orderList.length}`
+                  : t.id === "orderHist" && orderHist.length > 0
+                    ? ` ${orderHist.length}`
+                    : t.id === "trades" && tradeHist.length > 0
+                      ? ` ${tradeHist.length}`
+                      : ""
+              : null}
+            {!kitUi && t.id === "positions" && posList.length > 0 ? ` (${posList.length})` : ""}
+            {!kitUi && t.id === "orders" && orderList.length > 0 ? ` (${orderList.length})` : ""}
+            {!kitUi && t.id === "orderHist" && orderHist.length > 0 ? ` (${orderHist.length})` : ""}
+            {!kitUi && t.id === "trades" && tradeHist.length > 0 ? ` (${tradeHist.length})` : ""}
           </button>
         ))}
         </div>
         <div
           className="pointer-events-none absolute right-0 top-0 h-full w-8"
-          style={{ background: "linear-gradient(to left, rgba(15,23,42,0.95), transparent)" }}
+          style={{ background: "linear-gradient(to left, var(--bg), transparent)" }}
           aria-hidden
         />
       </div>
@@ -626,9 +729,9 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
               type="button"
               disabled={busy}
               onClick={closeAll}
-              className="flex-1 rounded border border-down/40 py-1.5 text-[10px] font-semibold text-down"
+              className={kitUi ? "btn-out-dn sm flex-1" : "flex-1 rounded border border-down/40 py-1.5 text-[10px] font-semibold text-down"}
             >
-              Закрыть все ({posList.length})
+              Закрыть все{kitUi ? ` ${posList.length}` : ` (${posList.length})`}
             </button>
           </div>
         )}
@@ -659,7 +762,7 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
             kitUi ? (
               <div className="dock-empty">
                 <div className="ico" aria-hidden>
-                  ◫
+                  <IconLayers size={28} className="mu" />
                 </div>
                 <div className="b t15">Нет открытых позиций</div>
                 <p className="lbl t12" style={{ marginTop: 6 }}>
@@ -680,11 +783,7 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
 
         {tab === "orderHist" &&
           (orderHist.length ? (
-            orderHist.slice(0, 40).map((h) => (
-              <div key={h.id} className="border-b border-line/30 px-3 py-2 text-[11px] text-slate-400">
-                {formatOrderHistLine(h)}
-              </div>
-            ))
+            orderHist.slice(0, 40).map((h) => <OrderHistRow key={h.id} h={h} kitUi={kitUi} />)
           ) : (
             <p className="px-3 py-8 text-center text-sm text-slate-500">Пусто</p>
           ))}

@@ -24,6 +24,7 @@ import { logPairPriceTick } from "../../lib/pairPriceTick.js";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
 import { effectiveMarkPrice, subscribeMarketSpikes } from "../../lib/marketSpikes.js";
 import { useIsWebDesktop } from "../../hooks/useIsWebDesktop.js";
+import { loadAlerts } from "../../lib/priceAlerts.js";
 
 export default function FuturesTerminal({ pair, positions, onOpenPicker, onCyclePair, notify, kitUi = false }) {
   const termClass = kitUi ? " term-kit" : "";
@@ -38,6 +39,11 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
   const [bookPick, setBookPick] = useState(null);
   const [orderSheet, setOrderSheet] = useState(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const alertSymbol = pair?.symbol || (pair?.contractBase ? `${pair.contractBase}USDT` : "");
+  const alertsCount = useMemo(
+    () => loadAlerts().filter((a) => !alertSymbol || a.symbol === alertSymbol).length,
+    [alertSymbol, alertsOpen],
+  );
   const [levelConfirm, setLevelConfirm] = useState(null);
   const [dockTab, setDockTab] = useState("positions");
   const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
@@ -280,6 +286,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
           tradeRefPx={tradeRefPx}
           pairKey={pair.key}
           markPrice={bookMark ?? pair.markPrice ?? pair.price}
+          alertsCount={alertsCount}
         />
         {openPos ? (
           <PositionBanner
@@ -360,6 +367,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         tradeRefPx={tradeRefPx}
         pairKey={pair.key}
         markPrice={bookMark ?? pair.markPrice ?? pair.price}
+        alertsCount={alertsCount}
       />
       {openPos ? (
         <PositionBanner

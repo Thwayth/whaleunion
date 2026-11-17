@@ -289,7 +289,10 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, kitUi = 
           </div>
         ) : null}
         {hasDepth && showAsks && asks.slice().reverse().filter((l) => Number(l.size) > 1e-8).map((l) => line(l, "ask"))}
-        <div className="my-1 border-y border-line/40 py-1 text-center text-[9px] leading-snug tabular-nums">
+        <div
+          className={`my-1 border-y border-line/40 text-center tabular-nums ${kitUi ? "py-1.5 text-[11px] leading-snug" : "py-1 text-[9px] leading-snug"}`}
+          style={kitUi ? { minHeight: 11 } : undefined}
+        >
           <span className="font-bold" style={{ color: TERMINAL.text }}>
             {fmtPrice(mid, pxTick)}
           </span>

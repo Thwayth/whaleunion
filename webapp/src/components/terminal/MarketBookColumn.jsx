@@ -53,7 +53,7 @@ function MarketBookColumn({ pair, depth, trades, live, onPickPrice, notify, fill
             pair={pair}
             depth={depth}
             live={live}
-            levels={fillHeight ? 16 : kitUi ? 4 : 6}
+            levels={fillHeight ? 16 : 6}
             onPickPrice={onPickPrice}
             notify={notify}
             kitUi={kitUi}

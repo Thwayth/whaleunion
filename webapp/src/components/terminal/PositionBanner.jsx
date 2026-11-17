@@ -30,7 +30,7 @@ export default function PositionBanner({ position, now, onClose, onTpsl, onRever
               </span>
             </div>
             <span className="lbl t11 num">
-              {qty.toFixed(4)} {position.contractBase} · mark {fmtPrice(mark)}
+              {qty.toFixed(4)} {position.contractBase} · маркировка {fmtPrice(mark)}
             </span>
           </div>
           <div className="col" style={{ textAlign: "right", flex: "none", gap: 2 }}>
@@ -46,7 +46,7 @@ export default function PositionBanner({ position, now, onClose, onTpsl, onRever
             TP/SL
           </button>
           <button type="button" className="btn btn-sec sm" onClick={() => { haptic("light"); onReverse?.(); }}>
-            Reverse
+            Перевернуть
           </button>
           <button
             type="button"
@@ -80,14 +80,14 @@ export default function PositionBanner({ position, now, onClose, onTpsl, onRever
           PnL {signed(pnl)} ({roe > 0 ? "+" : ""}
           {roe.toFixed(2)}%)
         </span>
-        <span className="ml-1 text-[9px] text-slate-500">mark {fmtPrice(mark)}</span>
+        <span className="ml-1 text-[9px] text-slate-500">маркировка {fmtPrice(mark)}</span>
       </div>
       <div className="flex flex-wrap gap-1">
         <button type="button" className="rounded bg-ink px-2 py-1 text-[10px] font-semibold" onClick={() => { haptic("light"); onTpsl?.(); }}>
           TP/SL
         </button>
         <button type="button" className="rounded bg-ink px-2 py-1 text-[10px] font-semibold" onClick={() => { haptic("light"); onReverse?.(); }}>
-          Reverse
+          Перевернуть
         </button>
         <button type="button" className="rounded bg-down/20 px-2 py-1 text-[10px] font-semibold text-down" onClick={() => { haptic("light"); onClose?.(); }}>
           Закрыть

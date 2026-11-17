@@ -44,6 +44,7 @@ export default function InstrumentBar({
   tradeRefPx = 0,
   pairKey,
   kitUi = false,
+  alertsCount = 0,
 }) {
   const touchStart = useRef(null);
   const statsRef = useRef(null);
@@ -124,7 +125,7 @@ export default function InstrumentBar({
 
   return (
     <>
-    {compact ? (
+    {compact && !kitUi ? (
       <div
         className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b px-3 py-2 text-[11px] tabular-nums"
         style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
@@ -153,7 +154,7 @@ export default function InstrumentBar({
       </div>
     ) : null}
     <header
-      className={`border-b ${compact ? "hidden" : ""}`}
+      className={`border-b ${compact && !kitUi ? "hidden" : ""}`}
       style={{ background: TERMINAL.bg, ...terminalBorderStyle, borderBottomWidth: 1 }}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
@@ -174,8 +175,17 @@ export default function InstrumentBar({
           </div>
           <span className="text-[10px] text-slate-500">{isFutures ? "Бессрочный" : "Спот"}</span>
         </button>
-        {onAlerts ? (
-          <button type="button" aria-label="Алерты" className="rounded-lg bg-ink px-2 py-1 text-sm" onClick={() => { haptic("light"); onAlerts(); }}>
+        {onAlerts && alertsCount > 0 ? (
+          <button
+            type="button"
+            aria-label="Алерты"
+            className={kitUi ? "ib bare" : "rounded-lg bg-ink px-2 py-1 text-sm"}
+            style={kitUi ? { color: "var(--tx)" } : undefined}
+            onClick={() => {
+              haptic("light");
+              onAlerts();
+            }}
+          >
             🔔
           </button>
         ) : null}
@@ -205,7 +215,7 @@ export default function InstrumentBar({
         <Stat kitUi={kitUi} label={`Объём, ${pair.contractBase}`} value={volBase} />
         {isFutures && (
           <>
-            <Stat kitUi={kitUi} label="Mark" value={fmtPrice(mark, pxTick)} valueClass="text-accent-soft" />
+            <Stat kitUi={kitUi} label={kitUi ? "маркировка" : "Mark"} value={fmtPrice(mark, pxTick)} valueClass="text-accent-soft" />
             <Stat
               kitUi={kitUi}
               label={`Фандинг · ${fmtFundingTimer(fundLeft)}`}
