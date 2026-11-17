@@ -4,7 +4,14 @@ import { fetchMeSettings, patchMeSettings } from "../lib/settingsApi";
 import { readSettingsCache, setHapticsEnabled, writeSettingsCache } from "../lib/settingsRuntime";
 import { getTelegramUser, syncTelegramChromeFromTheme } from "../lib/telegram";
 import { invalidateTerminalTheme } from "../components/terminal/terminalTheme";
-import { loadCloudTheme, persistThemeEverywhere, readLocalTheme, writeLocalTheme } from "../lib/themeStorage";
+import {
+  loadCloudThemeRecord,
+  persistThemeEverywhere,
+  pickThemeRecord,
+  readLocalTheme,
+  readThemeRecord,
+  writeLocalTheme,
+} from "../lib/themeStorage";
 
 const DEFAULTS = {
   theme: "ocean",
@@ -47,14 +54,21 @@ export function UserSettingsProvider({ children, enabled }) {
     }
     try {
       const data = await fetchMeSettings();
-      const cloudTheme = await loadCloudTheme();
-      const localTheme = readLocalTheme();
+      const cloudRec = await loadCloudThemeRecord();
+      const localRec = readThemeRecord();
+      const serverRec =
+        data.settings?.theme === "mono" || data.settings?.theme === "ocean"
+          ? { theme: data.settings.theme, at: Number(data.settings.themeAt) || 0 }
+          : null;
+      const winner = pickThemeRecord([localRec, cloudRec, serverRec]);
       const s = { ...DEFAULTS, ...(data.settings || {}) };
-      if (localTheme) s.theme = localTheme;
-      else if (cloudTheme) s.theme = cloudTheme;
+      if (winner) {
+        s.theme = winner.theme;
+        s.themeAt = winner.at;
+      }
       setSettings(s);
       writeSettingsCache(s);
-      writeLocalTheme(s.theme);
+      writeLocalTheme(s.theme, winner?.at || Date.now());
       setHapticsEnabled(s.haptics);
       applyTheme(s.theme);
       setConsentOk(Boolean(data.consentOk));
@@ -95,12 +109,17 @@ export function UserSettingsProvider({ children, enabled }) {
       setSettings(next);
       writeSettingsCache(next);
       if ("theme" in patch) {
-        writeLocalTheme(next.theme);
+        const at = Date.now();
+        next.themeAt = at;
+        writeLocalTheme(next.theme, at);
         persistThemeEverywhere(next.theme);
         applyTheme(next.theme);
+        patchMeSettings({ theme: next.theme }).catch(() => {});
       }
       if ("haptics" in patch) setHapticsEnabled(next.haptics);
       if ("hideBalanceOnStart" in patch) setHideBalance(next.hideBalanceOnStart);
+
+      if (Object.keys(patch).length === 1 && "theme" in patch) return;
 
       let lastErr;
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -114,8 +133,6 @@ export function UserSettingsProvider({ children, enabled }) {
           }
         }
       }
-      const themeOnly = Object.keys(patch).length === 1 && "theme" in patch;
-      if (themeOnly) return;
       throw lastErr;
     },
     [settings],

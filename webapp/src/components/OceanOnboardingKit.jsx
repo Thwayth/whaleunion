@@ -304,7 +304,7 @@ export default function OceanOnboardingKit({
           setStep(next);
           setSlideAnim(dir > 0 ? "from-right" : "from-left");
           logOnboardingEvent("onboarding_step_viewed", { step: next, slideId: ONBOARDING_SLIDES[next]?.id });
-          window.setTimeout(() => setSlideAnim(""), 40);
+          window.setTimeout(() => setSlideAnim(""), 380);
         }, reduceMotion ? 0 : 360);
       } else {
         setStep(next);

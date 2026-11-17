@@ -184,7 +184,13 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
     }
   };
 
-  if (!pair?.base) return null;
+  if (!pair?.base) {
+    return (
+      <div className="flex min-h-[240px] items-center justify-center px-4 text-sm text-[var(--mu)]" aria-busy="true">
+        Загрузка пары…
+      </div>
+    );
+  }
   const marketPx = hasLivePrice ? bookMark ?? lastPrice ?? pair.price : 0;
   const markPx = hasLivePrice ? effectiveMarkPrice(pair.base, marketPx) : 0;
   const chartLiveMark = markPx > 0 ? markPx : bookMark;

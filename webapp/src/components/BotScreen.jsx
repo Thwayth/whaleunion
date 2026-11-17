@@ -60,7 +60,7 @@ function SetupCard({ setup, isBest, disabled, onRun, kitUi = false }) {
     ? "card hl plain col gap8 w-full text-left"
     : "group w-full rounded-2xl border border-line/70 p-4 text-left transition active:scale-[0.99]";
   const cardStyle = kitUi
-    ? { padding: 14, ...(disabled ? { opacity: 0.6 } : null) }
+    ? { padding: 14, ...(disabled ? { opacity: 0.6 } : null), color: "var(--tx)" }
     : { background: TERMINAL.panel, ...(disabled ? { opacity: 0.6 } : null) };
   return (
     <button type="button" disabled={disabled} onClick={() => onRun(setup)} className={cardCls} style={cardStyle}>
@@ -71,7 +71,7 @@ function SetupCard({ setup, isBest, disabled, onRun, kitUi = false }) {
             <SideBadge side={setup.side} />
             {isBest ? <span className={kitUi ? "chip gold" : "text-[10px] font-semibold text-accent-soft"}>★ лучший</span> : null}
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className={`mt-1 text-[11px] ${kitUi ? "mu" : "text-slate-500"}`}>
             {setup.kind} · {setup.leverage}× · {formatDuration(setup.minutes * 60)}
           </p>
         </div>
@@ -80,11 +80,11 @@ function SetupCard({ setup, isBest, disabled, onRun, kitUi = false }) {
           <div className="text-[10px] text-slate-500">маржа</div>
         </div>
       </div>
-      <p className="mt-3 text-[12px] leading-relaxed text-slate-400">
+      <p className={`mt-3 text-[12px] leading-relaxed ${kitUi ? "t13" : "text-slate-400"}`} style={kitUi ? { color: "var(--tx)", opacity: disabled ? 0.6 : 1 } : undefined}>
         Вход около {priceText(setup.price)} · 24ч {setup.change >= 0 ? "+" : ""}
         {Number(setup.change).toFixed(2)}%
       </p>
-      <p className="mt-2 text-[11px] text-slate-600">TP/SL внутри сетапа · профит за сессию до 15% маржи</p>
+      <p className={`mt-2 text-[11px] ${kitUi ? "mu" : "text-slate-600"}`}>TP/SL внутри сетапа · профит за сессию до 15% маржи</p>
     </button>
   );
 }
@@ -324,7 +324,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
         <button
           type="button"
-          disabled={!best || running || starting || !setupsReady}
+          disabled={!best || running || starting || !setupsReady || botResolved.key === "waiting"}
           onClick={() => start(best)}
           className={kitUi ? "btn btn-pri btn-block lg shimmer" : "w-full rounded-2xl bg-accent py-4 text-base font-semibold text-white shadow-lg shadow-accent/20 disabled:opacity-50"}
         >
@@ -348,7 +348,14 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
             <h2 className="px-1 text-sm font-semibold text-slate-200">Сетапы</h2>
             <div className="space-y-3">
               {setups.map((setup) => (
-                <SetupCard key={setup.id} setup={setup} isBest={best?.id === setup.id} disabled={running || starting} onRun={start} kitUi={kitUi} />
+                <SetupCard
+                  key={setup.id}
+                  setup={setup}
+                  isBest={best?.id === setup.id}
+                  disabled={running || starting || botResolved.key === "waiting"}
+                  onRun={start}
+                  kitUi={kitUi}
+                />
               ))}
             </div>
           </>

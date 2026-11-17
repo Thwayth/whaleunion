@@ -94,7 +94,8 @@ function CopyRow({ label, value, display, mono = true, notify }) {
         notify?.(`${label} скопирован${label.endsWith("а") ? "а" : ""}`);
         setTimeout(() => setDone(false), 1500);
       }}
-      className="flex w-full items-center gap-3 rounded-xl border border-line bg-ink px-3.5 py-3 text-left transition active:scale-[0.99]"
+      className="flex w-full items-center gap-3 rounded-xl border border-[var(--bd)] px-3.5 py-3 text-left transition active:scale-[0.99]"
+      style={{ background: "var(--s1)" }}
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[11px] text-slate-500">{label}</span>
@@ -128,7 +129,14 @@ function DepositQr({ qr, loading, error }) {
     );
   }
   if (loading) {
-    return <div className="mx-auto h-52 w-52 animate-pulse rounded-2xl border border-line bg-white/5" aria-busy="true" />;
+    return (
+      <div
+        className="mx-auto h-52 w-52 animate-pulse rounded-2xl border border-[var(--bd)]"
+        style={{ background: "var(--s1)" }}
+        aria-busy="true"
+        aria-label="Загрузка QR"
+      />
+    );
   }
   if (error) return <p className="text-center text-sm text-red-200/90">{error}</p>;
   return <p className="text-center text-sm text-slate-500">QR недоступен</p>;
@@ -503,8 +511,11 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
         <div className="mb-1.5 text-xs text-slate-500">
           Адрес для пополнения · {NETWORKS[net]?.chain || net}
         </div>
-        <div className="break-all rounded-2xl border border-line bg-ink px-3 py-3 font-mono text-[13px] text-slate-100">
-          {info?.address || "—"}
+        <div
+          className="break-all rounded-2xl border border-[var(--bd)] px-3 py-3 font-mono text-[13px] text-[var(--tx)]"
+          style={{ background: "var(--s1)" }}
+        >
+          {addrLoading ? "Загрузка…" : info?.address || "—"}
         </div>
       </div>
       <button type="button" className="btn btn-pri btn-block" onClick={() => info?.address && copyText(info.address).then(() => notify("Адрес скопирован"))}>

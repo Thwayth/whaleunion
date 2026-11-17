@@ -133,8 +133,6 @@ export default function BottomSheet({
     if (el && typeof el.blur === "function") el.blur();
   };
 
-  const hideFooter = kbInset > 40;
-
   const sheet = (
     <SheetKeyboardContext.Provider value={kbInset}>
       <div
@@ -203,19 +201,24 @@ export default function BottomSheet({
           >
             {children}
           </div>
-          {footer && !hideFooter ? (
+          {footer ? (
             <div
               className="min-w-0 shrink-0 border-t border-line/60 bg-[var(--s1)] px-4 py-3"
-              style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
+              style={{
+                paddingBottom: `max(12px, calc(env(safe-area-inset-bottom) + ${kbInset > 40 ? kbInset : 0}px))`,
+              }}
             >
               {footer}
-            </div>
-          ) : null}
-          {hideFooter ? (
-            <div className="flex shrink-0 justify-end border-t border-line/50 bg-[var(--s1)] px-4 py-2.5">
-              <button type="button" className="text-sm font-semibold" style={{ color: "var(--ac)" }} onClick={dismissKeyboard}>
-                Готово
-              </button>
+              {kbInset > 40 ? (
+                <button
+                  type="button"
+                  className="mt-2 w-full text-center text-sm font-semibold"
+                  style={{ color: "var(--ac)" }}
+                  onClick={dismissKeyboard}
+                >
+                  Скрыть клавиатуру
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

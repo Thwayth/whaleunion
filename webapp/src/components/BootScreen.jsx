@@ -1,9 +1,12 @@
+import { readLocalTheme } from "../lib/themeStorage";
+
 /** Всегда видимый экран загрузки / ошибки (никогда не null). */
 export function BootSplash({ label = "Загрузка WhaleUnion…" }) {
+  const theme = readLocalTheme() || "ocean";
   return (
     <div
       className="app"
-      data-theme="ocean"
+      data-theme={theme}
       style={{
         minHeight: "100dvh",
         display: "grid",
@@ -21,10 +24,11 @@ export function BootSplash({ label = "Загрузка WhaleUnion…" }) {
 }
 
 export function BootError({ onRetry, detail }) {
+  const theme = readLocalTheme() || "ocean";
   return (
     <div
       className="app"
-      data-theme="ocean"
+      data-theme={theme}
       style={{
         minHeight: "100dvh",
         display: "flex",

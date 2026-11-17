@@ -148,6 +148,11 @@
   z-index: 4;
   background: linear-gradient(180deg, transparent, var(--bg) 28%);
 }
+.term-kit .trade-bar .btn-long,
+.term-kit .trade-bar .btn-short {
+  min-width: 0;
+  width: 100%;
+}
 
 .term-kit .tsheet .panel {
   background: var(--s1);

@@ -305,7 +305,6 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   const canSubmit = orderOk && !busy;
   const show = (k) => (touched ? errors[k] : undefined);
   const kbInset = useSheetKeyboardInset();
-  const keyboardOpen = embedded && kbInset > 40;
 
   const bracketHint =
     calc && levCap < maxLev && previewNotional > 0
@@ -879,32 +878,43 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         </p>
       ) : null}
 
-      {!keyboardOpen ? (
-        <div className={embedded ? (kitUi ? "mt-3 pt-2" : "mt-3 border-t border-line/40 pt-3") : "mt-2.5"}>
-          {showBlocking ? <p className={kitUi ? "err mb-2" : "mb-2 text-[13px] leading-snug text-down"}>{blockingMsg}</p> : null}
-          {kitUi ? (
-            <button
-              type="button"
-              className={`btn ${orderLong ? "btn-long" : "btn-short"} btn-block`}
-              onClick={requestSubmit}
-              disabled={busy || !canSubmit}
-              style={!canSubmit || busy ? { opacity: 0.45, pointerEvents: "none" } : undefined}
-            >
-              {submitLabel}
-            </button>
-          ) : (
-            <Button
-              variant={orderLong ? "up" : "down"}
-              className={`w-full text-sm ${canSubmit && !busy ? "" : "pointer-events-none opacity-45 saturate-50"}`}
-              onClick={requestSubmit}
-              disabled={busy || !canSubmit}
-              aria-disabled={busy || !canSubmit}
-            >
-              {submitLabel}
-            </Button>
-          )}
-        </div>
-      ) : null}
+      <div
+        className={embedded ? (kitUi ? "mt-3 pt-2" : "mt-3 border-t border-line/40 pt-3") : "mt-2.5"}
+        style={
+          embedded
+            ? {
+                position: "sticky",
+                bottom: 0,
+                zIndex: 2,
+                background: "linear-gradient(180deg, transparent, var(--s1) 22%)",
+                paddingBottom: kbInset > 40 ? kbInset : undefined,
+              }
+            : undefined
+        }
+      >
+        {showBlocking ? <p className={kitUi ? "err mb-2" : "mb-2 text-[13px] leading-snug text-down"}>{blockingMsg}</p> : null}
+        {kitUi ? (
+          <button
+            type="button"
+            className={`btn ${orderLong ? "btn-long" : "btn-short"} btn-block`}
+            onClick={requestSubmit}
+            disabled={busy || !canSubmit}
+            style={!canSubmit || busy ? { opacity: 0.45, pointerEvents: "none" } : undefined}
+          >
+            {submitLabel}
+          </button>
+        ) : (
+          <Button
+            variant={orderLong ? "up" : "down"}
+            className={`w-full text-sm ${canSubmit && !busy ? "" : "pointer-events-none opacity-45 saturate-50"}`}
+            onClick={requestSubmit}
+            disabled={busy || !canSubmit}
+            aria-disabled={busy || !canSubmit}
+          >
+            {submitLabel}
+          </Button>
+        )}
+      </div>
       {calc && tpsl && num(tp) > 0 && !errors.tp && (
         <p className="mt-1 text-center text-[9px] text-slate-500">TP ≈ {signed(calc.pnlAt(num(tp)))} USDT</p>
       )}

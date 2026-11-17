@@ -166,26 +166,30 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
 
   return (
     <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
-      <div className="flex items-center justify-between gap-2">
-        <div>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="min-w-0 shrink">
           <span className="font-semibold text-white">{p.symbol}</span>
           <span className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${long ? "bg-up/15 text-up" : "bg-down/15 text-down"}`}>
             {long ? "Long" : "Short"} {p.leverage}×
           </span>
         </div>
-        <div className="text-right">
-          <div className={`font-semibold tabular-nums ${pnl >= 0 ? "text-up" : "text-down"}`}>
-            {signed(pnl)} ({roe > 0 ? "+" : ""}{roe.toFixed(2)}%)
+        <div className="min-w-0 text-right">
+          <div className={`truncate font-semibold tabular-nums ${pnl >= 0 ? "text-up" : "text-down"}`}>
+            {signed(pnl)}
           </div>
-          <div className="text-[8px] text-slate-500">uPnL с комис.</div>
-          {showGross ? (
-            <div className={`mt-0.5 text-[9px] tabular-nums ${grossPnl >= 0 ? "text-up/80" : "text-down/80"}`}>
-              {signed(grossPnl)} ({grossRoe > 0 ? "+" : ""}{grossRoe.toFixed(2)}%) без комис.
-            </div>
-          ) : null}
+          <div className="truncate text-[10px] tabular-nums text-slate-400">
+            {roe > 0 ? "+" : ""}
+            {roe.toFixed(2)}% uPnL
+          </div>
         </div>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 tabular-nums text-slate-400">
+      {showGross ? (
+        <div className={`mt-1 truncate text-[9px] tabular-nums ${grossPnl >= 0 ? "text-up/80" : "text-down/80"}`}>
+          без комис.: {signed(grossPnl)} · {grossRoe > 0 ? "+" : ""}
+          {grossRoe.toFixed(2)}%
+        </div>
+      ) : null}
+      <div className="mt-2 grid min-w-0 grid-cols-3 gap-x-2 gap-y-2 tabular-nums text-slate-400">
         <div>
           <div className="text-[9px] uppercase text-slate-600">Размер</div>
           {qty.toFixed(4)} {p.contractBase}
@@ -198,30 +202,19 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
           <div className="text-[9px] uppercase text-slate-600">Mark</div>
           {fmtPrice(mark)}
         </div>
-        <div>
-          <div className="text-[9px] uppercase text-slate-600">uPnL / ROI</div>
-          <span className={pnl >= 0 ? "text-up" : "text-down"}>
-            {signed(pnl)} · {roe > 0 ? "+" : ""}
-            {roe.toFixed(2)}%
-          </span>
-          {showGross ? (
-            <div className="text-[8px] tabular-nums text-slate-500">
-              {signed(grossPnl)} · {grossRoe > 0 ? "+" : ""}
-              {grossRoe.toFixed(2)}% без комис.
-            </div>
-          ) : null}
+        <div className="min-w-0 overflow-hidden">
+          <div className="text-[9px] uppercase text-slate-600">Маржа</div>
+          <span className="block truncate">{fmtUsd(p.margin)}</span>
         </div>
-        <div>
+        <div className="min-w-0 overflow-hidden">
           <div className="text-[9px] uppercase text-slate-600">Liq</div>
           <span className="text-amber-300/90">{fmtPrice(p.liq)}</span>
         </div>
-        <div>
-          <div className="text-[9px] uppercase text-slate-600">Маржа</div>
-          {fmtUsd(p.margin)}
-        </div>
-        <div>
+        <div className="min-w-0 overflow-hidden">
           <div className="text-[9px] uppercase text-slate-600">TP / SL</div>
-          {p.tp ? fmtPrice(p.tp) : "—"} / {p.sl ? fmtPrice(p.sl) : "—"}
+          <span className="block truncate">
+            {p.tp ? fmtPrice(p.tp) : "—"} / {p.sl ? fmtPrice(p.sl) : "—"}
+          </span>
         </div>
       </div>
       {edit ? (

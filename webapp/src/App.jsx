@@ -6,10 +6,11 @@ import { TabGuide } from "./components/Onboarding";
 import OceanOnboardingKit from "./components/OceanOnboardingKit.jsx";
 import { fetchMe } from "./lib/onboardingApi.js";
 import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
-import { setDemoMode } from "./lib/demoMode.js";
-import Splash from "./components/Splash";
+import { bootComplete, bootFinish } from "./lib/bootProgress";
+import ThemePickScreen from "./screens/ThemePickScreen";
+import { hasThemeChosen } from "./lib/themeStorage";
 import { AUTH_EVENT, getAuthHeader, isAuthenticated, isTelegram } from "./lib/auth";
-import { BootError, BootSplash } from "./components/BootScreen";
+import { BootError } from "./components/BootScreen";
 import { startActivityTracker, trackNav } from "./lib/activityTracker";
 import { haptic, syncTelegramChromeFromTheme } from "./lib/telegram";
 import { rememberScroll, releaseBodyScrollLock, restoreScroll, scrollAppToTop } from "./lib/scrollChrome";
@@ -30,7 +31,7 @@ import UsdtWalletScreen from "./screens/UsdtWalletScreen";
 import LoginScreen from "./screens/LoginScreen";
 import WebTopNav from "./components/WebTopNav";
 import { ConnectionProvider } from "./state/connection";
-import { PaperProvider } from "./paper/PaperContext";
+import { PaperProvider, usePaper } from "./paper/PaperContext";
 import { BotStatusProvider } from "./context/BotStatusContext";
 import { UiV2Provider } from "./context/UiV2Context";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
@@ -71,20 +72,32 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
-  const { consentOk, ready: settingsReady } = useUserSettings();
+  const { consentOk, ready: settingsReady, settings } = useUserSettings();
   const [onboarding, setOnboarding] = useState(null);
-  const [splash, setSplash] = useState(true);
+  const [themePick, setThemePick] = useState(() => !hasThemeChosen());
   const [bootStuck, setBootStuck] = useState(false);
+  const { status: paperStatus } = usePaper();
 
   useEffect(() => {
-    const timer = setTimeout(() => setSplash(false), 1700);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const t = setTimeout(() => setBootStuck(true), 10_000);
+    const t = setTimeout(() => setBootStuck(true), 15_000);
     return () => clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    if (settingsReady) bootComplete("profile");
+  }, [settingsReady]);
+
+  useEffect(() => {
+    if (paperStatus === "ready") bootComplete("profile");
+  }, [paperStatus]);
+
+  useEffect(() => {
+    if (!settingsReady) return;
+    if (paperStatus !== "ready" && paperStatus !== "unauthenticated" && paperStatus !== "error") return;
+    if (themePick || onboarding?.open) return;
+    bootComplete("ui");
+    bootFinish();
+  }, [settingsReady, paperStatus, themePick, consentOk, onboarding?.open]);
 
   useEffect(() => {
     injectImagePreloadLinks();
@@ -143,6 +156,7 @@ function Shell() {
     releaseBodyScrollLock();
     syncTelegramChromeFromTheme();
     setOnboarding(null);
+    if (!hasThemeChosen()) setThemePick(true);
   }, []);
 
   useEffect(() => {
@@ -228,7 +242,19 @@ function Shell() {
 
   if (!settingsReady) {
     if (bootStuck) return <BootError onRetry={() => window.location.reload()} />;
-    return <BootSplash />;
+    return null;
+  }
+
+  if (themePick && !onboarding?.open) {
+    return (
+      <ThemePickScreen
+        onDone={() => {
+          setThemePick(false);
+          bootComplete("ui");
+          bootFinish();
+        }}
+      />
+    );
   }
 
   if (!consentOk) {
@@ -314,7 +340,7 @@ function Shell() {
     <TradeChromeContext.Provider value={tradeChrome}>
       <div
         className={`app ui-v2${tradeDesktop ? " trade-lock" : ""}`}
-        data-theme="ocean"
+        data-theme={settings.theme === "mono" ? "mono" : "ocean"}
       >
       <div className={web ? "flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[var(--bg)]" : undefined}>
         {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
@@ -333,7 +359,6 @@ function Shell() {
             </TabContentTransition>
           )}
 
-          {splash && <Splash />}
           {onboarding?.open ? (
             <OceanOnboardingKit
               mode={onboarding.mode || "carousel"}
@@ -389,12 +414,17 @@ function AuthGate({ children }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (authed) bootComplete("auth");
+  }, [authed]);
+
   if (authTimedOut && isTelegram() && !isAuthenticated()) {
     return <BootError detail="Не удалось получить данные Telegram. Закройте и откройте мини-апп снова." />;
   }
-  if (!ready) return <BootSplash label="WhaleUnion…" />;
+
+  if (!ready) return null;
   if (!authed) {
-    if (isTelegram()) return <BootSplash label="Авторизация…" />;
+    if (isTelegram()) return null;
     return <LoginScreen />;
   }
   return children;

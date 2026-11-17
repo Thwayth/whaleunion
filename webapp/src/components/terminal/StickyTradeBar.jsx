@@ -69,7 +69,7 @@ export default function StickyTradeBar({
 }) {
   if (hidden) return null;
 
-  const posLine = openPosition ? (() => {
+  const posLine = !kitUi && openPosition ? (() => {
     const { pnl, roe } = positionPnl(openPosition);
     const side = openPosition.side === "long" ? t("long") : t("short");
     return (

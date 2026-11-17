@@ -106,7 +106,7 @@ export default function BottomNav({ active, onChange, hidden = false }) {
             <span className={isActive ? "nav-ic-bump" : ""}>
               <NavIcon>{t.icon}</NavIcon>
             </span>
-            {t.label}
+            <span className="nav-lbl">{t.label}</span>
           </button>
         );
       })}

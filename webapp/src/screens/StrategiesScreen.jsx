@@ -53,7 +53,7 @@ const STRATEGIES = [
 
 export default function StrategiesScreen({ closeScreen, goTab }) {
   return (
-    <KitScreen noNav>
+    <KitScreen noNav className="overflow-x-hidden" style={{ maxWidth: "100%" }}>
       <KitTopBar title="Стратегии" onBack={closeScreen} />
       <div className="lbl t13" style={{ marginTop: -6 }}>
         Короткие инструкции: когда входить, где стоп и где тейк.

@@ -3,21 +3,195 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B1120" />
+    <meta name="theme-color" content="#060A12" />
     <title>WhaleUnion</title>
-    <!-- Telegram Mini App SDK: initData, тема, haptic feedback -->
+    <script>
+      (function () {
+        try {
+          var t = "ocean";
+          var raw = localStorage.getItem("wu-theme-record");
+          if (raw) {
+            var o = JSON.parse(raw);
+            if (o.theme === "mono" || o.theme === "ocean") t = o.theme;
+          } else {
+            var s = localStorage.getItem("wu-theme");
+            if (s === "mono" || s === "ocean") t = s;
+          }
+          document.documentElement.setAttribute("data-theme", t);
+          var bg = t === "mono" ? "#000000" : "#060A12";
+          document.documentElement.style.backgroundColor = bg;
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "ocean");
+        }
+      })();
+    </script>
+    <style id="wu-boot-inline-css">
+      #wu-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #060a12;
+        color: #e8edf5;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      [data-theme="mono"] #wu-boot {
+        background: #000;
+      }
+      #wu-boot .wu-boot-mark {
+        animation: wu-breathe 2.4s ease-in-out infinite;
+        transform-origin: center;
+      }
+      @keyframes wu-breathe {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.03);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #wu-boot .wu-boot-mark {
+          animation: none;
+        }
+      }
+      #wu-boot .wu-boot-title {
+        margin: 20px 0 6px;
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+      }
+      #wu-boot .wu-boot-tag {
+        margin: 0;
+        max-width: 280px;
+        text-align: center;
+        font-size: 13px;
+        line-height: 1.45;
+        color: #8b9cb5;
+      }
+      #wu-boot .wu-boot-track {
+        margin-top: 28px;
+        width: min(220px, 72vw);
+        height: 3px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+        position: relative;
+      }
+      #wu-boot .wu-boot-track i {
+        display: block;
+        height: 100%;
+        width: 8%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #2f7cf6, #6aa8ff 45%, #2f7cf6 90%);
+        background-size: 200% 100%;
+        animation: wu-shine 2.2s linear infinite;
+      }
+      @keyframes wu-shine {
+        to {
+          background-position: -200% 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #wu-boot .wu-boot-track i {
+          animation: none;
+        }
+      }
+      #wu-boot-pct {
+        margin-top: 10px;
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: #94a3b8;
+      }
+      #root {
+        visibility: hidden;
+      }
+      #wu-boot.wu-boot--out {
+        animation: wu-boot-fade 0.3s ease forwards;
+      }
+      #wu-boot.wu-boot--out .wu-boot-mark {
+        animation: wu-logo-out 0.3s ease forwards;
+      }
+      @keyframes wu-boot-fade {
+        to {
+          opacity: 0;
+        }
+      }
+      @keyframes wu-logo-out {
+        to {
+          transform: scale(0.92);
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #wu-boot.wu-boot--out,
+        #wu-boot.wu-boot--out .wu-boot-mark {
+          animation: none;
+          opacity: 0;
+        }
+      }
+      #wu-boot-err {
+        margin-top: 16px;
+        text-align: center;
+        font-size: 14px;
+      }
+      #wu-boot-err button {
+        margin-top: 10px;
+        padding: 10px 18px;
+        border-radius: 12px;
+        border: 0;
+        background: #2f7cf6;
+        color: #fff;
+        font-weight: 700;
+        font-size: 14px;
+      }
+    </style>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="/boot-progress.js"></script>
   </head>
-  <body class="bg-ink" style="margin:0;background:#0B1120;color:#e2e8f0;font-family:Inter,sans-serif">
-    <div id="root">
-      <p id="boot" style="padding:28px 20px;font-size:15px">Загрузка WhaleUnion…</p>
+  <body style="margin: 0; background: #060a12">
+    <div id="wu-boot" role="status" aria-live="polite" aria-busy="true">
+      <div class="wu-boot-mark" aria-hidden="true">
+        <svg width="88" height="88" viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="88" height="88" rx="22" fill="rgba(47,124,246,0.12)" stroke="rgba(47,124,246,0.35)" />
+          <path
+            d="M18 44c4.5 9 11 14 18 13 4.2-.9 7.8-3.2 9.2-6.8M70 44c-4.5 9-11 14-18 13-4.2-.9-7.8-3.2-9.2-6.8"
+            stroke="#6aa8ff"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path
+            d="M71 42.5 76 36l-5 1.2-1.8-4.5-1.9 4.8"
+            stroke="#6aa8ff"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path d="M18 44c5.5-2 11-1.6 16.5.8" stroke="#6aa8ff" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div class="wu-boot-title">WHALEUNION</div>
+      <p class="wu-boot-tag">Ваш кошелёк. Ваш кит. Ваши правила.</p>
+      <div class="wu-boot-track" aria-hidden="true"><i id="wu-boot-bar-i"></i></div>
+      <div id="wu-boot-pct" class="tabular-nums">0%</div>
+      <div id="wu-boot-err" hidden>
+        <p>Не удалось подключиться</p>
+        <button type="button" id="wu-boot-retry">Повторить</button>
+      </div>
     </div>
+    <div id="root"></div>
     <script>
       window.__wuBootOk = false;
       window.addEventListener("error", function (e) {
         if (window.__wuBootOk) return;
-        var root = document.getElementById("root");
-        if (root) root.innerHTML = '<p style="padding:28px 20px">Не удалось открыть биржу. Закройте и зайдите снова.<br><span style="color:#94a3b8;font-size:12px">' + (e.message || "ошибка скрипта") + "</span></p>";
+        window.__wuBoot?.fail?.();
       });
     </script>
     <script type="module" src="/src/main.jsx"></script>
