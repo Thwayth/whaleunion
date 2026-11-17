@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { fetchActiveBotSession } from "../lib/botApi";
 import { fetchDedupe } from "../lib/fetchDedupe";
 import { hydrateBotSession, resolveBotStatus, statusMeta } from "../lib/botStatusCore";
+import { readBotStatusCache, writeBotStatusCache } from "../lib/botStatusCache";
 import { replaySession } from "../lib/simSession";
 
 const POLL_MS = 10_000;
@@ -9,11 +10,23 @@ const LOCAL_TICK_MS = 1000;
 
 const Ctx = createContext(null);
 
+function initialFromCache() {
+  const c = readBotStatusCache();
+  if (!c) return { serverActive: null, session: hydrateBotSession(), hydrated: false };
+  return {
+    serverActive: c.serverActive ?? null,
+    session: c.session ? c.session : hydrateBotSession(),
+    hydrated: false,
+  };
+}
+
 export function BotStatusProvider({ children }) {
   const [retainCount, setRetainCount] = useState(0);
   const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
-  const [serverActive, setServerActive] = useState(null);
-  const [session, setSession] = useState(() => hydrateBotSession());
+  const init = useMemo(() => initialFromCache(), []);
+  const [serverActive, setServerActive] = useState(init.serverActive);
+  const [session, setSession] = useState(() => init.session ?? hydrateBotSession());
+  const [statusReady, setStatusReady] = useState(() => Boolean(readBotStatusCache()));
   const [now, setNow] = useState(() => Date.now());
   const pollAbort = useRef(null);
 
@@ -26,7 +39,8 @@ export function BotStatusProvider({ children }) {
 
   const setSessionExplicit = useCallback((next) => {
     setSession(next);
-  }, []);
+    writeBotStatusCache({ serverActive, session: next });
+  }, [serverActive]);
 
   const syncLocalSession = useCallback(() => {
     setSession((prev) => {
@@ -42,11 +56,21 @@ export function BotStatusProvider({ children }) {
     return fetchDedupe("bot-session-active", () =>
       fetchActiveBotSession()
         .then((row) => {
-          if (!ac.signal.aborted) setServerActive(row || null);
+          if (!ac.signal.aborted) {
+            setServerActive(row || null);
+            setStatusReady(true);
+            writeBotStatusCache({
+              serverActive: row || null,
+              session: hydrateBotSession(),
+            });
+          }
           return row;
         })
         .catch(() => {
-          if (!ac.signal.aborted) setServerActive(null);
+          if (!ac.signal.aborted) {
+            setServerActive(null);
+            setStatusReady(true);
+          }
           return null;
         }),
     );
@@ -79,11 +103,12 @@ export function BotStatusProvider({ children }) {
       serverActive,
       session,
       now,
+      statusReady,
       refreshServer,
       syncLocalSession,
       setSession: setSessionExplicit,
     }),
-    [retain, serverActive, session, now, refreshServer, syncLocalSession, setSessionExplicit],
+    [retain, serverActive, session, now, statusReady, refreshServer, syncLocalSession, setSessionExplicit],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -121,6 +146,8 @@ export function useBotStatus(balance, actionError = "") {
   });
   const meta = statusMeta(resolved.key);
   const view = ctx.session ? replaySession(ctx.session, ctx.now) : { trades: [] };
+  const freshCache = Boolean(readBotStatusCache());
+  const statusLoading = !ctx.statusReady && !freshCache;
   return {
     ...resolved,
     meta,
@@ -128,6 +155,7 @@ export function useBotStatus(balance, actionError = "") {
     session: ctx.session,
     serverActive: ctx.serverActive,
     now: ctx.now,
+    statusLoading,
     refreshServer: ctx.refreshServer,
     syncLocalSession: ctx.syncLocalSession,
   };

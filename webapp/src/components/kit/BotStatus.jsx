@@ -10,9 +10,38 @@ export default function BotStatus({
   onDeposit,
   onAutoStart,
   variant = "home",
+  loading = false,
 }) {
   const chip = meta?.chip || "● ОСТАНОВЛЕН";
   const chipClass = meta?.chipClass || "line";
+
+  if (loading) {
+    if (variant === "chip") {
+      return <span className="sk inline-block h-6 w-[7.5rem] rounded-full" aria-busy="true" aria-label="Статус бота" />;
+    }
+    if (variant === "actions") {
+      return (
+        <div className="col gap8">
+          <span className="sk block h-12 w-full rounded-2xl" aria-busy="true" />
+          <span className="sk block h-11 w-28 rounded-xl" aria-busy="true" />
+        </div>
+      );
+    }
+    if (variant === "bar") {
+      return (
+        <div className="between" style={{ gap: 12 }}>
+          <div className="col gap6 grow">
+            <span className="sk h-3 w-12 rounded" />
+            <span className="sk h-4 w-24 rounded" />
+          </div>
+          <div className="col gap6">
+            <span className="sk h-3 w-14 rounded" />
+            <span className="sk h-4 w-20 rounded" />
+          </div>
+        </div>
+      );
+    }
+  }
 
   if (variant === "chip") {
     return (
@@ -42,7 +71,12 @@ export default function BotStatus({
         ) : null}
         {statusKey === "stopped" ? (
           <>
-            <button type="button" className="btn btn-pri grow" onClick={onAutoStart || onOpenBot}>
+            <button
+              type="button"
+              className="btn btn-pri grow"
+              disabled={loading || statusKey === "waiting"}
+              onClick={onAutoStart || onOpenBot}
+            >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
               </svg>

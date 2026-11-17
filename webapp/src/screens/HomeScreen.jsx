@@ -496,7 +496,14 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                       : "Автосделки по вашему балансу"}
                   </div>
                 </div>
-                <BotStatus variant="chip" statusKey={bot.key} meta={bot.meta} running={bot.running} left={bot.left} />
+                <BotStatus
+                  variant="chip"
+                  statusKey={bot.key}
+                  meta={bot.meta}
+                  running={bot.running}
+                  left={bot.left}
+                  loading={bot.statusLoading}
+                />
               </div>
               <div className="g3 num" style={{ gap: 8 }}>
                 <div>
@@ -521,6 +528,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               <BotStatus
                 variant="actions"
                 statusKey={bot.key}
+                loading={bot.statusLoading}
                 onOpenBot={openBot}
                 onAutoStart={openBot}
                 onDeposit={() => openScreen("usdt")}
