@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { initTelegram, syncTelegramChromeFromTheme } from "./lib/telegram";
 import { bootstrapSettingsTheme } from "./context/UserSettingsContext";
+import "./styles/fonts.css";
 import "./index.css";
 
 try {

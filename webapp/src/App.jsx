@@ -1,10 +1,8 @@
 import { Component, useCallback, useEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
-import BottomNavLegacy from "./components/legacy/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
 import { TabGuide } from "./components/Onboarding";
-import OceanOnboarding from "./components/OceanOnboarding.jsx";
 import OceanOnboardingKit from "./components/OceanOnboardingKit.jsx";
 import { fetchMe } from "./lib/onboardingApi.js";
 import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
@@ -24,23 +22,17 @@ import AssetsScreen from "./screens/AssetsScreen";
 import ConnectExchangeScreen from "./screens/ConnectExchangeScreen";
 import ConnectWalletScreen from "./screens/ConnectWalletScreen";
 import HomeScreen from "./screens/HomeScreen";
-import HomeScreenLegacy from "./screens/legacy/HomeScreen";
 import AdminScreen from "./screens/AdminScreen";
 import ReferralScreen from "./screens/ReferralScreen";
-import ReferralScreenLegacy from "./screens/legacy/ReferralScreen";
 import TradeScreen from "./screens/TradeScreen";
-import TradeScreenLegacy from "./screens/legacy/TradeScreen";
 import TradeHistoryScreen from "./screens/TradeHistoryScreen";
-import TradeHistoryScreenLegacy from "./screens/legacy/TradeHistoryScreen";
 import UsdtWalletScreen from "./screens/UsdtWalletScreen";
-import UsdtWalletScreenLegacy from "./screens/legacy/UsdtWalletScreen";
-import AssetsScreenLegacy from "./screens/legacy/AssetsScreen";
 import LoginScreen from "./screens/LoginScreen";
 import WebTopNav from "./components/WebTopNav";
 import { ConnectionProvider } from "./state/connection";
 import { PaperProvider } from "./paper/PaperContext";
 import { BotStatusProvider } from "./context/BotStatusContext";
-import { UiV2Provider, useUiV2 } from "./context/UiV2Context";
+import { UiV2Provider } from "./context/UiV2Context";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
 import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
@@ -79,7 +71,6 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
-  const { enabled: uiV2, ready: uiV2Ready } = useUiV2();
   const { consentOk, ready: settingsReady } = useUserSettings();
   const [onboarding, setOnboarding] = useState(null);
   const [splash, setSplash] = useState(true);
@@ -101,39 +92,37 @@ function Shell() {
   }, []);
 
   useEffect(() => {
-    if (!uiV2Ready) return undefined;
     const authorization = getAuthHeader();
     const force =
       typeof window !== "undefined" &&
       new URLSearchParams(window.location.search).get("onboarding") === "force";
+    const shot =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("screenshot") === "onboarding";
     const api = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
     if (authorization) {
       startActivityTracker();
       fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: authorization } }).catch(() => {});
       fetchMe()
         .then((me) => {
-          if (uiV2) {
-            const stale =
-              (me.onboardingV2CurrentVersion ?? 0) > (me.onboardingV2Version ?? 0);
-            if (force || !me.onboardingV2Completed || stale) {
-              setOnboarding({ open: true, preview: force, mode: "carousel", slide: 0 });
-            }
-          } else {
-            const stale =
-              (me.onboardingCurrentVersion ?? 0) > (me.onboardingVersion ?? 0);
-            if (force || !me.onboardingCompleted || stale) {
-              setOnboarding({ open: true, preview: force, mode: "carousel" });
-            }
+          const stale = (me.onboardingV2CurrentVersion ?? 0) > (me.onboardingV2Version ?? 0);
+          if (force || shot || !me.onboardingV2Completed || stale) {
+            setOnboarding({
+              open: true,
+              preview: force || shot,
+              mode: "carousel",
+              slide: Number(new URLSearchParams(window.location.search).get("slide") || 0),
+            });
           }
         })
         .catch(() => {
-          if (force) setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
+          if (force || shot) setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
         });
-    } else if (force) {
-      setOnboarding({ open: true, preview: true, mode: "carousel", slide: uiV2 ? 0 : undefined });
+    } else if (force || shot) {
+      setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
     }
     return undefined;
-  }, [uiV2Ready, uiV2]);
+  }, []);
 
   const [screen, setScreen] = useState(null);
   const [screenExiting, setScreenExiting] = useState(false);
@@ -177,7 +166,7 @@ function Shell() {
     [screen, tab],
   );
   const closeScreen = useCallback(() => {
-    if (uiV2 && screen) {
+    if (screen) {
       setScreenExiting(true);
       window.setTimeout(() => {
         setScreen(null);
@@ -188,7 +177,7 @@ function Shell() {
     }
     setScreen(null);
     restoreScroll(`tab:${tab}`);
-  }, [tab, uiV2, screen]);
+  }, [tab, screen]);
   const goTab = useCallback(
     (id) => {
       rememberScroll(screen ? `screen:${screen}` : `tab:${tab}`);
@@ -203,7 +192,7 @@ function Shell() {
 
   useEffect(() => {
     const tg = window.Telegram?.WebApp;
-    if (!uiV2 || !tg?.SettingsButton) return undefined;
+    if (!tg?.SettingsButton) return undefined;
     tg.SettingsButton.show();
     const onSettings = () => openScreen("profile");
     tg.SettingsButton.onClick(onSettings);
@@ -215,7 +204,7 @@ function Shell() {
         /* ignore */
       }
     };
-  }, [uiV2, openScreen]);
+  }, [openScreen]);
 
   useEffect(() => {
     const pull = async () => {
@@ -231,18 +220,18 @@ function Shell() {
   }, []);
 
   const nav = { notify, openScreen, closeScreen, goTab };
-  const Home = uiV2 ? HomeScreen : HomeScreenLegacy;
-  const Referral = uiV2 ? ReferralScreen : ReferralScreenLegacy;
-  const History = uiV2 ? TradeHistoryScreen : TradeHistoryScreenLegacy;
-  const Wallet = uiV2 ? UsdtWalletScreen : UsdtWalletScreenLegacy;
-  const Assets = uiV2 ? AssetsScreen : AssetsScreenLegacy;
+  const Home = HomeScreen;
+  const Referral = ReferralScreen;
+  const History = TradeHistoryScreen;
+  const Wallet = UsdtWalletScreen;
+  const Assets = AssetsScreen;
 
-  if (!uiV2Ready || (uiV2 && !settingsReady)) {
+  if (!settingsReady) {
     if (bootStuck) return <BootError onRetry={() => window.location.reload()} />;
     return <BootSplash />;
   }
 
-  if (uiV2 && !consentOk) {
+  if (!consentOk) {
     return (
       <ConsentScreen
         consentVersion={1}
@@ -274,7 +263,7 @@ function Shell() {
   else if (screen === "legal") content = <LegalScreen onBack={closeScreen} />;
   else if (screen === "terms") content = <TermsScreen onBack={closeScreen} />;
   else if (screen === "share") content = <ShareScreen onBack={closeScreen} notify={notify} />;
-  else if (screen === "bot") content = uiV2 ? <BotV2Screen {...nav} onBack={closeScreen} /> : null;
+  else if (screen === "bot") content = <BotV2Screen {...nav} onBack={closeScreen} />;
   else if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;
   else if (screen === "wallet") content = <ConnectWalletScreen {...nav} />;
   else if (screen === "admin") content = <AdminScreen {...nav} onBack={closeScreen} />;
@@ -282,7 +271,7 @@ function Shell() {
   else if (screen === "strategies") content = <StrategiesScreen {...nav} />;
   else if (screen === "history") content = <History {...nav} closeScreen={closeScreen} />;
   else if (tab === "assets") content = <Assets {...nav} />;
-  else if (tab === "trade") content = uiV2 ? <TradeScreen {...nav} kitUi /> : <TradeScreenLegacy {...nav} />;
+  else if (tab === "trade") content = <TradeScreen {...nav} kitUi />;
   else if (tab === "referral") content = <Referral {...nav} onBack={undefined} />;
   else if (tab === "usdt") content = <Wallet {...nav} />;
   else
@@ -324,13 +313,13 @@ function Shell() {
   return (
     <TradeChromeContext.Provider value={tradeChrome}>
       <div
-        className={`app${uiV2 ? " ui-v2" : ""}${tradeDesktop ? " trade-lock" : ""}`}
+        className={`app ui-v2${tradeDesktop ? " trade-lock" : ""}`}
         data-theme="ocean"
       >
       <div className={web ? "flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[var(--bg)]" : undefined}>
-        {web && !screen ? <WebTopNav active={tab} onChange={goTab} legacy={!uiV2} /> : null}
-        <div className={shellClass || undefined} data-app-scroll={uiV2 && !screen && !tradeDesktop ? "main" : undefined}>
-          {uiV2 && screen ? (
+        {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
+        <div className={shellClass || undefined} data-app-scroll={!screen && !tradeDesktop ? "main" : undefined}>
+          {screen ? (
             <ScreenGuard resetKey={screen} onHome={() => { closeScreen(); goTab("home"); }}>
               <OverlayScreen exiting={screenExiting}>{content}</OverlayScreen>
             </ScreenGuard>
@@ -346,52 +335,23 @@ function Shell() {
 
           {splash && <Splash />}
           {onboarding?.open ? (
-            uiV2 ? (
-              <OceanOnboardingKit
-                mode={onboarding.mode || "carousel"}
-                preview={onboarding.preview}
-                initialStep={onboarding.slide ?? 0}
-                onDone={closeOnboarding}
-                onStartTrade={() => {
-                  closeOnboarding();
-                  goTab("trade");
-                }}
-              />
-            ) : (
-              <OceanOnboarding
-                mode={onboarding.mode || "carousel"}
-                preview={onboarding.preview}
-                onDone={closeOnboarding}
-                onGoHome={() => {
-                  closeOnboarding();
-                  goTab("home");
-                }}
-                onOpenWallet={() => {
-                  closeOnboarding();
-                  openScreen("usdt");
-                }}
-                onStartDemo={() => {
-                  setDemoMode(true);
-                  closeOnboarding();
-                  goTab("trade");
-                }}
-                onStartTrade={() => {
-                  closeOnboarding();
-                  goTab("trade");
-                }}
-              />
-            )
+            <OceanOnboardingKit
+              mode={onboarding.mode || "carousel"}
+              preview={onboarding.preview}
+              initialStep={onboarding.slide ?? 0}
+              onDone={closeOnboarding}
+              onStartTrade={() => {
+                closeOnboarding();
+                goTab("trade");
+              }}
+            />
           ) : null}
           {tabGuideId && !web ? <TabGuide id={tabGuideId} /> : null}
-          {uiV2 && !screen && TIP_COPY[tab] ? (
+          {!screen && TIP_COPY[tab] ? (
             <ScreenTip id={tab} title={TIP_COPY[tab].title} body={TIP_COPY[tab].body} />
           ) : null}
           {!screen && !web ? (
-            uiV2 ? (
-              <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
-            ) : (
-              <BottomNavLegacy active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
-            )
+            <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
           ) : null}
           <Toast message={toast} raised={!screen} />
         </div>
@@ -440,11 +400,6 @@ function AuthGate({ children }) {
   return children;
 }
 
-function BotStatusOptional({ enabled, children }) {
-  if (enabled) return <BotStatusProvider>{children}</BotStatusProvider>;
-  return children;
-}
-
 export default function App() {
   return (
     <ConnectionProvider>
@@ -458,28 +413,20 @@ export default function App() {
 }
 
 function AppWithUiV2() {
-  const { enabled: uiV2 } = useUiV2();
-
   useEffect(() => {
-    const html = document.documentElement;
-    if (uiV2) {
-      html.classList.add("ui-v2");
-      import("./styles/wu/index.css");
-    } else {
-      html.classList.remove("ui-v2");
-    }
-    return () => html.classList.remove("ui-v2");
-  }, [uiV2]);
+    document.documentElement.classList.add("ui-v2");
+    import("./styles/wu/index.css");
+  }, []);
 
   return (
-    <ScreenGuard resetKey={uiV2 ? "ui-v2" : "legacy"} onHome={undefined}>
+    <ScreenGuard resetKey="ui-v2" onHome={undefined}>
       <PaperProvider>
-        <UserSettingsProvider enabled={uiV2}>
-          <BotStatusOptional enabled={uiV2}>
+        <UserSettingsProvider enabled>
+          <BotStatusProvider>
             <PressHapticsRoot>
               <Shell />
             </PressHapticsRoot>
-          </BotStatusOptional>
+          </BotStatusProvider>
         </UserSettingsProvider>
       </PaperProvider>
     </ScreenGuard>

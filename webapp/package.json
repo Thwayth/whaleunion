@@ -11,7 +11,8 @@
     "test:chart": "node src/lib/chartMath.test.mjs",
     "test:format": "node src/lib/numberFormat.test.mjs",
     "test:ui-v2-gate": "node src/lib/uiV2Gate.test.mjs",
-    "test:boot": "npm run test:ui-v2-gate && node src/smoke/telegramBoot.mjs"
+    "test:boot": "npm run test:ui-v2-gate && node src/smoke/telegramBoot.mjs",
+    "screenshots:pre-merge": "npm run build && node e2e/capture-pre-merge.mjs"
   },
   "dependencies": {
     "@walletconnect/ethereum-provider": "^2.17.0",
@@ -22,13 +23,17 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.16.0",
+    "@fontsource/golos-text": "^5.3.0",
+    "@fontsource/manrope": "^5.3.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
     "eslint": "^9.16.0",
     "eslint-plugin-react": "^7.37.2",
     "eslint-plugin-react-hooks": "^5.1.0",
     "globals": "^15.13.0",
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
+    "playwright": "^1.49.1",
     "postcss": "^8.4.49",
+    "sharp": "^0.35.5",
     "tailwindcss": "^3.4.17",
     "vite": "^5.4.11"
   }
