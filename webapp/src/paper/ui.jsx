@@ -123,7 +123,7 @@ export function Sheet({ open, onClose, title, children, locked = false }) {
         onClick={locked ? undefined : onClose}
         className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-[fade-up_0.2s_ease-out_both]"
       />
-      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[90vh] max-w-md flex-col rounded-t-3xl border-t border-line bg-[#0F172A] pb-[calc(env(safe-area-inset-bottom)+12px)] animate-sheet-in">
+      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[90vh] max-w-md flex-col rounded-t-3xl border-t border-[var(--bd)] bg-[var(--s1)] pb-[calc(env(safe-area-inset-bottom)+12px)] animate-sheet-in">
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-700" />
         <div className="flex items-center justify-between px-4 pb-2 pt-3">
           <h2 className="text-[17px] font-semibold text-white">{title}</h2>

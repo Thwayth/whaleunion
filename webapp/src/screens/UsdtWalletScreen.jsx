@@ -381,14 +381,14 @@ function GatewayDeposit({ open, onClose, notify, resumeId }) {
           <div className="mb-1.5 text-xs text-slate-500">
             Отправьте ровно {invoice.payAmount || "указанную сумму"} {current?.title || invoice.payCurrency} ({current?.network || ""})
           </div>
-          <div className="break-all rounded-2xl border border-line bg-ink px-3 py-3 font-mono text-[13px] text-slate-100">
+          <div className="break-all rounded-2xl border border-[var(--bd)] bg-[var(--s2)] px-3 py-3 font-mono text-[13px] text-[var(--tx)]">
             {invoice.address}
           </div>
         </div>
         {invoice.extraId ? (
           <div>
             <div className="mb-1.5 text-xs text-slate-500">Memo / extra ID — обязательно</div>
-            <div className="break-all rounded-2xl border border-amber-400/30 bg-ink px-3 py-3 font-mono text-[13px] text-amber-200">
+            <div className="break-all rounded-2xl border border-amber-400/30 bg-[var(--s2)] px-3 py-3 font-mono text-[13px] text-amber-200">
               {invoice.extraId}
             </div>
           </div>
