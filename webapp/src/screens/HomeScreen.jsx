@@ -323,9 +323,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                   >
                     {changeUp ? "▲" : "▼"} {signed(changePeriodValue)} USDT · {pct(changePct)}
                   </span>
-                ) : (
-                  <span className="lbl t12">Пока нет данных за период</span>
-                )}
+                ) : null}
                 <span className="lbl">
                   за{"\u00A0"}
                   {balancePeriod === "all" ? "всё\u00A0время" : periodLabel(balancePeriod)}
@@ -433,11 +431,11 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               </div>
               <div className="between num t11 mu b">
                 <span>
-                  {formatUsd(step.from)} $ · {listingRate(step.from || 500)}%
+                  {formatUsd(step.from)}{"\u00a0$"} · {listingRate(step.from || 500)}%
                 </span>
-                <span style={{ color: "var(--tx)" }}>{formatUsd(usdtBalance)} $</span>
+                <span style={{ color: "var(--tx)" }}>{formatUsd(usdtBalance)}{"\u00a0$"}</span>
                 <span>
-                  {formatUsd(step.to)} $ · {step.nextRate}%
+                  {formatUsd(step.to)}{"\u00a0$"} · {step.nextRate}%
                 </span>
               </div>
             </button>

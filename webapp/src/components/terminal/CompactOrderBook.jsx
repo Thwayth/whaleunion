@@ -103,13 +103,9 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, kitUi = 
       const body = (
         <>
           <i style={{ width: `${depthPct}%` }} aria-hidden />
-          <span className={side === "ask" ? "dn" : "up"}>{fmtPrice(l.price, pxTick)}</span>
-          <span className="num mu" style={{ textAlign: "center" }}>
-            {fmtSize(l.size, l.price)}
-          </span>
-          <span className="num mu" style={{ textAlign: "right" }}>
-            {fmtSize(l.cum, l.price)}
-          </span>
+          <span className={`ob-p ${side === "ask" ? "dn" : "up"}`}>{fmtPrice(l.price, pxTick)}</span>
+          <span className="ob-q num mu">{fmtSize(l.size, l.price)}</span>
+          <span className="ob-s num mu">{fmtSize(l.cum * l.price, l.price)}</span>
         </>
       );
       if (!onPickPrice) {

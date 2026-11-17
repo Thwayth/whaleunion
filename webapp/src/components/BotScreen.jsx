@@ -14,7 +14,7 @@ import { useBotStatus, useBotStatusControls, useBotStatusRetain } from "../conte
 import { hydrateBotSession, resolveBotStatus, statusMeta } from "../lib/botStatusCore";
 import BotStatus from "./kit/BotStatus";
 import { humanError } from "../lib/humanError";
-import { money, signed } from "../lib/format";
+import { money, signed, signedMoney } from "../lib/format";
 import { fmtPrice } from "../data/markets";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
@@ -76,7 +76,7 @@ function SetupCard({ setup, isBest, disabled, onRun, kitUi = false }) {
           </p>
         </div>
         <div className="text-right">
-          <div className="text-sm font-semibold tabular-nums text-slate-100">{money(setup.margin)} USDT</div>
+          <div className="text-sm font-semibold tabular-nums text-slate-100">{money(setup.margin)}</div>
           <div className="text-[10px] text-slate-500">маржа</div>
         </div>
       </div>
@@ -309,7 +309,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
             <p className="mt-2 text-xs text-slate-400">
               Маржа {picked.margin} USDT · {picked.leverage}× · осталось {formatDuration(view.left)}
             </p>
-            <p className="mt-1 text-xs tabular-nums text-slate-300">PnL сессии: {signed(pnl)} USDT</p>
+            <p className="mt-1 text-xs tabular-nums text-slate-300">PnL сессии: {signedMoney(pnl)}</p>
             <button type="button" onClick={stop} className="mt-3 w-full rounded-xl border border-line py-2.5 text-sm font-medium text-slate-200">
               Остановить сетап
             </button>
@@ -391,7 +391,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
                     </div>
                     <div className="card tight col gap4">
                       <span className="lbl">Итог текущей</span>
-                      <span className={`num h t20 ${pnl >= 0 ? "up" : "dn"}`}>{signed(pnl)} USDT</span>
+                      <span className={`num h t20 ${pnl >= 0 ? "up" : "dn"}`}>{signedMoney(pnl)}</span>
                     </div>
                   </>
                 ) : (
@@ -399,12 +399,12 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
                     <span>Сессий: {history.length}</span>
                     <span>Успешных: {wins}</span>
                     <span>Сделок в текущей: {trades.length}</span>
-                    <span>Итог текущей: {signed(pnl)} USDT</span>
+                    <span>Итог текущей: {signedMoney(pnl)}</span>
                   </>
                 )}
               </div>
               <p className={kitUi ? "lbl t12" : "text-[11px] text-slate-500"}>
-                Сумма по истории: <span className={kitUi ? `num b ${totalHistPnl >= 0 ? "up" : "dn"}` : undefined}>{signed(totalHistPnl)} USDT</span>
+                Сумма по истории: <span className={kitUi ? `num b ${totalHistPnl >= 0 ? "up" : "dn"}` : undefined}>{signedMoney(totalHistPnl)}</span>
               </p>
               <div className="max-h-64 col gap8 overflow-y-auto">
                 {trades.map((trade) => (
@@ -413,7 +413,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
                       <span className={kitUi ? "b t13" : "font-semibold"}>
                         {trade.symbol} · {trade.side}
                       </span>
-                      <span className={trade.pnl >= 0 ? "up num b" : "dn num b"}>{signed(trade.pnl)} USDT</span>
+                      <span className={trade.pnl >= 0 ? "up num b" : "dn num b"}>{signedMoney(trade.pnl)}</span>
                     </div>
                     <p className={kitUi ? "lbl t11" : "mt-1 text-slate-500"}>{trade.reason}</p>
                   </article>
@@ -424,7 +424,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
                       <span className={kitUi ? "b t13" : "font-semibold"}>
                         {s.symbol} · {s.side} {s.leverage}×
                       </span>
-                      <span className={Number(s.pnl) >= 0 ? "up num b" : "dn num b"}>{signed(s.pnl)} USDT</span>
+                      <span className={Number(s.pnl) >= 0 ? "up num b" : "dn num b"}>{signedMoney(s.pnl)}</span>
                     </div>
                     <p className={kitUi ? "lbl t11" : "mt-1 text-slate-500"}>{new Date(s.closedAt).toLocaleString("ru-RU")}</p>
                   </article>

@@ -116,14 +116,26 @@
   position: relative;
   z-index: 1;
 }
-.term-kit .ob3 span:nth-child(2) {
+.term-kit .ob3 .ob-p {
   text-align: left;
 }
-.term-kit .ob3 span:nth-child(3) {
+.term-kit .ob3 .ob-q {
   text-align: center;
 }
-.term-kit .ob3 span:nth-child(4) {
+.term-kit .ob3 .ob-s {
   text-align: right;
+}
+.term-kit .ord-card .stat3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+  font-size: 11px;
+}
+.term-kit .ord-card .stat3 .k {
+  color: var(--mu);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .term-kit .ob3.ask i {
   background: var(--dn-soft);

@@ -209,13 +209,18 @@ export default function InstrumentBar({
         className="grid grid-cols-3 gap-x-1 border-t px-2 pb-2 pt-1"
         style={{ ...terminalBorderStyle, borderTopWidth: 1 }}
       >
-        <Stat kitUi={kitUi} label="Макс. 24ч" value={fmtPrice(pair.high24 ?? pair.price, pxTick)} />
-        <Stat kitUi={kitUi} label="Мин. 24ч" value={fmtPrice(pair.low24 ?? pair.price, pxTick)} />
+        <Stat kitUi={kitUi} label="Макс. 24ч" value={priceReady ? fmtPrice(pair.high24 ?? pair.price, pxTick) : "—"} />
+        <Stat kitUi={kitUi} label="Мин. 24ч" value={priceReady ? fmtPrice(pair.low24 ?? pair.price, pxTick) : "—"} />
         <Stat kitUi={kitUi} label={`Объём 24ч, USDT`} value={volUsdt} />
         <Stat kitUi={kitUi} label={`Объём, ${pair.contractBase}`} value={volBase} />
         {isFutures && (
           <>
-            <Stat kitUi={kitUi} label={kitUi ? "маркировка" : "Mark"} value={fmtPrice(mark, pxTick)} valueClass="text-accent-soft" />
+            <Stat
+              kitUi={kitUi}
+              label={kitUi ? "маркировка" : "Mark"}
+              value={priceReady ? fmtPrice(mark, pxTick) : "—"}
+              valueClass="text-accent-soft"
+            />
             <Stat
               kitUi={kitUi}
               label={`Фандинг · ${fmtFundingTimer(fundLeft)}`}

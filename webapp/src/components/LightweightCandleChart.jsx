@@ -968,13 +968,13 @@ function LightweightCandleChart({
       {kitUi && chartInd?.macd && indPack.macdHist.length ? (
         <span
           className="pointer-events-none absolute left-3 z-20 lbl t10 mu"
-          style={{ bottom: chartInd?.rsi && indPack.rsi.length ? 72 : 8 }}
+          style={{ top: chartInd?.rsi && indPack.rsi.length ? "calc(100% - 142px)" : "calc(100% - 72px)" }}
         >
           MACD
         </span>
       ) : null}
       {kitUi && chartInd?.rsi && indPack.rsi.length ? (
-        <span className="pointer-events-none absolute bottom-2 left-3 z-20 lbl t10 mu">
+        <span className="pointer-events-none absolute left-3 z-20 lbl t10 mu" style={{ top: "calc(100% - 68px)" }}>
           RSI 14
         </span>
       ) : null}
