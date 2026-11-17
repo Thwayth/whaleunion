@@ -212,7 +212,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     setTimeout(() => tg?.close?.(), 300);
   };
 
-  const [whole, cents] = money(usdtBalance).split(",");
+  const [whole, cents] = formatUsd(usdtBalance).split(",");
   const changeUp = changePeriodValue >= 0;
   const openBot = () => {
     haptic("light");

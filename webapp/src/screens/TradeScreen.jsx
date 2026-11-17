@@ -318,8 +318,8 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
           error={show("margin")}
           hint={
             paper
-              ? `Доступно: ${money(available)} USDT`
-              : `Доступно: ${money(available)} USDT`
+              ? `Доступно: ${money(available)}`
+              : `Доступно: ${money(available)}`
           }
         />
         <PercentButtons
@@ -360,10 +360,10 @@ function FuturesForm({ pair, account, exchange, openScreen, notify }) {
 
       {/* Расчёт */}
       <div className="space-y-1.5 rounded-xl bg-ink/60 px-3 py-2.5">
-        <Row label="Объём позиции" value={calc ? `${money(calc.notional)} USDT` : "—"} />
+        <Row label="Объём позиции" value={calc ? money(calc.notional) : "—"} />
         <Row label="Количество" value={calc ? `${fmtQty(calc.qty, pair.step)} ${pair.contractBase}` : "—"} />
         <Row label="Цена ликвидации ≈" value={calc ? fmtPrice(calc.liq) : "—"} valueClass={calc ? "text-amber-300" : "text-slate-200"} />
-        {paper && <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />}
+        {paper && <Row label="Комиссия" value={calc ? money(calc.fee) : "—"} />}
       </div>
 
       {serverError && (
@@ -581,10 +581,10 @@ function SpotForm({ pair, account, exchange, openScreen, notify, kitUi = false }
           hint={
             ledger
               ? buy
-                ? `Доступно: ${money(usdtAvailable)} USDT`
+                ? `Доступно: ${money(usdtAvailable)}`
                 : `На счёте: ${fmtAmount(pair.base, baseAvailable ?? 0)} ${pair.base}`
               : buy
-                ? `Доступно: ${money(usdtAvailable)} USDT`
+                ? `Доступно: ${money(usdtAvailable)}`
                 : undefined
           }
         />
@@ -594,8 +594,8 @@ function SpotForm({ pair, account, exchange, openScreen, notify, kitUi = false }
       <div className="space-y-1.5 rounded-xl bg-ink/60 px-3 py-2.5">
         <Row label="Цена" value={price > 0 ? `${fmtPrice(price)} USDT` : "—"} />
         <Row label="Количество" value={qty ? `${fmtQty(qty, pair.step)} ${pair.base}` : "—"} />
-        <Row label={buy ? "Сумма к оплате ≈" : "Получите ≈"} value={total ? `${money(buy ? total + (ledger ? fee : 0) : total - (ledger ? fee : 0))} USDT` : "—"} />
-        {ledger && <Row label="Комиссия" value={total ? `${money(fee)} USDT` : "—"} />}
+        <Row label={buy ? "Сумма к оплате ≈" : "Получите ≈"} value={total ? money(buy ? total + (ledger ? fee : 0) : total - (ledger ? fee : 0)) : "—"} />
+        {ledger && <Row label="Комиссия" value={total ? money(fee) : "—"} />}
       </div>
 
       {serverError && (
@@ -732,7 +732,7 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
           <div className="flex items-center gap-3">
             {status === "ready" ? (
               <span className="text-xs text-slate-400">
-                Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+                Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)}</b>
               </span>
             ) : null}
             <button
@@ -783,7 +783,7 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
       {useLedger && status === "ready" && (
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-line/80 bg-card px-3.5 py-2.5 animate-fade-up">
           <span className="text-xs text-slate-400">
-            Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)} USDT</b>
+            Баланс: <b className="text-slate-100">{money(holdings.USDT ?? 0)}</b>
           </span>
           <button
             type="button"

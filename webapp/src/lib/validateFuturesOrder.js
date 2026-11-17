@@ -85,7 +85,7 @@ export function validateFuturesOrder(ctx) {
   if (calc?.notional > 0) {
     const bracketMax = maxLeverageForNotional(calc.notional);
     if (lev > bracketMax) {
-      errors.leverage = `Для позиции ${money(calc.notional)} USDT максимум ${bracketMax}×`;
+      errors.leverage = `Для позиции ${money(calc.notional)} максимум ${bracketMax}×`;
     }
   }
 

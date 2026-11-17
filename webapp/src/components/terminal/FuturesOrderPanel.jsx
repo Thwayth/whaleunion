@@ -718,7 +718,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           <p className={`mt-1 break-words tabular-nums ${kitUi ? "lbl t11" : "text-[9px] leading-snug text-slate-500"}`}>
             ≈ {formatQty(calc.qty, pair.step ?? 0.0001)} {pair.contractBase}
             <br />
-            Маржа {money(calc.margin)} · Стоимость {money(calc.notional)} USDT
+            Маржа {money(calc.margin)} · Стоимость {money(calc.notional)}
           </p>
         ) : null}
         <div className={kitUi ? "row gap4 mt-2" : "mt-1 grid grid-cols-4 gap-0.5"}>
@@ -864,10 +864,10 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         </div>
       ) : (
         <div className="mt-2 space-y-0.5 rounded-md bg-ink/70 px-2 py-1.5">
-          <Row label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
-          <Row label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
+          <Row label="Стоимость" value={calc ? money(calc.notional) : "—"} />
+          <Row label="Маржа" value={calc ? money(calc.margin) : "—"} />
           <Row label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="text-amber-300/90" />
-          <Row label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />
+          <Row label="Комиссия" value={calc ? money(calc.fee) : "—"} />
         </div>
       )}
 
@@ -927,8 +927,8 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
               <Row label="Сторона" value={orderLong ? "Long" : "Short"} />
               <Row label="Тип" value={orderType === "market" ? "Market" : orderType === "limit" ? "Limit" : "Conditional"} />
               <Row label="Плечо" value={`${lev}×`} />
-              <Row label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
-              <Row label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
+              <Row label="Стоимость" value={calc ? money(calc.notional) : "—"} />
+              <Row label="Маржа" value={calc ? money(calc.margin) : "—"} />
               <Row
                 label="Вход ≈"
                 value={orderType === "market" ? fmtPrice(pair.price) : orderType === "limit" ? fmtPrice(num(limitPrice)) : fmtPrice(num(triggerPrice))}
@@ -938,7 +938,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 label="TP / SL"
                 value={tpsl ? `${tp || "—"} / ${sl || "—"}` : "—"}
               />
-              <Row label="Комиссия ≈" value={calc ? `${money(calc.fee)} USDT` : "—"} />
+              <Row label="Комиссия ≈" value={calc ? money(calc.fee) : "—"} />
             </div>
             {orderType === "market" ? (
               <label className="mt-3 flex items-center gap-2 text-[10px] text-slate-500">
