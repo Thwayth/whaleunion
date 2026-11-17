@@ -11,7 +11,7 @@
     "test:chart": "node src/lib/chartMath.test.mjs",
     "test:format": "node src/lib/numberFormat.test.mjs",
     "test:ui-v2-gate": "node src/lib/uiV2Gate.test.mjs",
-    "test:boot": "npm run test:ui-v2-gate && node src/smoke/telegramBoot.mjs",
+    "test:boot": "npm run test:ui-v2-gate && node src/smoke/telegramBoot.mjs && node e2e/tab-shell-visible.mjs",
     "screenshots:pre-merge": "npm run build && node e2e/capture-pre-merge.mjs"
   },
   "dependencies": {

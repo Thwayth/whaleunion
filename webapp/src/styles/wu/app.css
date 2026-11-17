@@ -188,7 +188,11 @@ input[type="checkbox"]{accent-color:var(--ac)}
 /* нижняя навигация */
 .nav{position:absolute;left:0;right:0;bottom:0;min-height:var(--nav-chrome-height);padding:8px 8px max(22px, env(safe-area-inset-bottom));background:var(--nav-bg);border-top:1px solid var(--bd);
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;z-index:5;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-#wu-chrome-portal,#wu-sheet-portal{position:fixed;inset:0;pointer-events:none;transform:none!important;filter:none!important;contain:none;isolation:isolate}
+#wu-chrome-portal,#wu-sheet-portal{
+  position:fixed;inset:0;pointer-events:none;transform:none!important;filter:none!important;contain:none;
+  isolation:isolate;background:transparent!important;display:block!important;
+  height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important;
+}
 #wu-sheet-portal{z-index:var(--z-sheet)}
 #wu-chrome-portal{z-index:var(--z-chrome)}
 body.sheet-open #wu-chrome-portal .nav,

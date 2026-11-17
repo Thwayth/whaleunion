@@ -9,13 +9,8 @@ export function ensureSheetPortalRoot() {
     document.body.appendChild(el);
   }
   const app = document.querySelector(".app");
-  if (app) {
-    el.className = ["wu-sheet-portal", ...app.classList].filter(Boolean).join(" ");
-    const theme = app.getAttribute("data-theme") || "ocean";
-    el.setAttribute("data-theme", theme);
-  } else {
-    el.className = "wu-sheet-portal";
-    el.setAttribute("data-theme", "ocean");
-  }
+  const theme = app?.getAttribute("data-theme") || "ocean";
+  el.className = "wu-sheet-portal";
+  el.setAttribute("data-theme", theme);
   return el;
 }

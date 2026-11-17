@@ -10,12 +10,8 @@ export function ensureChromePortalRoot() {
     document.body.appendChild(el);
   }
   const app = document.querySelector(".app.ui-v2");
-  if (app) {
-    el.className = "wu-chrome-portal app ui-v2";
-    el.setAttribute("data-theme", app.getAttribute("data-theme") || "ocean");
-  } else {
-    el.className = "wu-chrome-portal app ui-v2";
-    el.setAttribute("data-theme", "ocean");
-  }
+  const theme = app?.getAttribute("data-theme") || "ocean";
+  el.className = "wu-chrome-portal";
+  el.setAttribute("data-theme", theme);
   return el;
 }
