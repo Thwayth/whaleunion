@@ -16,7 +16,8 @@ services:
     name: whaleunion-app
     runtime: static
     rootDir: webapp
-    buildCommand: npm ci && VITE_API_URL=https://whaleunion.onrender.com npm run build
+    buildCommand: >-
+      npm ci && VITE_API_URL=https://whaleunion.onrender.com VITE_BUILD_LABEL=v9-ui-v2-only npm run build
     staticPublishPath: dist
     # Render не читает Netlify _headers — только Dashboard или блок headers ниже.
     headers:
