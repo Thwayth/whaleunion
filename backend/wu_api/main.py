@@ -30,8 +30,8 @@ from .core import PaperExecutionProvider, ProviderUnavailable
 from .db import CoreError, create_pool
 from . import activity as activity_log
 from . import mexc
-from .balance_snapshots import fetch_balance_history, snapshot_all_paper_accounts
-from .bot_pool import generate_setups, market_pool_from_payload, paper_usdt_available
+from .balance_snapshots import fetch_balance_history, snapshot_all_paper_accounts, snapshot_stats
+from .bot_pool import generate_setups, market_pool_from_payload, paper_equity, paper_usdt_available
 from .prices import SPIKES, set_spike
 from .spike_store import fetch_spike_wicks, persist_spike, sync_active_spikes
 from .triggers import run_during_spike, trigger_loop
@@ -494,11 +494,7 @@ async def health():
 
 @app.post("/api/internal/balance-snapshots")
 async def cron_balance_snapshots(request: Request):
-    secret = (os.getenv("CRON_SECRET") or "").strip()
-    if not secret:
-        raise HTTPException(404)
-    if request.headers.get("X-Cron-Secret") != secret:
-        raise HTTPException(401, "Неверный ключ")
+    _cron_secret_ok(request)
     if not state.pool or not state.paper:
         raise HTTPException(503, "Сервис временно недоступен")
 
@@ -508,17 +504,40 @@ async def cron_balance_snapshots(request: Request):
     return await snapshot_all_paper_accounts(state.pool, _state_for)
 
 
+def _cron_secret_ok(request: Request) -> None:
+    secret = (os.getenv("CRON_SECRET") or "").strip()
+    if not secret:
+        raise HTTPException(404)
+    if request.headers.get("X-Cron-Secret") != secret:
+        raise HTTPException(401, "Неверный ключ")
+
+
+@app.get("/api/internal/balance-snapshots/stats")
+async def cron_balance_snapshot_stats(request: Request):
+    _cron_secret_ok(request)
+    if not state.pool:
+        raise HTTPException(503, "Сервис временно недоступен")
+    return await snapshot_stats(state.pool)
+
+
 @app.get("/api/me/balance-history")
 async def me_balance_history(
     period: str = "7d",
     account_id: int = Depends(current_account),
 ):
     if not state.pool:
-        return {"points": [], "source": "snapshots"}
+        return {"points": [], "source": "snapshots", "change": None}
     p = (period or "7d").strip().lower()
     if p not in ("24h", "7d", "30d", "all"):
         p = "7d"
-    return await fetch_balance_history(state.pool, account_id, p)
+    equity_now = None
+    if state.paper:
+        try:
+            snap = await state.paper.state(account_id)
+            equity_now = paper_equity(snap)
+        except Exception:
+            log.exception("balance_history_equity account=%s", account_id)
+    return await fetch_balance_history(state.pool, account_id, p, equity_now=equity_now)
 
 
 @app.get("/health/ready")

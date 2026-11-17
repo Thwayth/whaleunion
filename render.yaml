@@ -32,3 +32,15 @@ services:
         value: no-cache, no-store, must-revalidate
 
   # Staging static — не используется; UI v2 на проде через UI_V2 (см. docs/UI_V2_FLAG.md).
+
+  # Почасовые снимки equity (FUNCTIONS §1.3). В Dashboard задайте CRON_SECRET такой же, как у whaleunion.
+  - type: cron
+    name: whaleunion-balance-snapshots
+    runtime: image
+    schedule: "15 * * * *"
+    image:
+      url: curlimages/curl:8.5.0
+    dockerCommand: >-
+      curl -fsS -X POST
+      -H "X-Cron-Secret: ${CRON_SECRET}"
+      https://whaleunion.onrender.com/api/internal/balance-snapshots

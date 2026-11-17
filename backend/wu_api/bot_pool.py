@@ -58,6 +58,53 @@ def paper_usdt_available(snapshot: dict | None) -> float:
         return 0.0
 
 
+def paper_usdt_ledger_total(snapshot: dict | None) -> float:
+    """USDT на paper-счёте (available + locked + margin)."""
+    if not isinstance(snapshot, dict):
+        return 0.0
+    balances = snapshot.get("balances") or {}
+    row = balances.get("USDT")
+    if isinstance(row, dict):
+        try:
+            total = 0.0
+            for key in ("available", "locked", "margin"):
+                total += float(row.get(key) or 0)
+            return max(0.0, total)
+        except (TypeError, ValueError):
+            return paper_usdt_available(snapshot)
+    return paper_usdt_available(snapshot)
+
+
+def paper_equity(snapshot: dict | None) -> float:
+    """Equity = USDT на счёте + нереализованный PnL открытых позиций (FUNCTIONS §1.3)."""
+    from .prices import unit_price_float
+
+    if not isinstance(snapshot, dict):
+        return 0.0
+    usdt = paper_usdt_ledger_total(snapshot)
+    unrealized = 0.0
+    for pos in snapshot.get("positions") or []:
+        if not isinstance(pos, dict):
+            continue
+        base = (pos.get("base") or "").strip().upper()
+        side = (pos.get("side") or "").strip().lower()
+        try:
+            entry = float(pos.get("entry") or 0)
+            qty = float(pos.get("qty") or 0)
+            contract = float(pos.get("contractSize") or 1)
+        except (TypeError, ValueError):
+            continue
+        if not base or entry <= 0 or qty <= 0 or side not in ("long", "short"):
+            continue
+        mark = unit_price_float(base)
+        if not mark or mark <= 0:
+            continue
+        mark_px = mark * contract
+        direction = 1.0 if side == "long" else -1.0
+        unrealized += (mark_px - entry) * qty * direction
+    return max(0.0, usdt + unrealized)
+
+
 def _normalize_row(p: dict, kind_label: str) -> dict | None:
     try:
         price = float(p.get("price") or 0)
