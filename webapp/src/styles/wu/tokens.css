@@ -2,6 +2,14 @@
    Две темы: data-theme="ocean" (Ocean Brand) и data-theme="mono" (Mono Pro).
    Меняйте только значения переменных — компоненты в app.css подхватят их сами. */
 
+[data-theme="ocean"],
+[data-theme="mono"] {
+  --z-chrome: 40;
+  --z-toast: 55;
+  --z-sheet: 70;
+  --z-tip: 80;
+}
+
 [data-theme="ocean"] {
   --font: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
   --font-head: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;

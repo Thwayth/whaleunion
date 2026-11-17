@@ -188,8 +188,10 @@ input[type="checkbox"]{accent-color:var(--ac)}
 .nav{position:absolute;left:0;right:0;bottom:0;min-height:82px;padding:8px 8px max(22px, env(safe-area-inset-bottom));background:var(--nav-bg);border-top:1px solid var(--bd);
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;z-index:5;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #wu-chrome-portal,#wu-sheet-portal{position:static;pointer-events:none;transform:none!important;filter:none!important;contain:none}
+#wu-sheet-portal .screen-tip-root{z-index:var(--z-tip)}
+#wu-sheet-portal .tip-sheet-panel{touch-action:pan-y}
 #wu-chrome-portal > *,#wu-sheet-portal > *{pointer-events:auto}
-#wu-chrome-portal .nav,#wu-sheet-portal .nav,.app.ui-v2 > .nav,.app.ui-v2 .nav.nav-movable{z-index:50;position:fixed;left:50%;right:auto;width:100%;max-width:480px;bottom:0;transform:translateX(-50%)}
+#wu-chrome-portal .nav,#wu-sheet-portal .nav,.app.ui-v2 > .nav,.app.ui-v2 .nav.nav-movable{z-index:var(--z-chrome);position:fixed;left:50%;right:auto;width:100%;max-width:480px;bottom:0;transform:translateX(-50%)}
 .app-frame,.app-shell-scroll,.tab-pane-root{transform:none!important;filter:none!important}
 .nav a,.nav button{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mu)!important;font-size:11px;font-weight:500!important;background:none;border:0;padding:0;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}
 .nav .nav-lbl{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15;font-size:11px}

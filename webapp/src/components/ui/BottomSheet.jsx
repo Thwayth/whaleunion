@@ -29,7 +29,7 @@ export default function BottomSheet({
   header,
   children,
   footer,
-  zIndex = 65,
+  zIndex,
   maxHeight = "90vh",
   kitUi = false,
 }) {
@@ -116,6 +116,7 @@ export default function BottomSheet({
 
   if (!visible) return null;
 
+  const sheetZ = zIndex ?? 70;
   const sheetH = kbInset > 40 ? vp.height : Math.min(vp.height * 0.92, vp.height);
 
   const onTouchStart = (e) => {
@@ -150,7 +151,7 @@ export default function BottomSheet({
       <div
         className="fixed flex max-w-[100vw] items-end justify-center overflow-hidden overscroll-x-none"
         style={{
-          zIndex,
+          zIndex: sheetZ,
           top: vp.top,
           left: vp.left,
           width: vp.width,

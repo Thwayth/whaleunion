@@ -131,6 +131,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     const snap = snapshotPoints.map((p) => ({ t: p.t, balance: p.balance }));
     return mergeHistoryPoints(snap, tradeCurve).points;
   }, [snapshotPoints, tradeCurve]);
+  const hasPeriodHistory = snapshotPoints.length >= 2;
 
   const botWins = botSessions.filter((s) => Number(s.pnl) > 0).length;
   const botPnlSum = botSessions.reduce((a, s) => a + (Number(s.pnl) || 0), 0);
@@ -313,15 +314,17 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                 </div>
               )}
               <div className="row gap8">
-                {historyLoading && !spark.length ? (
+                {historyLoading && !hasPeriodHistory ? (
                   <span className="sk" style={{ height: 24, width: 160, borderRadius: 8 }} />
-                ) : (
+                ) : hasPeriodHistory ? (
                   <span
                     className={`chip num ${changeUp ? "up" : "dn"}`}
                     style={{ fontSize: 12, opacity: historyFetching ? 0.55 : 1 }}
                   >
                     {changeUp ? "▲" : "▼"} {signed(changePeriodValue)} USDT · {pct(changePct)}
                   </span>
+                ) : (
+                  <span className="lbl t12">Пока нет данных за период</span>
                 )}
                 <span className="lbl">за {periodLabel(balancePeriod)}</span>
               </div>
@@ -333,11 +336,15 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                   </button>
                 </div>
               ) : (
-                <div style={{ margin: "2px -4px 0", opacity: historyFetching && spark.length ? 0.55 : 1 }}>
-                  {historyLoading && !spark.length ? (
+                <div style={{ margin: "2px -4px 0", opacity: historyFetching && hasPeriodHistory ? 0.55 : 1 }}>
+                  {historyLoading && !hasPeriodHistory ? (
                     <div className="sk" style={{ height: 64, borderRadius: 12 }} />
-                  ) : (
+                  ) : hasPeriodHistory ? (
                     <BalanceSparkChart points={spark} periodKey={balancePeriod} />
+                  ) : (
+                    <p className="lbl t12" style={{ padding: "20px 0", textAlign: "center" }}>
+                      Пока нет данных за период
+                    </p>
                   )}
                 </div>
               )}
