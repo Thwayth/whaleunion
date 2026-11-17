@@ -45,6 +45,7 @@ import { UiV2Provider } from "./context/UiV2Context";
 import { useTradeTabBar, TAB_NAV_HEIGHT } from "./hooks/useTradeTabBar.js";
 import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
+import { useKeyboardChromeHide } from "./hooks/useKeyboardChromeHide.js";
 import { UserSettingsProvider, useUserSettings } from "./context/UserSettingsContext";
 import ProfileScreen from "./screens/ProfileScreen";
 import ConsentScreen from "./screens/ConsentScreen";
@@ -151,6 +152,7 @@ function Shell() {
   const [screenExiting, setScreenExiting] = useState(false);
   const [tab, setTab] = useState(() => (isWebBrowser() ? "trade" : "home"));
   const tradeChrome = useTradeTabBar(tab);
+  useKeyboardChromeHide();
   const desktop = useIsWebDesktop();
   const web = isWebBrowser();
 

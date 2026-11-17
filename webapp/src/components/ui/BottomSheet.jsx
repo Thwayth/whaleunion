@@ -5,6 +5,7 @@ import { useTelegramBackButton } from "../../hooks/useTelegramBackButton.js";
 import { SheetKeyboardContext } from "../../context/SheetKeyboardContext.jsx";
 import { ensureSheetPortalRoot } from "../../lib/sheetPortalRoot.js";
 import { getAppScrollEl } from "../../lib/scrollChrome.js";
+import { registerSheetOpen } from "../../lib/sheetChromeLock.js";
 
 function readVisualViewport() {
   const vv = typeof window !== "undefined" ? window.visualViewport : null;
@@ -96,6 +97,11 @@ export default function BottomSheet({
   useTelegramBackButton(open && visible, onClose);
 
   useEffect(() => {
+    if (!open || !visible) return undefined;
+    return registerSheetOpen();
+  }, [open, visible]);
+
+  useEffect(() => {
     if (!open) return undefined;
     const sync = () => {
       const box = readVisualViewport();
@@ -178,35 +184,38 @@ export default function BottomSheet({
           }}
         >
           <div
-            className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-600 touch-none"
+            className="shrink-0 touch-none"
+            style={{ touchAction: "none" }}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
-          />
-          {header ? (
-            <div className="flex min-w-0 shrink-0 items-center gap-2 px-4 pb-2 pt-2">
-              <div className="min-w-0 w-full flex-1 overflow-hidden">{header}</div>
-              {!isTelegram() ? (
-                <button
-                  type="button"
-                  aria-label="Закрыть"
-                  onClick={onClose}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg text-slate-400 active:bg-white/10"
-                >
-                  ×
-                </button>
-              ) : null}
-            </div>
-          ) : title ? (
-            <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-2">
-              <h3 className="min-w-0 truncate text-sm font-semibold text-white">{title}</h3>
-              {!isTelegram() ? (
-                <button type="button" onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-400">
-                  Закрыть
-                </button>
-              ) : null}
-            </div>
-          ) : null}
+          >
+            <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-600" />
+            {header ? (
+              <div className="flex min-w-0 items-center gap-2 px-4 pb-2 pt-2">
+                <div className="min-w-0 w-full flex-1 overflow-hidden">{header}</div>
+                {!isTelegram() ? (
+                  <button
+                    type="button"
+                    aria-label="Закрыть"
+                    onClick={onClose}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg text-slate-400 active:bg-white/10"
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </div>
+            ) : title ? (
+              <div className="flex min-w-0 items-center justify-between gap-2 px-4 pb-2 pt-2">
+                <h3 className="min-w-0 truncate text-sm font-semibold text-white">{title}</h3>
+                {!isTelegram() ? (
+                  <button type="button" onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-400">
+                    Закрыть
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
           <div
             ref={scrollRef}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-2"
