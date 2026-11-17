@@ -237,3 +237,81 @@
 .term-kit .card.hl {
   border-color: var(--bd);
 }
+
+.term-kit .pos-card {
+  margin: 10px 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.term-kit .pos-card .pnl-hero {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.term-kit .pos-card .stat3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+  font-size: 11px;
+}
+.term-kit .pos-card .stat3 .k {
+  color: var(--mu);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.term-kit .pos-card .act2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.term-kit .pos-card .act2 .btn-ghost {
+  border: 1px solid var(--bd);
+  background: transparent;
+  color: var(--tx);
+  border-radius: 12px;
+  min-height: 40px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.term-kit .pos-card .act2 .btn-close {
+  border: 1px solid color-mix(in srgb, var(--dn) 55%, var(--bd));
+  color: var(--dn);
+}
+
+.term-kit .ord-card {
+  margin: 8px 12px;
+  padding: 12px;
+}
+.term-kit .ord-card .ord-foot .btn-sec {
+  border-color: color-mix(in srgb, var(--dn) 45%, var(--bd));
+  color: var(--dn);
+}
+
+.term-kit .dock-empty {
+  padding: 28px 20px 36px;
+  text-align: center;
+  color: var(--mu);
+}
+.term-kit .dock-empty .ico {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  border-radius: 14px;
+  background: var(--s2);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  opacity: 0.7;
+}
+
+.term-kit .book-kit {
+  padding: 0 10px 8px;
+  border: 0;
+  background: transparent;
+}
+.term-kit .book-kit .group button.on {
+  background: var(--s2);
+}

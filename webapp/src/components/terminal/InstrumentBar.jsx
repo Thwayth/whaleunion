@@ -7,6 +7,7 @@ import { haptic } from "../../lib/telegram";
 import { t } from "../../i18n";
 import { IconChevron } from "../Icons";
 import PriceFlash from "../motion/PriceFlash";
+import AnimatedNumber from "../motion/AnimatedNumber";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 function Stat({ label, value, valueClass = "text-slate-200" }) {
@@ -169,7 +170,7 @@ export default function InstrumentBar({
         <div className="text-right">
           {priceReady ? (
             <PriceFlash value={last} className="text-xl font-bold tabular-nums text-white">
-              {fmtPrice(last, pxTick)}
+              <AnimatedNumber value={last} format={(v) => fmtPrice(v, pxTick)} />
             </PriceFlash>
           ) : (
             <div className="sk ml-auto h-7 w-24 rounded" aria-hidden />

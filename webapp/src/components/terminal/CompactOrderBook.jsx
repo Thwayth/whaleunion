@@ -20,7 +20,7 @@ function withCum(levels) {
   });
 }
 
-function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
+function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, kitUi = false }) {
   const [step, setStep] = useState(1);
   const [bookView, setBookView] = useState("both");
   const [qtyUnit, setQtyUnit] = useState("coin");
@@ -97,12 +97,40 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
   };
 
   const line = (l, side) => {
+    const depthPct = (l.cum / maxCum) * 100;
+    if (kitUi) {
+      const cls = `ob3 ${side === "ask" ? "ask" : "bid"}`;
+      const body = (
+        <>
+          <i style={{ width: `${depthPct}%` }} aria-hidden />
+          <span className={side === "ask" ? "dn" : "up"}>{fmtPrice(l.price, pxTick)}</span>
+          <span className="num mu" style={{ textAlign: "center" }}>
+            {fmtSize(l.size, l.price)}
+          </span>
+          <span className="num mu" style={{ textAlign: "right" }}>
+            {fmtSize(l.cum, l.price)}
+          </span>
+        </>
+      );
+      if (!onPickPrice) {
+        return (
+          <div key={`${side}-${l.price}`} className={cls}>
+            {body}
+          </div>
+        );
+      }
+      return (
+        <button key={`${side}-${l.price}`} type="button" className={cls} onClick={() => pick(l, side)} style={{ touchAction: "manipulation" }}>
+          {body}
+        </button>
+      );
+    }
     const inner = (
       <>
         <span
           className="absolute inset-y-0 right-0"
           style={{
-            width: `${(l.cum / maxCum) * 100}%`,
+            width: `${depthPct}%`,
             background: side === "ask" ? TERMINAL.downDim : TERMINAL.upDim,
           }}
         />
@@ -142,8 +170,12 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
 
   const sprLabel = spreadFmt(spread, mid);
 
+  const wrapCls = kitUi
+    ? "book-kit flex min-h-0 flex-1 flex-col"
+    : "flex min-h-0 flex-1 flex-col rounded-md border border-line/50 bg-card p-1.5";
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-md border border-line/50 bg-card p-1.5" style={terminalBorderStyle}>
+    <div className={wrapCls} style={kitUi ? undefined : terminalBorderStyle}>
       {hintOpen && onPickPrice ? (
         <button
           type="button"
@@ -154,7 +186,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
         </button>
       ) : null}
       <div className="mb-1 flex items-center justify-end gap-1">
-        <div className="flex gap-0.5">
+        <div className={kitUi ? "group" : "flex gap-0.5"}>
           {[
             { id: "both", label: "⇅" },
             { id: "bids", label: "B" },
@@ -164,12 +196,23 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
               key={v.id}
               type="button"
               title={v.id}
+              data-haptic="select"
               onClick={() => setBookView(v.id)}
-              className="min-h-[28px] min-w-[28px] rounded px-1 text-[9px] font-bold"
-              style={{
-                background: bookView === v.id ? TERMINAL.chip : "transparent",
-                color: bookView === v.id ? TERMINAL.text : TERMINAL.muted,
-              }}
+              className={
+                kitUi
+                  ? bookView === v.id
+                    ? "on"
+                    : ""
+                  : "min-h-[28px] min-w-[28px] rounded px-1 text-[9px] font-bold"
+              }
+              style={
+                kitUi
+                  ? undefined
+                  : {
+                      background: bookView === v.id ? TERMINAL.chip : "transparent",
+                      color: bookView === v.id ? TERMINAL.text : TERMINAL.muted,
+                    }
+              }
             >
               {v.label}
             </button>
@@ -190,23 +233,34 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
           Кол-во в {qtyUnit === "coin" ? pair.contractBase : "USDT"}
         </button>
       </div>
-      <div className="mb-1 flex gap-0.5">
+      <div className={kitUi ? "group mb-1" : "mb-1 flex gap-0.5"}>
         {STEPS.map((s) => (
           <button
             key={s}
             type="button"
+            data-haptic="select"
             onClick={() => setStep(s)}
-            className="flex-1 rounded py-0.5 text-[8px] font-semibold"
-            style={{
-              background: step === s ? TERMINAL.chip : "transparent",
-              color: step === s ? TERMINAL.text : TERMINAL.muted,
-            }}
+            className={kitUi ? (step === s ? "on" : "") : "flex-1 rounded py-0.5 text-[8px] font-semibold"}
+            style={
+              kitUi
+                ? undefined
+                : {
+                    background: step === s ? TERMINAL.chip : "transparent",
+                    color: step === s ? TERMINAL.text : TERMINAL.muted,
+                  }
+            }
           >
             {s}
           </button>
         ))}
       </div>
-      <div className="mb-0.5 grid grid-cols-[38%_28%_34%] text-[7px] uppercase text-slate-600">
+      <div
+        className={
+          kitUi
+            ? "mb-0.5 ob3 text-[10px] uppercase mu"
+            : "mb-0.5 grid grid-cols-[38%_28%_34%] text-[7px] uppercase text-slate-600"
+        }
+      >
         <span>Цена (USDT)</span>
         <span className="text-right">Кол-во ({qtyUnit === "coin" ? pair.contractBase : "USDT"})</span>
         <span className="text-right">Сумма</span>
@@ -229,7 +283,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice }) {
               спред {sprLabel.abs} ({sprLabel.pct}%)
             </span>
           ) : null}
-          <span className="block text-[8px] text-slate-600">Mark {fmtPrice(mark, pxTick)}</span>
+          <span className="block text-[8px] text-slate-600">Маркировка {fmtPrice(mark, pxTick)}</span>
         </div>
         {hasDepth && showBids && bids.filter((l) => Number(l.size) > 1e-8).map((l) => line(l, "bid"))}
       </div>

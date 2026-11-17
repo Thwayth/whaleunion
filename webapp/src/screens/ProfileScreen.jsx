@@ -118,7 +118,7 @@ export default function ProfileScreen({ onBack, notify, openScreen }) {
           </div>
           <div className="li" style={{ padding: "12px 0" }}>
             <span className="grow b">Скрывать баланс при входе</span>
-            <KitToggle checked={settings.hideBalanceOnStart} onChange={(v) => toggle("hideBalanceOnStart", v)} label="Скрывать баланс" />
+            <KitToggle checked={settings.hideBalanceOnStart ?? hideBalance} onChange={(v) => toggle("hideBalanceOnStart", v)} label="Скрывать баланс" />
           </div>
         </div>
       </section>

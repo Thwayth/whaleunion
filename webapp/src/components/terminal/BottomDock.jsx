@@ -10,6 +10,7 @@ import { positionQty } from "../../lib/perpPosition";
 import { liveUnitPrice } from "../../lib/liveMarks";
 import { fmtUsd } from "../../paper/ui";
 import { Button } from "../ui";
+import BottomSheet from "../ui/BottomSheet";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const CLOSE_PCTS = [25, 50, 75, 100];
@@ -39,27 +40,30 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
       : 0;
   const showEstGross = closeQty > 0 && Math.abs(estGross - estPnl) >= 0.05;
 
-  return (
-    <div
-      className={kitUi ? "tsheet show" : "fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className={kitUi ? "panel" : "w-full max-w-sm rounded-xl border border-line/60 bg-card p-4 shadow-xl"}>
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-white">Закрыть {position.symbol}</h3>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              Размер позиции: {maxQty.toFixed(4)} {position.contractBase}
-            </p>
-            <p className="mt-1 text-[10px] leading-snug text-slate-500">
-              Кнопки 25–100% — закрыть часть или всю позицию по рынку. PnL в списке уже с учётом комиссий открытия и закрытия.
-            </p>
+  const body = (
+    <div className={kitUi ? "col gap8" : "w-full max-w-sm rounded-xl border border-line/60 bg-card p-4 shadow-xl"}>
+        {!kitUi ? (
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-white">Закрыть {position.symbol}</h3>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Размер позиции: {maxQty.toFixed(4)} {position.contractBase}
+              </p>
+              <p className="mt-1 text-[10px] leading-snug text-slate-500">
+                Кнопки 25–100% — закрыть часть или всю позицию по рынку. PnL в списке уже с учётом комиссий открытия и закрытия.
+              </p>
+            </div>
+            <button type="button" onClick={onDismiss} className="text-slate-500 hover:text-slate-300" aria-label="Закрыть">
+              ✕
+            </button>
           </div>
-          <button type="button" onClick={onDismiss} className="text-slate-500 hover:text-slate-300" aria-label="Закрыть">
-            ✕
-          </button>
-        </div>
+        ) : (
+          <>
+            <p className="lbl t12">
+              Размер позиции: {maxQty.toFixed(4)} {position.contractBase}. Выберите долю 25–100% или введите количество.
+            </p>
+          </>
+        )}
 
         {!qtyMode ? (
           <div className={kitUi ? "lev-presets mt-3" : "mt-3 grid grid-cols-4 gap-1"}>
@@ -67,6 +71,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
               <button
                 key={p}
                 type="button"
+                data-haptic="select"
                 onClick={() => {
                   haptic("light");
                   setPct(p);
@@ -123,13 +128,13 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
           </p>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className={kitUi ? "mt-4 col gap8" : "mt-4 grid grid-cols-2 gap-2"}>
           <Button variant="ghost" className="text-xs" onClick={onDismiss} disabled={busy}>
             Отмена
           </Button>
           <Button
             variant="primary"
-            className="text-xs"
+            className={kitUi ? "btn btn-pri btn-block" : "text-xs"}
             disabled={busy || !valid}
             onClick={() => {
               if (qtyMode) onConfirm({ qty: closeQty });
@@ -141,6 +146,19 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
           </Button>
         </div>
       </div>
+  );
+
+  if (kitUi) {
+    return (
+      <BottomSheet open kitUi zIndex={90} onClose={onDismiss} title={`Закрыть ${position.symbol}`}>
+        {body}
+      </BottomSheet>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-modal="true">
+      {body}
     </div>
   );
 }
@@ -153,7 +171,7 @@ const TABS = [
   { id: "assets", label: "Активы" },
 ];
 
-function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, markOverride }) {
+function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTpsl, busy, markOverride, kitUi = false }) {
   const { mark, pnl, grossPnl, roe } = positionPnl(p, now, markOverride);
   const margin = Number(p.margin) || 0;
   const grossRoe = margin > 0 ? (grossPnl / margin) * 100 : 0;
@@ -163,6 +181,63 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
   const [tp, setTp] = useState(p.tp ? String(p.tp) : "");
   const [sl, setSl] = useState(p.sl ? String(p.sl) : "");
   const qty = positionQty(p);
+
+  if (kitUi) {
+    return (
+      <article className="pos-card card hl tight">
+        <div className="between">
+          <div className="row gap8" style={{ alignItems: "center" }}>
+            <span className="b t15">{p.symbol}</span>
+            <span className={`chip ${long ? "up" : "dn"}`}>
+              {long ? "LONG" : "SHORT"} {p.leverage}×
+            </span>
+          </div>
+        </div>
+        <div>
+          <div className="lbl t11">Нереализ. PnL</div>
+          <div className={`pnl-hero num ${pnl >= 0 ? "up" : "dn"}`}>{signed(pnl)} USDT</div>
+          <div className="lbl num t11">
+            {roe > 0 ? "+" : ""}
+            {roe.toFixed(2)}% ROE
+          </div>
+        </div>
+        <div className="stat3 num">
+          <div>
+            <div className="k">Размер</div>
+            {qty.toFixed(4)} {p.contractBase}
+          </div>
+          <div>
+            <div className="k">Маржа</div>
+            {fmtUsd(p.margin)}
+          </div>
+          <div>
+            <div className="k">Вход</div>
+            {fmtPrice(p.entry)}
+          </div>
+          <div>
+            <div className="k">Liq</div>
+            <span className="dn">{fmtPrice(p.liq)}</span>
+          </div>
+          <div>
+            <div className="k">Маркировка</div>
+            {fmtPrice(mark)}
+          </div>
+          <div>
+            <div className="k">TP / SL</div>
+            {p.tp ? fmtPrice(p.tp) : "—"} / {p.sl ? fmtPrice(p.sl) : "—"}
+          </div>
+        </div>
+        <div className="act2">
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => onRequestClose(p)}>
+            Закрыть часть
+          </button>
+          <button type="button" className="btn-ghost btn-close" disabled={busy} onClick={() => onQuickClose?.(p)}>
+            Закрыть
+          </button>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
@@ -255,11 +330,49 @@ function PositionRow({ p, now, onRequestClose, onReverse, onSaveTpsl, busy, mark
   );
 }
 
-function OrderRow({ o, onCancel, busy }) {
+function OrderRow({ o, onCancel, busy, kitUi = false }) {
   const long = o.side === "long";
   const isCond = o.orderType === "conditional";
   const label = isCond ? "Conditional" : "Limit";
   const price = isCond ? o.triggerPrice : o.limitPrice;
+
+  if (kitUi) {
+    const when = o.timestamp ? new Date(o.timestamp).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
+    return (
+      <article className="ord-card card tight">
+        <div className="between">
+          <div className="row gap6" style={{ flexWrap: "wrap" }}>
+            <span className="b">{o.symbol}</span>
+            <span className={`chip ${long ? "up" : "dn"}`}>
+              {long ? "LONG" : "SHORT"} {o.leverage}×
+            </span>
+            <span className="chip mu">{label}</span>
+          </div>
+          <span className="lbl num t11">{when}</span>
+        </div>
+        <div className="stat3 num" style={{ marginTop: 10 }}>
+          <div>
+            <div className="k">{isCond ? "Триггер" : "Цена"}</div>
+            {fmtPrice(price)}
+          </div>
+          <div>
+            <div className="k">Кол-во</div>
+            {(o.qty ?? 0).toFixed(4)}
+          </div>
+          <div>
+            <div className="k">Маржа</div>
+            {fmtUsd(o.margin)}
+          </div>
+        </div>
+        <div className="ord-foot" style={{ marginTop: 10 }}>
+          <button type="button" className="btn btn-sec btn-block sm" disabled={busy} onClick={() => onCancel(o.id)}>
+            Отменить
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <div className="border-b border-line/40 px-3 py-2.5 text-[11px]">
       <div className="flex items-center justify-between gap-2">
@@ -383,6 +496,16 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
     } else if (!r.ignored) notify?.(r.error);
   };
 
+  const quickClosePosition = async (p) => {
+    if (busy) return;
+    haptic("medium");
+    const r = await run("closeFutures", { positionId: p.id, pct: 100 });
+    if (r.ok) {
+      hapticSuccess();
+      notify?.(`Закрыто · PnL ${signed(r.record?.pnl ?? 0)} USDT`);
+    } else if (!r.ignored) notify?.(r.error);
+  };
+
   const cancelOrder = async (orderId) => {
     const r = await run("cancelLimitOrder", { orderId });
     if (r.ok) {
@@ -453,6 +576,7 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
               if (el) tabBtnRefs.current[t.id] = el;
             }}
             type="button"
+            data-haptic="select"
             onClick={() => {
               haptic("light");
               setTab(t.id);
@@ -502,22 +626,41 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
                 key={p.id}
                 p={p}
                 now={now}
+                kitUi={kitUi}
                 onRequestClose={(pos) => {
                   haptic("light");
                   setCloseTarget(pos);
                 }}
+                onQuickClose={quickClosePosition}
                 onReverse={reversePosition}
                 onSaveTpsl={saveTpsl}
                 busy={busy}
+                markOverride={(() => {
+                  const u = liveUnitPrice(p.base);
+                  const mult = p.mult || 1;
+                  return u > 0 ? u * mult : undefined;
+                })()}
               />
             ))
           ) : (
-            <p className="px-3 py-8 text-center text-sm text-slate-500">Нет открытых позиций</p>
+            kitUi ? (
+              <div className="dock-empty">
+                <div className="ico" aria-hidden>
+                  ◫
+                </div>
+                <div className="b t15">Нет открытых позиций</div>
+                <p className="lbl t12" style={{ marginTop: 6 }}>
+                  Нажмите «Лонг» или «Шорт», чтобы открыть сделку
+                </p>
+              </div>
+            ) : (
+              <p className="px-3 py-8 text-center text-sm text-slate-500">Нет открытых позиций</p>
+            )
           ))}
 
         {tab === "orders" &&
           (orderList.length ? (
-            orderList.map((o) => <OrderRow key={o.id} o={o} onCancel={cancelOrder} busy={busy} />)
+            orderList.map((o) => <OrderRow key={o.id} o={o} onCancel={cancelOrder} busy={busy} kitUi={kitUi} />)
           ) : (
             <p className="px-3 py-8 text-center text-sm text-slate-500">Нет активных лимитных ордеров</p>
           ))}

@@ -72,15 +72,15 @@ function OverviewPanel({ pair, isFutures }) {
       <p className="text-sm font-semibold text-slate-200">Обзор · {pair.symbol || pair.contractBase}</p>
       <div className="grid grid-cols-2 gap-2 rounded-md border border-line/50 p-2" style={{ background: TERMINAL.panel }}>
         <div>
-          <div className="text-[10px] text-slate-500">24h High</div>
+          <div className="text-[10px] text-slate-500">24ч макс.</div>
           <div className="font-semibold text-slate-200">{fmtPrice(pair.high24 ?? pair.price)}</div>
         </div>
         <div>
-          <div className="text-[10px] text-slate-500">24h Low</div>
+          <div className="text-[10px] text-slate-500">24ч мин.</div>
           <div className="font-semibold text-slate-200">{fmtPrice(pair.low24 ?? pair.price)}</div>
         </div>
         <div>
-          <div className="text-[10px] text-slate-500">Max leverage</div>
+          <div className="text-[10px] text-slate-500">Макс. плечо</div>
           <div className="font-semibold text-slate-200">{pair.maxLeverage}×</div>
         </div>
         <div>
@@ -427,11 +427,20 @@ function MarketCenter({
 
   return (
     <section className={desktop ? "flex h-full min-h-0 flex-col" : undefined} style={{ background: TERMINAL.bg }}>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
+      <div
+        className={`flex shrink-0 items-stretch gap-2 border-b ${kitUi ? "px-0" : "px-3 py-2"}`}
+        style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}
+      >
         {kitUi ? (
-          <div className="term-tabs sm grow">
+          <div className="term-tabs sm w-full">
             {centerTabs.map((opt) => (
-              <button key={opt.id} type="button" className={centerTab === opt.id ? "on" : ""} onClick={() => setCenterTab(opt.id)}>
+              <button
+                key={opt.id}
+                type="button"
+                data-haptic="select"
+                className={centerTab === opt.id ? "on" : ""}
+                onClick={() => setCenterTab(opt.id)}
+              >
                 {opt.label}
               </button>
             ))}
