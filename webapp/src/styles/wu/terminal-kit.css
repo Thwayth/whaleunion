@@ -234,6 +234,22 @@
   font-weight: 600;
 }
 
+.term-kit .btn-long:disabled,
+.term-kit .btn-short:disabled {
+  opacity: 0.42;
+  filter: saturate(0.65);
+  cursor: not-allowed;
+}
+
+.term-kit .lev-presets button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.term-kit .input input:disabled {
+  opacity: 0.55;
+}
+
 .term-kit .card.hl {
   border-color: var(--bd);
 }
