@@ -184,6 +184,20 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
     }
   };
 
+  const marketPx = hasLivePrice ? bookMark ?? lastPrice ?? pair?.price : 0;
+  const markPx = hasLivePrice && pair?.base ? effectiveMarkPrice(pair.base, marketPx) : 0;
+  const chartLiveMark = markPx > 0 ? markPx : bookMark;
+
+  const tradeRefPx = useMemo(() => {
+    if (bestAsk > 0 && bestBid > 0) return (bestAsk + bestBid) / 2;
+    if (bestAsk > 0) return bestAsk;
+    if (bookMark > 0) return bookMark;
+    if (lastPrice > 0) return lastPrice;
+    return 0;
+  }, [bestAsk, bestBid, bookMark, lastPrice]);
+
+  const headerLastPx = marketPx;
+
   if (!pair?.base) {
     return (
       <div className="flex min-h-[240px] items-center justify-center px-4 text-sm text-[var(--mu)]" aria-busy="true">
@@ -191,9 +205,6 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
       </div>
     );
   }
-  const marketPx = hasLivePrice ? bookMark ?? lastPrice ?? pair.price : 0;
-  const markPx = hasLivePrice ? effectiveMarkPrice(pair.base, marketPx) : 0;
-  const chartLiveMark = markPx > 0 ? markPx : bookMark;
 
   const sheets = (
     <>
@@ -264,8 +275,10 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
             setOrderSheet(null);
             setAlertsOpen(true);
           }}
-          lastPrice={markPx}
-          markPrice={markPx > 0 ? markPx : bookMark ?? pair.markPrice ?? pair.price}
+          lastPrice={headerLastPx}
+          tradeRefPx={tradeRefPx}
+          pairKey={pair.key}
+          markPrice={bookMark ?? pair.markPrice ?? pair.price}
         />
         {openPos ? (
           <PositionBanner
@@ -340,8 +353,10 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
           setOrderSheet(null);
           setAlertsOpen(true);
         }}
-        lastPrice={markPx}
-        markPrice={markPx > 0 ? markPx : bookMark ?? pair.markPrice ?? pair.price}
+        lastPrice={headerLastPx}
+        tradeRefPx={tradeRefPx}
+        pairKey={pair.key}
+        markPrice={bookMark ?? pair.markPrice ?? pair.price}
       />
       {openPos ? (
         <PositionBanner

@@ -18,12 +18,24 @@ function Stat({ label, value, valueClass = "text-slate-200" }) {
   );
 }
 
-export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts, onCyclePair, lastPrice, markPrice }) {
+const PRICE_DRIFT = 0.018;
+
+export default function InstrumentBar({
+  pair,
+  isFutures,
+  onOpenPicker,
+  onAlerts,
+  onCyclePair,
+  lastPrice,
+  markPrice,
+  tradeRefPx = 0,
+  pairKey,
+}) {
   const touchStart = useRef(null);
   const statsRef = useRef(null);
   const [compact, setCompact] = useState(false);
   const [fundLeft, setFundLeft] = useState(() => fundingCountdownMs());
-  const [smoothLast, setSmoothLast] = useState(() => lastPrice ?? pair?.price ?? 0);
+  const [smoothLast, setSmoothLast] = useState(() => lastPrice ?? 0);
 
   useEffect(() => {
     const el = statsRef.current;
@@ -41,18 +53,31 @@ export default function InstrumentBar({ pair, isFutures, onOpenPicker, onAlerts,
     return () => clearInterval(id);
   }, []);
 
-  const priceReady = Boolean(pair?.fromMexc && ((lastPrice ?? 0) > 0 || (pair?.price ?? 0) > 0));
-  const targetLast = priceReady ? lastPrice ?? pair?.price ?? 0 : 0;
   useEffect(() => {
+  setSmoothLast(0);
+  }, [pairKey]);
+
+  const rawLast = (lastPrice ?? 0) > 0 ? lastPrice : 0;
+  const refPx = tradeRefPx > 0 ? tradeRefPx : rawLast;
+  const pricesAlign =
+    rawLast > 0 &&
+    refPx > 0 &&
+    Math.abs(rawLast - refPx) / Math.max(refPx, 1e-8) <= PRICE_DRIFT;
+  const priceReady = Boolean(pair?.fromMexc && rawLast > 0 && (tradeRefPx <= 0 || pricesAlign));
+  const targetLast = priceReady ? rawLast : 0;
+
+  useEffect(() => {
+    if (!priceReady) return undefined;
+    setSmoothLast((p) => (p <= 0 ? targetLast : p));
     const id = setInterval(() => {
       setSmoothLast((p) => {
         const d = targetLast - p;
         if (Math.abs(d) < Math.max(targetLast * 1e-7, 1e-8)) return targetLast;
-        return p + d * 0.35;
+        return p + d * 0.45;
       });
     }, 120);
     return () => clearInterval(id);
-  }, [targetLast]);
+  }, [targetLast, priceReady]);
 
   if (!pair) return null;
   const pxTick = pairPriceTick(pair);
