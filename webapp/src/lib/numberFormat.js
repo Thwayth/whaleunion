@@ -1,5 +1,7 @@
 /** Единое форматирование чисел (ru-RU). */
 
+const NBSP = "\u00a0";
+
 const nfCache = new Map();
 
 function nfKey(opts) {
@@ -63,4 +65,14 @@ export function formatUsd(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
   return getFormatter({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+}
+
+/** Число + неразрывный пробел + валюта (например «12 345,67 USDT»). */
+export function withCurrency(numStr, currency = "USDT") {
+  if (!numStr || numStr === "—") return "—";
+  return `${numStr}${NBSP}${currency}`;
+}
+
+export function formatUsdt(value, currency = "USDT") {
+  return withCurrency(formatUsd(value), currency);
 }

@@ -1,14 +1,17 @@
 // Форматирование чисел и дат для интерфейса.
 
-import { formatCompact, formatPercent, formatUsd } from "./numberFormat.js";
+import { formatCompact, formatPercent, formatUsd, formatUsdt, withCurrency } from "./numberFormat.js";
 
-export { formatCompact, formatPercent, formatPrice, formatQty, formatUsd } from "./numberFormat.js";
+export { formatCompact, formatPercent, formatPrice, formatQty, formatUsd, formatUsdt, withCurrency } from "./numberFormat.js";
 
-/** 12345.6 -> "12 345,60" */
-export const money = (v) => formatUsd(v);
+/** 12345.6 -> "12 345,60 USDT" */
+export const money = (v) => formatUsdt(v);
 
 /** PNL со знаком: "+124,50" / "−32,10" (настоящий минус, а не дефис). */
 export const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + formatUsd(Math.abs(v));
+
+/** PnL со знаком и валютой. */
+export const signedMoney = (v) => withCurrency(signed(v), "USDT");
 
 /** Процент со знаком. */
 export const pct = (v) => formatPercent(v);

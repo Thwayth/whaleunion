@@ -4,6 +4,7 @@ import { useCachedQuery } from "../hooks/useCachedQuery";
 import { getAuthHeader } from "../lib/auth";
 import { inviteViaTelegram } from "../lib/referralShare";
 import { copyText, hapticSuccess } from "../lib/telegram";
+import { formatUsdt, withCurrency } from "../lib/numberFormat.js";
 
 const API = (import.meta.env.VITE_API_URL || "https://whaleunion.onrender.com").replace(/\/$/, "");
 const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot").replace(/^@/, "");
@@ -119,8 +120,8 @@ export default function ReferralScreen({ notify, onBack }) {
         {[
           ["Приглашено", data.invited],
           ["Квалифицировано", data.qualified],
-          ["Начислено", `${data.earned} USDT`],
-          ["Доступно", `${data.available} USDT`, "ac"],
+          ["Начислено", formatUsdt(data.earned)],
+          ["Доступно", formatUsdt(data.available), "ac"],
         ].map(([l, v, k]) => (
           <div key={l} className="card tight">
             <div className="lbl">{l}</div>
@@ -133,13 +134,13 @@ export default function ReferralScreen({ notify, onBack }) {
 
       <div className="card col gap10">
         <div className="between">
-          <span className="b">Прогресс до {cap} USDT</span>
+          <span className="b">Прогресс до {formatUsdt(cap)}</span>
           <span className="num b mu">{Math.round(pct)}%</span>
         </div>
         <div className="bar">
           <i style={{ width: `${pct}%` }} />
         </div>
-        <div className="lbl">Осталось {remaining} USDT до лимита.</div>
+        <div className="lbl">Осталось {formatUsdt(remaining)} до лимита.</div>
       </div>
 
       <section className="card col gap12">
