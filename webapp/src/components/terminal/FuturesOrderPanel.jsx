@@ -130,6 +130,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   const [tp, setTp] = useState("");
   const [sl, setSl] = useState("");
   const [touched, setTouched] = useState(false);
+  const [sizeTouched, setSizeTouched] = useState(false);
   const [serverError, setServerError] = useState(null);
   const [postOnly, setPostOnly] = useState(false);
   const [reduceOnly, setReduceOnly] = useState(false);
@@ -149,8 +150,8 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   const lev = Math.min(Math.max(1, leverage), levCap);
 
   useEffect(() => {
-    if (levCap > 0 && leverage > levCap) setLeverage(levCap);
-  }, [levCap, leverage]);
+    if (levCap > 0 && leverage > levCap) setLeverage(Math.min(leverage, levCap));
+  }, [levCap, leverage, previewNotional]);
 
   useEffect(() => {
     setLeverage((l) => Math.min(Math.max(1, l), maxLev));
@@ -300,15 +301,14 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
       : null;
 
   const blockingMsg = primaryOrderError(errors);
-  const showBlocking =
-    blockingMsg && (touched || errors.liq || errors.leverage || errors.size || errors.limitPrice);
+  const showBlocking = Boolean(blockingMsg && (touched || sizeTouched));
   const canSubmit = orderOk && !busy;
   const show = (k) => (touched ? errors[k] : undefined);
   const kbInset = useSheetKeyboardInset();
 
   const bracketHint =
     calc && levCap < maxLev && previewNotional > 0
-      ? `Для позиции ${money(calc.notional)} USDT максимум ${levCap}×`
+      ? `Для позиции ${money(calc.notional)} максимум ${levCap}×`
       : null;
 
   const liqMovePct =
@@ -364,6 +364,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
       );
       setSize("");
       setTouched(false);
+      setSizeTouched(false);
       return;
     }
 
@@ -407,6 +408,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
     setTp("");
     setSl("");
     setTouched(false);
+    setSizeTouched(false);
     setConfirmOpen(false);
     setSkipConfirmOnce(false);
   };
@@ -439,8 +441,8 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
         ? `${t("reduce")} ${openPos.side === "long" ? t("long") : t("short")}`
         : t("reduce")
       : orderLong
-        ? `${t("openLong")} ${lev}×${calc ? ` · ${money(calc.notional)} USDT` : ""}`
-        : `${t("openShort")} ${lev}×${calc ? ` · ${money(calc.notional)} USDT` : ""}`;
+        ? `${t("openLong")} ${lev}×${calc ? ` · ${money(calc.notional)}` : ""}`
+        : `${t("openShort")} ${lev}×${calc ? ` · ${money(calc.notional)}` : ""}`;
 
   return (
     <div
@@ -689,11 +691,12 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
                 value={size}
                 onChange={(e) => setSize(cleanInput(e.target.value))}
                 onFocus={selectAllOnFocus}
+                onBlur={() => setSizeTouched(true)}
               />
               <span className="unit">{sizeInputMode === "coin" ? pair.contractBase : "USDT"}</span>
             </div>
             <p className="lbl mt-1 t11">
-              Доступно: {money(available)} USDT
+              Доступно: {money(available)}
               {sizeInputMode === "margin" ? " · мин. 5 USDT маржи" : null}
             </p>
             {show("size") ? <p className="err mt-1">{show("size")}</p> : null}
@@ -706,8 +709,9 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
             suffix={sizeInputMode === "coin" ? pair.contractBase : "USDT"}
             value={size}
             onChange={(e) => setSize(cleanInput(e.target.value))}
+            onBlur={() => setSizeTouched(true)}
             error={show("size")}
-            hint={`Доступно: ${money(available)} USDT`}
+            hint={`Доступно: ${money(available)}`}
           />
         )}
         {calc ? (
@@ -853,10 +857,10 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
 
       {kitUi ? (
         <div className="inset col gap6 mt-2">
-          <KitInsetRow label="Стоимость" value={calc ? `${money(calc.notional)} USDT` : "—"} />
-          <KitInsetRow label="Маржа" value={calc ? `${money(calc.margin)} USDT` : "—"} />
+          <KitInsetRow label="Стоимость" value={calc ? money(calc.notional) : "—"} />
+          <KitInsetRow label="Маржа" value={calc ? money(calc.margin) : "—"} />
           <KitInsetRow label="Ликвидация ≈" value={calc ? fmtPrice(calc.liq, pxTick) : "—"} valueClass="dn" />
-          <KitInsetRow label="Комиссия" value={calc ? `${money(calc.fee)} USDT` : "—"} />
+          <KitInsetRow label="Комиссия" value={calc ? money(calc.fee) : "—"} />
         </div>
       ) : (
         <div className="mt-2 space-y-0.5 rounded-md bg-ink/70 px-2 py-1.5">
