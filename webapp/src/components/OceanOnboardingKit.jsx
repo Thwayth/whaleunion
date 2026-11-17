@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ONBOARDING_SLIDES } from "../onboarding/content/slides.js";
 import { completeOnboarding, logOnboardingEvent } from "../lib/onboardingApi.js";
+import { ONBOARDING_V2_VERSION, persistOnboardingEverywhere } from "../lib/onboardingStorage.js";
 import { haptic, hapticSuccess, setVerticalSwipesEnabled, syncTelegramChromeFromTheme } from "../lib/telegram";
 import { releaseBodyScrollLock } from "../lib/scrollChrome";
 
@@ -219,7 +220,6 @@ function StageArt({ step }) {
  */
 export default function OceanOnboardingKit({
   onDone,
-  onStartTrade,
   preview = false,
   initialStep = 0,
   mode = "carousel",
@@ -264,6 +264,7 @@ export default function OceanOnboardingKit({
         } catch {
           /* offline */
         }
+        await persistOnboardingEverywhere(ONBOARDING_V2_VERSION);
       }
     },
     [preview, slide?.id, step],
@@ -282,17 +283,15 @@ export default function OceanOnboardingKit({
       if (reduceMotion) {
         await finishCore(skipped);
         onDone();
-        onStartTrade?.();
         return;
       }
       setExiting(true);
       await finishCore(skipped);
       window.setTimeout(() => {
         onDone();
-        onStartTrade?.();
       }, 800);
     },
-    [busy, finishCore, onDone, onStartTrade, reduceMotion],
+    [busy, finishCore, onDone, reduceMotion],
   );
 
   const goTo = useCallback(
