@@ -28,6 +28,7 @@ import { useConnections } from "../state/connection";
 import { money, pct, signed, duration } from "../lib/format";
 import { formatUsd, listingRate, listingStep } from "../lib/listingRate";
 import { useMexcMarkets } from "../hooks/useMexcMarkets";
+import WhaleTailMark from "../components/brand/WhaleTailMark";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 
@@ -39,18 +40,6 @@ function useSessionTimer() {
     return () => clearInterval(id);
   }, []);
   return sec;
-}
-
-function LogoMark({ size = 40 }) {
-  return (
-    <div className="logo" aria-hidden="true" style={{ width: size, height: size, borderRadius: 12 }}>
-      <svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 13c2.5 4.5 7 6.5 11 5.5 3-.8 5-3.3 5.5-6" />
-        <path d="M19.5 12.5 22 8.5l-4 .8-1.5-3.8-1.6 4" />
-        <path d="M3 13c3-1 6-.8 9 .8" />
-      </svg>
-    </div>
-  );
 }
 
 const TRADE_FILTERS = [
@@ -259,7 +248,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     <>
       <div className={`screen -mx-4${homeCascade ? " home-cascade-in" : ""}`}>
         <header className="row">
-          <LogoMark />
+          <WhaleTailMark size={40} />
           <div className="grow">
             <div className="h t18">WhaleUnion</div>
             <div className="lbl t11" style={{ letterSpacing: ".08em", textTransform: "uppercase" }}>

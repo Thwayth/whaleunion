@@ -2,17 +2,10 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import AnimatedNumber from "../motion/AnimatedNumber";
+import WhaleTailMark from "../brand/WhaleTailMark";
 
 export function LogoMark({ size = 40 }) {
-  return (
-    <div className="logo" aria-hidden="true" style={{ width: size, height: size, borderRadius: 12 }}>
-      <svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 13c2.5 4.5 7 6.5 11 5.5 3-.8 5-3.3 5.5-6" />
-        <path d="M19.5 12.5 22 8.5l-4 .8-1.5-3.8-1.6 4" />
-        <path d="M3 13c3-1 6-.8 9 .8" />
-      </svg>
-    </div>
-  );
+  return <WhaleTailMark size={size} />;
 }
 
 export function KitScreen({ children, noNav = false, className = "", style }) {
