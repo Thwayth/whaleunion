@@ -257,7 +257,11 @@ export function useMexcKlines(pairKey, tfId, kind, pairSnapshot, liveMark = null
             if (!candlesPlausibleForPair(next, snap)) {
               next = clampCandlesToPair(next, snap);
             }
-            if (!candlesPlausibleForPair(next, snap)) return prev.length ? prev : [];
+            if (!candlesPlausibleForPair(next, snap)) {
+              if (prev.length) return prev;
+              if (list.length) return list;
+              return [];
+            }
             if (next === prev) return prev;
             b.candles = next;
             b.hasData = true;

@@ -108,9 +108,11 @@ function InfoPanel({ pair, isFutures }) {
       <p>
         <span className="text-slate-500">Контракт:</span> {pair.symbol}
       </p>
-      <p>
-        <span className="text-slate-500">Макс. плечо:</span> {pair.maxLeverage}×
-      </p>
+      {isFutures ? (
+        <p>
+          <span className="text-slate-500">Макс. плечо:</span> {pair.maxLeverage}×
+        </p>
+      ) : null}
       <p>
         <span className="text-slate-500">Шаг кол-ва:</span> {pair.step}
       </p>

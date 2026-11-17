@@ -57,13 +57,17 @@ export default function InstrumentBar({
   setSmoothLast(0);
   }, [pairKey]);
 
-  const rawLast = (lastPrice ?? 0) > 0 ? lastPrice : 0;
+  const rawLast = Math.max(0, Number(lastPrice ?? pair?.price ?? 0));
   const refPx = tradeRefPx > 0 ? tradeRefPx : rawLast;
   const pricesAlign =
+    !isFutures ||
+    (rawLast > 0 &&
+      refPx > 0 &&
+      Math.abs(rawLast - refPx) / Math.max(refPx, 1e-8) <= PRICE_DRIFT);
+  const priceReady = Boolean(
     rawLast > 0 &&
-    refPx > 0 &&
-    Math.abs(rawLast - refPx) / Math.max(refPx, 1e-8) <= PRICE_DRIFT;
-  const priceReady = Boolean(pair?.fromMexc && rawLast > 0 && (tradeRefPx <= 0 || pricesAlign));
+      (isFutures ? pair?.fromMexc && (tradeRefPx <= 0 || pricesAlign) : true),
+  );
   const targetLast = priceReady ? rawLast : 0;
 
   useEffect(() => {
@@ -154,7 +158,7 @@ export default function InstrumentBar({
             <span className="text-base font-bold text-white">{pair.contractBase}/USDT</span>
             <IconChevron size={14} className="rotate-90 text-slate-500" />
           </div>
-          <span className="text-[10px] text-slate-500">{isFutures ? "Perpetual" : "Spot"}</span>
+          <span className="text-[10px] text-slate-500">{isFutures ? "Бессрочный" : "Спот"}</span>
         </button>
         {onAlerts ? (
           <button type="button" aria-label="Алерты" className="rounded-lg bg-ink px-2 py-1 text-sm" onClick={() => { haptic("light"); onAlerts(); }}>
@@ -184,7 +188,7 @@ export default function InstrumentBar({
         <Stat label={t("high24")} value={fmtPrice(pair.high24 ?? pair.price, pxTick)} />
         <Stat label={t("low24")} value={fmtPrice(pair.low24 ?? pair.price, pxTick)} />
         <Stat label={`${t("vol24")} USDT`} value={volUsdt} />
-        <Stat label={`Vol ${pair.contractBase}`} value={volBase} />
+        <Stat label={`Объём, ${pair.contractBase}`} value={volBase} />
         {isFutures && (
           <>
             <Stat label={t("mark")} value={fmtPrice(mark, pxTick)} valueClass="text-accent-soft" />

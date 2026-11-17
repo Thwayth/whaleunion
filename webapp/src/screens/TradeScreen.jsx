@@ -9,6 +9,7 @@ import { Button, Field, Notice, ScreenHeader, Segmented } from "../components/ui
 import { KitScreen, KitSeg } from "../components/kit/layout";
 import { DEMO_AVAILABLE_USDT, FUTURES_PAIRS, SPOT_PAIRS, fmtPrice, livePair } from "../data/markets";
 import { useChartPair } from "../lib/chartPair";
+import { useMexcBook } from "../hooks/useMexcBook";
 import { useMexcMarkets } from "../hooks/useMexcMarkets";
 import { money, signed } from "../lib/format";
 import { haptic, hapticSuccess } from "../lib/telegram";
@@ -645,6 +646,9 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
     return livePair(basePair, now);
   }, [basePair, isFutures, now]);
   const spotChart = useChartPair(isFutures ? null : pair, "spot");
+  const spotBookPair = !isFutures && pair?.base ? pair : null;
+  const spotBook = useMexcBook(spotBookPair, "spot");
+  const spotLivePx = spotBook.mark > 0 ? spotBook.mark : pair?.price ?? 0;
   const openPositions = Array.isArray(positions) ? positions : [];
   const useLedger = account === "account";
 
@@ -817,14 +821,21 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
 
       {pair && useLedger && !isFutures && (
         <div className={kitUi ? "term-kit col gap0" : "-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]"}>
-          <InstrumentBar pair={pair} isFutures={false} onOpenPicker={() => setPickerOpen(true)} />
-          <MarketCenter
+          <InstrumentBar
             pair={pair}
+            isFutures={false}
+            onOpenPicker={() => setPickerOpen(true)}
+            lastPrice={spotLivePx}
+            pairKey={pair?.key}
+          />
+          <MarketCenter
+            pair={{ ...pair, price: spotLivePx > 0 ? spotLivePx : pair.price }}
             pairKey={spotChart.pairKey}
             pairSnapshot={spotChart.snapshot}
             isFutures={false}
             levels={[]}
             kitUi={kitUi}
+            liveMark={spotLivePx}
           />
           <div className={kitUi ? "px-0" : "p-3"}>
             <SpotForm pair={pair} account="account" exchange={exchange} openScreen={openScreen} notify={notify} kitUi={kitUi} />
