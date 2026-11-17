@@ -269,6 +269,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         <InstrumentBar
           pair={pair}
           isFutures
+          kitUi={kitUi}
           onOpenPicker={onOpenPicker}
           onCyclePair={onCyclePair}
           onAlerts={() => {
@@ -348,6 +349,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
       <InstrumentBar
         pair={pair}
         isFutures
+        kitUi={kitUi}
         onOpenPicker={onOpenPicker}
         onCyclePair={onCyclePair}
         onAlerts={() => {

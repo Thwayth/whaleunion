@@ -219,15 +219,30 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, kitUi = 
           ))}
         </div>
       </div>
-      <div className="mb-1 flex h-1 overflow-hidden rounded-full" style={{ background: TERMINAL.chip }}>
-        <span className="bg-up/80 transition-all duration-300" style={{ width: `${imb.buyPct}%` }} />
-        <span className="bg-down/80 transition-all duration-300" style={{ width: `${imb.sellPct}%` }} />
-      </div>
-      <div className="mb-1 flex items-center justify-between gap-1 text-[8px] tabular-nums" style={{ color: TERMINAL.muted }}>
-        <span>Покупки {imb.buyPct.toFixed(0)}%</span>
-        <span className="text-slate-600">|</span>
-        <span>Продажи {imb.sellPct.toFixed(0)}%</span>
-      </div>
+      {kitUi ? (
+        <>
+          <div className="split mb-1">
+            <span style={{ flex: Math.max(1, imb.buyPct), background: "var(--up)", borderRadius: 4 }} aria-hidden />
+            <span style={{ flex: Math.max(1, imb.sellPct), background: "var(--dn)", borderRadius: 4 }} aria-hidden />
+          </div>
+          <div className="between mb-1 num t11 mu">
+            <span>Покупки {imb.buyPct.toFixed(0)}%</span>
+            <span>Продажи {imb.sellPct.toFixed(0)}%</span>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mb-1 flex h-1 overflow-hidden rounded-full" style={{ background: TERMINAL.chip }}>
+            <span className="bg-up/80 transition-all duration-300" style={{ width: `${imb.buyPct}%` }} />
+            <span className="bg-down/80 transition-all duration-300" style={{ width: `${imb.sellPct}%` }} />
+          </div>
+          <div className="mb-1 flex items-center justify-between gap-1 text-[8px] tabular-nums" style={{ color: TERMINAL.muted }}>
+            <span>Покупки {imb.buyPct.toFixed(0)}%</span>
+            <span className="text-slate-600">|</span>
+            <span>Продажи {imb.sellPct.toFixed(0)}%</span>
+          </div>
+        </>
+      )}
       <div className="mb-1 text-right">
         <button type="button" className="text-[8px] text-slate-500 underline-offset-2" onClick={() => setQtyUnit((u) => (u === "coin" ? "usdt" : "coin"))}>
           Кол-во в {qtyUnit === "coin" ? pair.contractBase : "USDT"}

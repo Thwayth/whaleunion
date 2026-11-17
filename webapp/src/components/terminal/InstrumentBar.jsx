@@ -10,7 +10,19 @@ import PriceFlash from "../motion/PriceFlash";
 import AnimatedNumber from "../motion/AnimatedNumber";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
-function Stat({ label, value, valueClass = "text-slate-200" }) {
+function Stat({ label, value, valueClass = "text-slate-200", kitUi = false }) {
+  if (kitUi) {
+    return (
+      <div className="min-w-0 px-1 py-1">
+        <div className="lbl t11 ellipsis" style={{ textTransform: "uppercase", letterSpacing: ".06em" }}>
+          {label}
+        </div>
+        <div className={`mt-0.5 num t12 b ellipsis${valueClass.includes("text-up") ? " up" : valueClass.includes("text-down") ? " dn" : valueClass.includes("ac") ? " ac" : ""}`}>
+          {value}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="min-w-0 px-1 py-1">
       <div className="truncate text-[9px] uppercase tracking-wide text-slate-500">{label}</div>
@@ -31,6 +43,7 @@ export default function InstrumentBar({
   markPrice,
   tradeRefPx = 0,
   pairKey,
+  kitUi = false,
 }) {
   const touchStart = useRef(null);
   const statsRef = useRef(null);
@@ -126,7 +139,7 @@ export default function InstrumentBar({
           }}
           className="flex min-w-0 items-center gap-0.5 text-left"
         >
-          <span className="font-semibold text-white">{pair.contractBase}/USDT</span>
+          <span className={kitUi ? "b t13" : "font-semibold text-white"}>{pair.contractBase}/USDT</span>
           <IconChevron size={12} className="shrink-0 rotate-90 text-slate-500" />
         </button>
         {priceReady ? (
@@ -156,7 +169,7 @@ export default function InstrumentBar({
           className="min-w-0 text-left"
         >
           <div className="flex items-center gap-1">
-            <span className="text-base font-bold text-white">{pair.contractBase}/USDT</span>
+            <span className={kitUi ? "h t16" : "text-base font-bold text-white"}>{pair.contractBase}/USDT</span>
             <IconChevron size={14} className="rotate-90 text-slate-500" />
           </div>
           <span className="text-[10px] text-slate-500">{isFutures ? "Бессрочный" : "Спот"}</span>
@@ -186,15 +199,16 @@ export default function InstrumentBar({
         className="grid grid-cols-3 gap-x-1 border-t px-2 pb-2 pt-1"
         style={{ ...terminalBorderStyle, borderTopWidth: 1 }}
       >
-        <Stat label={t("high24")} value={fmtPrice(pair.high24 ?? pair.price, pxTick)} />
-        <Stat label={t("low24")} value={fmtPrice(pair.low24 ?? pair.price, pxTick)} />
-        <Stat label={`${t("vol24")} USDT`} value={volUsdt} />
-        <Stat label={`Объём, ${pair.contractBase}`} value={volBase} />
+        <Stat kitUi={kitUi} label="Макс. 24ч" value={fmtPrice(pair.high24 ?? pair.price, pxTick)} />
+        <Stat kitUi={kitUi} label="Мин. 24ч" value={fmtPrice(pair.low24 ?? pair.price, pxTick)} />
+        <Stat kitUi={kitUi} label={`Объём 24ч, USDT`} value={volUsdt} />
+        <Stat kitUi={kitUi} label={`Объём, ${pair.contractBase}`} value={volBase} />
         {isFutures && (
           <>
-            <Stat label={t("mark")} value={fmtPrice(mark, pxTick)} valueClass="text-accent-soft" />
+            <Stat kitUi={kitUi} label="Mark" value={fmtPrice(mark, pxTick)} valueClass="text-accent-soft" />
             <Stat
-              label={`${t("funding")} · ${fmtFundingTimer(fundLeft)}`}
+              kitUi={kitUi}
+              label={`Фандинг · ${fmtFundingTimer(fundLeft)}`}
               value={formatPercent(fr)}
               valueClass={fr >= 0 ? "text-up" : "text-down"}
             />
