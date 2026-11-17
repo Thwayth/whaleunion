@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useRef, useState } from "react";
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import BottomNav from "./components/BottomNav";
 import Toast from "./components/Toast";
 import { setSpikes } from "./lib/admin";
@@ -72,32 +72,21 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
-  const { consentOk, ready: settingsReady, settings } = useUserSettings();
+  const { consentOk, settings } = useUserSettings();
   const [onboarding, setOnboarding] = useState(null);
   const [themePick, setThemePick] = useState(() => !hasThemeChosen());
-  const [bootStuck, setBootStuck] = useState(false);
-  const { status: paperStatus } = usePaper();
+  const bootDismissed = useRef(false);
 
-  useEffect(() => {
-    const t = setTimeout(() => setBootStuck(true), 15_000);
-    return () => clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
-    if (settingsReady) bootComplete("profile");
-  }, [settingsReady]);
-
-  useEffect(() => {
-    if (paperStatus === "ready") bootComplete("profile");
-  }, [paperStatus]);
-
-  useEffect(() => {
-    if (!settingsReady) return;
-    if (paperStatus !== "ready" && paperStatus !== "unauthenticated" && paperStatus !== "error") return;
-    if (themePick || onboarding?.open) return;
+  useLayoutEffect(() => {
+    if (bootDismissed.current) return undefined;
+    bootDismissed.current = true;
+    bootComplete("profile");
     bootComplete("ui");
-    bootFinish();
-  }, [settingsReady, paperStatus, themePick, consentOk, onboarding?.open]);
+    const id = requestAnimationFrame(() => {
+      requestAnimationFrame(() => bootFinish());
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     injectImagePreloadLinks();
@@ -240,18 +229,11 @@ function Shell() {
   const Wallet = UsdtWalletScreen;
   const Assets = AssetsScreen;
 
-  if (!settingsReady) {
-    if (bootStuck) return <BootError onRetry={() => window.location.reload()} />;
-    return null;
-  }
-
   if (themePick && !onboarding?.open) {
     return (
       <ThemePickScreen
         onDone={() => {
           setThemePick(false);
-          bootComplete("ui");
-          bootFinish();
         }}
       />
     );
@@ -418,11 +400,20 @@ function AuthGate({ children }) {
     if (authed) bootComplete("auth");
   }, [authed]);
 
+  useLayoutEffect(() => {
+    if (!isTelegram() && ready && !authed) {
+      bootComplete("auth");
+      bootComplete("profile");
+      bootFinish();
+    }
+  }, [ready, authed]);
+
   if (authTimedOut && isTelegram() && !isAuthenticated()) {
     return <BootError detail="Не удалось получить данные Telegram. Закройте и откройте мини-апп снова." />;
   }
 
   if (!ready) return null;
+
   if (!authed) {
     if (isTelegram()) return null;
     return <LoginScreen />;

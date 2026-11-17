@@ -4,9 +4,8 @@
   var target = 8;
   var display = 0;
   var raf = 0;
-  var started = performance.now();
-  var timeoutMs = 15000;
   var reduced = false;
+  var dismissed = false;
 
   function el(id) {
     return document.getElementById(id);
@@ -35,6 +34,8 @@
     if (boot) boot.style.background = bg;
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", bg);
+    var tail = el("wu-boot-tail");
+    if (tail) tail.setAttribute("fill", theme === "mono" ? "#E8EDF5" : "#2F7CF6");
   }
 
   function pctNode() {
@@ -49,7 +50,7 @@
     cancelAnimationFrame(raf);
     var step = function () {
       if (display < target) {
-        display += Math.max(0.35, (target - display) * 0.08);
+        display += Math.max(0.45, (target - display) * 0.12);
         if (display > target) display = target;
       }
       var p = Math.floor(display);
@@ -78,8 +79,9 @@
       var prevKeys = Object.keys(STAGES);
       var idx = prevKeys.indexOf(stage);
       var prevCap = idx > 0 ? STAGES[prevKeys[idx - 1]] : 0;
-      var softMax = prevCap + (cap - prevCap) * 0.9;
+      var softMax = prevCap + (cap - prevCap) * 0.92;
       if (target < softMax) target = softMax;
+      tick();
       return;
     }
     target = cap;
@@ -89,12 +91,12 @@
   function complete(stage) {
     if (!STAGES[stage]) return;
     stageDone[stage] = true;
-    setTarget(stage);
     target = STAGES[stage];
     tick();
   }
 
   function showError() {
+    if (dismissed) return;
     var boot = el("wu-boot");
     if (!boot) return;
     boot.classList.add("wu-boot--err");
@@ -103,9 +105,15 @@
   }
 
   function finish() {
+    if (dismissed) return;
+    dismissed = true;
     complete("ui");
     var boot = el("wu-boot");
-    if (!boot) return;
+    if (!boot) {
+      var root = el("root");
+      if (root) root.style.visibility = "visible";
+      return;
+    }
     boot.classList.add("wu-boot--out");
     window.setTimeout(function () {
       boot.remove();
@@ -132,14 +140,12 @@
   applyThemeBg();
   tick();
 
-  window.setTimeout(function () {
-    if (!stageDone.ui) window.__wuBoot.fail();
-  }, timeoutMs);
-
   window.addEventListener("DOMContentLoaded", function () {
     var btn = el("wu-boot-retry");
-    if (btn) btn.addEventListener("click", function () {
-      window.location.reload();
-    });
+    if (btn) {
+      btn.addEventListener("click", function () {
+        window.location.reload();
+      });
+    }
   });
 })();

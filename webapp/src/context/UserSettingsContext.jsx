@@ -44,7 +44,7 @@ export function bootstrapSettingsTheme() {
 export function UserSettingsProvider({ children, enabled }) {
   const [settings, setSettings] = useState(() => ({ ...DEFAULTS, ...readSettingsCache() }));
   const [consentOk, setConsentOk] = useState(true);
-  const [ready, setReady] = useState(!enabled);
+  const [ready, setReady] = useState(true);
   const [hideBalance, setHideBalance] = useState(() => Boolean(readSettingsCache()?.hideBalanceOnStart));
 
   const load = useCallback(async () => {

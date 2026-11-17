@@ -103,7 +103,7 @@ export function persistThemeEverywhere(theme) {
 function loadCloudRecord() {
   const cs = tgCloud();
   if (!cs?.getItem) return Promise.resolve(null);
-  return new Promise((resolve) => {
+  const read = new Promise((resolve) => {
     try {
       cs.getItem(CLOUD_THEME, (err, value) => {
         if (!err && value) {
@@ -122,6 +122,10 @@ function loadCloudRecord() {
       resolve(null);
     }
   });
+  const timeout = new Promise((resolve) => {
+    window.setTimeout(() => resolve(null), 1200);
+  });
+  return Promise.race([read, timeout]);
 }
 
 export function loadCloudTheme() {
