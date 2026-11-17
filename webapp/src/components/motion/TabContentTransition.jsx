@@ -9,7 +9,7 @@ export default function TabContentTransition({ activeKey, children, className = 
     .filter(Boolean)
     .join(" ");
   return (
-    <div key={activeKey} className={cls} data-app-scroll={fill ? undefined : "main"}>
+    <div className={cls} data-app-scroll={fill ? undefined : "main"} data-tab={activeKey}>
       {children}
     </div>
   );
