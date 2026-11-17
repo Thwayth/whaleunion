@@ -28,7 +28,12 @@ export function OverlayScreen({ children, className = "", exiting = false }) {
       <div
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         data-app-scroll="overlay"
-        style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)", WebkitOverflowScrolling: "touch" }}
+        style={{
+          paddingBottom: "calc(env(safe-area-inset-bottom) + 16px)",
+          WebkitOverflowScrolling: "touch",
+          overflowX: "hidden",
+          maxWidth: "100%",
+        }}
       >
         {children}
       </div>

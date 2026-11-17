@@ -58,17 +58,19 @@ export default function ProfileScreen({ onBack, notify, openScreen }) {
         <span style={{ width: 40 }} />
       </header>
 
-      <section className="card hl row">
+      <section className="card hl row" style={{ minWidth: 0 }}>
         {user?.photo_url ? (
-          <img src={user.photo_url} alt="" className="avatar" style={{ width: 56, height: 56, borderRadius: "50%", objectFit: "cover" }} />
+          <img src={user.photo_url} alt="" className="avatar" style={{ width: 56, height: 56, borderRadius: "50%", objectFit: "cover", flex: "none" }} />
         ) : (
-          <span className="avatar" style={{ width: 56, height: 56, fontSize: 18 }}>{initials(user)}</span>
+          <span className="avatar" style={{ width: 56, height: 56, fontSize: 18, flex: "none" }}>{initials(user)}</span>
         )}
-        <div className="grow">
-          <div className="h t18">{displayName}</div>
-          <div className="lbl">{username}{username && idFmt ? " · " : ""}{idFmt ? `ID ${idFmt}` : ""}</div>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="h t18 ellipsis">{displayName}</div>
+          <div className="lbl ellipsis">{username}{username && idFmt ? " · " : ""}{idFmt ? `ID ${idFmt}` : ""}</div>
         </div>
-        <span className="chip ac">Ставка {String(monthRate).replace(".", ",")}%</span>
+        <span className="chip ac" style={{ flex: "none", maxWidth: "38%" }}>
+          Ставка {String(monthRate).replace(".", ",")}%
+        </span>
       </section>
 
       <div className="g3">
