@@ -136,6 +136,7 @@ function LightweightCandleChart({
   chartInd,
   tickSize,
   loading = false,
+  kitUi = false,
 }) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
@@ -256,13 +257,14 @@ function LightweightCandleChart({
     const prev = data.length > 1 ? data[data.length - 2] : pt;
     const prevC = Number(prev?.close ?? prev?.value ?? price);
     const up = price >= prevC;
+    const lineColor = TERMINAL.ma14;
     if (lastBarPriceLineRef.current) {
-      lastBarPriceLineRef.current.applyOptions({ price, color: up ? UP : DOWN });
+      lastBarPriceLineRef.current.applyOptions({ price, color: lineColor });
       return;
     }
     lastBarPriceLineRef.current = series.createPriceLine({
       price,
-      color: up ? UP : DOWN,
+      color: lineColor,
       lineWidth: 1,
       lineStyle: LineStyle.Solid,
       axisLabelVisible: true,
@@ -312,11 +314,21 @@ function LightweightCandleChart({
         }
       }
 
+      const indOn = ind;
+      const bottomInset = (indOn.macd ? 0.12 : 0) + (indOn.rsi ? 0.1 : 0) + (indOn.volMa ? 0.08 : 0.05);
+      try {
+        chart.priceScale("right").applyOptions({
+          scaleMargins: { top: 0.12, bottom: Math.min(0.42, 0.14 + bottomInset) },
+        });
+      } catch {
+        /* ignore */
+      }
+
       if (ind.macd && indPack.macdHist.length) {
         const idx = chart.panes().length;
         chart.addPane(false);
         paneRefs.current.macd = idx;
-        chart.panes()[idx]?.setStretchFactor(0.22);
+        chart.panes()[idx]?.setStretchFactor(0.24);
         const hist = chart.addSeries(
           HistogramSeries,
           { priceFormat: pf, lastValueVisible: false, priceLineVisible: false },
@@ -339,7 +351,7 @@ function LightweightCandleChart({
         const idx = chart.panes().length;
         chart.addPane(false);
         paneRefs.current.rsi = idx;
-        chart.panes()[idx]?.setStretchFactor(0.18);
+        chart.panes()[idx]?.setStretchFactor(0.2);
         const rl = chart.addSeries(LineSeries, overlayLineOpts("#34D399", 1.4), idx);
         rl.setData(indPack.rsi);
         paneSeriesRef.current.rsi = [rl];
@@ -486,8 +498,8 @@ function LightweightCandleChart({
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "rgba(51,65,85,0.35)" },
-        horzLines: { color: "rgba(51,65,85,0.35)" },
+        vertLines: { color: TERMINAL.axis },
+        horzLines: { color: TERMINAL.axis },
       },
       handleScroll: {
         mouseWheel: true,
@@ -760,18 +772,49 @@ function LightweightCandleChart({
   return (
     <div className="relative h-full w-full select-none" style={{ background: TERMINAL.chartBg, touchAction: "none" }}>
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 px-2 py-1"
+        className={`pointer-events-none absolute inset-x-0 top-0 z-10 ${kitUi ? "px-3 pt-1" : "px-2 py-1"}`}
         style={{ color: TERMINAL.muted, background: "linear-gradient(to bottom, color-mix(in srgb, var(--bg) 92%, transparent) 70%, transparent)" }}
       >
-        <div className="flex min-h-[22px] w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium tabular-nums">
+        <div
+          className={
+            kitUi
+              ? "ohlc min-h-[22px] w-full"
+              : "flex min-h-[22px] w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium tabular-nums"
+          }
+        >
           {shown ? (
             <>
-              <span>{timeLabelFromSec(typeof shown.t === "number" ? shown.t : shown.t, tfId)}</span>
-              <span>{formatPrice(shown.o, tickSize)}</span>
-              <span>{formatPrice(shown.h, tickSize)}</span>
-              <span>{formatPrice(shown.l, tickSize)}</span>
-              <span style={{ color: TERMINAL.text }}>{formatPrice(shown.c, tickSize)}</span>
-              {shown.v != null ? <span>V {formatCompact(shown.v)}</span> : null}
+              {kitUi ? (
+                <>
+                  <span className="mu">{timeLabelFromSec(typeof shown.t === "number" ? shown.t : shown.t, tfId)}</span>
+                  <span>
+                    O <b>{formatPrice(shown.o, tickSize)}</b>
+                  </span>
+                  <span>
+                    H <b>{formatPrice(shown.h, tickSize)}</b>
+                  </span>
+                  <span>
+                    L <b>{formatPrice(shown.l, tickSize)}</b>
+                  </span>
+                  <span>
+                    C <b>{formatPrice(shown.c, tickSize)}</b>
+                  </span>
+                  {shown.v != null ? (
+                    <span>
+                      V <b>{formatCompact(shown.v)}</b>
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <span>{timeLabelFromSec(typeof shown.t === "number" ? shown.t : shown.t, tfId)}</span>
+                  <span>{formatPrice(shown.o, tickSize)}</span>
+                  <span>{formatPrice(shown.h, tickSize)}</span>
+                  <span>{formatPrice(shown.l, tickSize)}</span>
+                  <span style={{ color: TERMINAL.text }}>{formatPrice(shown.c, tickSize)}</span>
+                  {shown.v != null ? <span>V {formatCompact(shown.v)}</span> : null}
+                </>
+              )}
               {shown.extras
                 ? Object.values(shown.extras).map((x) => (
                     <span key={x.label} style={{ color: x.color }}>
@@ -821,9 +864,14 @@ function LightweightCandleChart({
         A
       </button>
 
-      <div className="flex flex-wrap justify-end gap-1 px-1 pb-1" style={{ touchAction: "manipulation" }}>
+      <div className={`flex flex-wrap justify-end gap-1 pb-1 ${kitUi ? "px-3" : "px-1"}`} style={{ touchAction: "manipulation" }}>
         {showNow ? (
-          <button type="button" className="rounded px-2.5 py-1 text-[11px] font-semibold" style={{ ...chartChip(true), touchAction: "manipulation" }} onClick={goLive}>
+          <button
+            type="button"
+            className={kitUi ? "now-btn" : "rounded px-2.5 py-1 text-[11px] font-semibold"}
+            style={kitUi ? { touchAction: "manipulation" } : { ...chartChip(true), touchAction: "manipulation" }}
+            onClick={goLive}
+          >
             Сейчас
           </button>
         ) : null}

@@ -308,8 +308,14 @@ export const MarketChartPanel = memo(function MarketChartPanel({
               </button>
             ))
           : null}
-        <button type="button" className="ml-auto rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={() => setChartType((c) => (c === "candle" ? "line" : c === "line" ? "heikin" : "candle"))}>
+        <button
+          type="button"
+          className={kitUi ? `chip t11${chartType === "candle" ? " ac" : " line"}` : "ml-auto rounded px-2 py-0.5 text-[10px]"}
+          style={kitUi ? undefined : { color: TERMINAL.muted }}
+          onClick={() => setChartType((c) => (c === "candle" ? "line" : c === "line" ? "heikin" : "candle"))}
+        >
           {chartType === "candle" ? "Свечи" : chartType === "line" ? "Линия" : "Heikin"}
+          {kitUi ? " ▾" : ""}
         </button>
         <button type="button" className="ml-auto shrink-0 rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={toggleFullscreen} aria-label="Полный экран">
           ⛶
@@ -322,7 +328,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           WebkitMaskImage: "linear-gradient(to right, black calc(100% - 32px), transparent 100%)",
         }}
       >
-        <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} compact />
+        <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} compact kitUi={kitUi} />
       </div>
       {chartSplitDepth && pair ? (
         <>
@@ -383,6 +389,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
             chartInd={chartInd}
             onChartIndChange={setChartInd}
             hideIndToggles
+            kitUi={kitUi}
           />
         </div>
       </div>

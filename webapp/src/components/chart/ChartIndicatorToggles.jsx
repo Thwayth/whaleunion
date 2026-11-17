@@ -50,7 +50,7 @@ export function saveChartInd(ind) {
   }
 }
 
-export default function ChartIndicatorToggles({ ind, onChange, compact = false }) {
+export default function ChartIndicatorToggles({ ind, onChange, compact = false, kitUi = false }) {
   const toggle = (id) => {
     haptic("light");
     onChange((prev) => {
@@ -62,7 +62,7 @@ export default function ChartIndicatorToggles({ ind, onChange, compact = false }
 
   return (
     <div
-      className="flex flex-nowrap gap-1 overflow-x-auto scrollbar-none"
+      className={kitUi ? "flex flex-nowrap gap-1 overflow-x-auto scrollbar-none px-3" : "flex flex-nowrap gap-1 overflow-x-auto scrollbar-none"}
       style={{ WebkitOverflowScrolling: "touch" }}
     >
       {CHIPS.map((c) => (
@@ -70,12 +70,20 @@ export default function ChartIndicatorToggles({ ind, onChange, compact = false }
           key={c.id}
           type="button"
           onClick={() => toggle(c.id)}
-          className="shrink-0 rounded px-2 py-0.5 text-[9px] font-semibold"
-          style={{
-            background: ind[c.id] ? "rgba(59, 130, 246, 0.18)" : TERMINAL.chip,
-            color: ind[c.id] ? c.color : TERMINAL.muted,
-            border: ind[c.id] ? `1px solid ${c.color}55` : "1px solid transparent",
-          }}
+          className={
+            kitUi
+              ? `chip shrink-0 t11${ind[c.id] ? " ac" : " line"}`
+              : "shrink-0 rounded px-2 py-0.5 text-[9px] font-semibold"
+          }
+          style={
+            kitUi
+              ? undefined
+              : {
+                  background: ind[c.id] ? "rgba(59, 130, 246, 0.18)" : TERMINAL.chip,
+                  color: ind[c.id] ? c.color : TERMINAL.muted,
+                  border: ind[c.id] ? `1px solid ${c.color}55` : "1px solid transparent",
+                }
+          }
         >
           {c.label}
         </button>
