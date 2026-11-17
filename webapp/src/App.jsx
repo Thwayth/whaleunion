@@ -369,11 +369,11 @@ function Shell() {
               onDone={closeOnboarding}
             />
           ) : null}
-          {tabGuideId && !web ? <TabGuide id={tabGuideId} /> : null}
-          {!screen && TIP_COPY[tab] ? (
+          {tabGuideId && !web && !onboarding?.open ? <TabGuide id={tabGuideId} /> : null}
+          {!screen && !onboarding?.open && TIP_COPY[tab] ? (
             <ScreenTip id={tab} title={TIP_COPY[tab].title} body={TIP_COPY[tab].body} />
           ) : null}
-          {!screen && !web ? (
+          {!screen && !web && !onboarding?.open ? (
             <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
           ) : null}
           <Toast message={toast} raised={!screen} />

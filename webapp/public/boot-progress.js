@@ -115,6 +115,7 @@
       return;
     }
     boot.classList.add("wu-boot--out");
+    boot.style.pointerEvents = "none";
     window.setTimeout(function () {
       boot.remove();
       var root = el("root");

@@ -360,7 +360,7 @@ input[type="checkbox"]{accent-color:var(--ac)}
 .f-acs{fill:var(--ac-soft)} .f-dns{fill:var(--dn-soft)}
 .draw.f-acs{animation:ob-draw 5s ease-in-out infinite,ob-fadefill 5s ease-in-out infinite}
 .ob-slide{display:none} .ob-slide.active{display:flex}
-.ob-carousel{touch-action:pan-y;user-select:none;-webkit-user-select:none;position:relative}
+.ob-carousel{touch-action:manipulation;user-select:none;-webkit-user-select:none;position:relative}
 .ob-bars.paused i.cur span{animation-play-state:paused}
 .ob-bars i.cur span{display:block;height:100%;width:0;background:var(--ac);border-radius:3px;animation:ob-bar-fill 8s linear forwards}
 @keyframes ob-bar-fill{to{width:100%}}

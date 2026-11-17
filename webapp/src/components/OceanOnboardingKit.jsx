@@ -29,14 +29,16 @@ function Bubbles() {
   ));
 }
 
-function ObBars({ i, paused }) {
+function ObBars({ i, paused, fillPct = 0 }) {
   return (
     <div className={`ob-bars${paused ? " paused" : ""}`} aria-hidden="true">
       {Array.from({ length: N }, (_, k) => {
         const cls = k < i ? "done" : k === i ? "cur" : "";
         return (
           <i key={k} className={cls}>
-            {k === i ? <span key={`bar-${i}`} /> : null}
+            {k === i ? (
+              <span key={`bar-${i}`} style={{ width: `${Math.min(100, Math.max(0, fillPct))}%`, animation: "none" }} />
+            ) : null}
           </i>
         );
       })}
@@ -230,9 +232,11 @@ export default function OceanOnboardingKit({
   const [slideAnim, setSlideAnim] = useState("");
   const [exiting, setExiting] = useState(false);
   const [barPaused, setBarPaused] = useState(false);
+  const [barFillPct, setBarFillPct] = useState(0);
   const [busy, setBusy] = useState(false);
   const carouselRef = useRef(null);
   const ptr = useRef(null);
+  const touchRef = useRef(null);
   const holdTimer = useRef(null);
   const slide = ONBOARDING_SLIDES[step];
   const last = step >= N - 1;
@@ -253,6 +257,20 @@ export default function OceanOnboardingKit({
       logOnboardingEvent("onboarding_step_viewed", { step: initialStep, slideId: ONBOARDING_SLIDES[initialStep]?.id });
     }
   }, [initialStep, mode, preview]);
+
+  useEffect(() => {
+    if (reduceMotion || barPaused) return undefined;
+    setBarFillPct(0);
+    const t0 = performance.now();
+    let frame = 0;
+    const tick = () => {
+      const p = Math.min(100, ((performance.now() - t0) / 8000) * 100);
+      setBarFillPct(p);
+      if (p < 100) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [step, barPaused, reduceMotion]);
 
   const finishCore = useCallback(
     async (skipped) => {
@@ -331,8 +349,8 @@ export default function OceanOnboardingKit({
   }, [busy, goTo, step]);
 
   const onPointerDown = (e) => {
-    if (busy || preview) return;
-    if (e.button !== 0) return;
+    if (busy) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     const el = carouselRef.current;
     if (!el) return;
     ptr.current = {
@@ -343,7 +361,11 @@ export default function OceanOnboardingKit({
       holding: false,
     };
     setBarPaused(false);
-    el.setPointerCapture(e.pointerId);
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* iOS WebView */
+    }
     holdTimer.current = window.setTimeout(() => {
       if (ptr.current) {
         ptr.current.holding = true;
@@ -402,6 +424,33 @@ export default function OceanOnboardingKit({
     setBarPaused(false);
   };
 
+  const onTouchStart = (e) => {
+    if (busy) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    touchRef.current = { x0: t.clientX, y0: t.clientY, t0: performance.now() };
+    setBarPaused(false);
+  };
+
+  const onTouchEnd = (e) => {
+    const p = touchRef.current;
+    touchRef.current = null;
+    if (!p || busy) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - p.x0;
+    const dy = t.clientY - p.y0;
+    const w = carouselRef.current?.offsetWidth || 320;
+    if (Math.abs(dx) < 32 || Math.abs(dx) < Math.abs(dy)) {
+      const x = t.clientX - (carouselRef.current?.getBoundingClientRect().left || 0);
+      if (x < w / 3) goPrev();
+      else goNext();
+      return;
+    }
+    if (dx < 0 && step < N - 1) goTo(step + 1, 1);
+    else if (dx > 0 && step > 0) goTo(step - 1, -1);
+  };
+
   if (mode === "guide") {
     return (
       <div
@@ -431,11 +480,11 @@ export default function OceanOnboardingKit({
 
   return (
     <div
-      className="fixed inset-0 z-[95] bg-[var(--bg)] text-[var(--tx)]"
-      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+      className="fixed inset-0 z-[120] bg-[var(--bg)] text-[var(--tx)]"
+      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)", touchAction: "pan-y" }}
     >
       <div className={`onb${exiting ? " ob-shell-exit" : ""}`}>
-        <ObBars i={step} paused={barPaused} />
+        <ObBars i={step} paused={barPaused} fillPct={barFillPct} />
         <div className="ob-top">
           <span className="ob-kicker">Ваш личный океан</span>
           <button type="button" className="ob-skip" disabled={busy} onClick={() => leaveOnboarding(true)}>
@@ -445,11 +494,13 @@ export default function OceanOnboardingKit({
         <div
           ref={carouselRef}
           className={`ob-carousel ob-slide active ob-slide-pane${slideAnim ? ` ${slideAnim}` : ""}`}
-          style={{ flexDirection: "column", gap: 14, ...paneStyle }}
+          style={{ flexDirection: "column", gap: 14, touchAction: "manipulation", ...paneStyle }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
         >
           <div className={`ob-stage${exiting && step === 0 ? " ob-whale-exit" : ""}`}>
             {Bubbles()}
