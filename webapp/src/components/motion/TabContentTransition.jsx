@@ -1,4 +1,4 @@
-/** Обёртка вкладки: без transform на корне (не ломает position:fixed). */
+/** Обёртка вкладки: без transform на корне (не ломает position:fixed). Неактивные вкладки не в DOM — переключение unmount в App.jsx (ветка tab→content). */
 export default function TabContentTransition({ activeKey, children, className = "", fill = false, quiet = false }) {
   const cls = [
     "tab-pane-root",

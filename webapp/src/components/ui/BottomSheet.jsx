@@ -4,6 +4,7 @@ import { isTelegram } from "../../lib/telegram";
 import { useTelegramBackButton } from "../../hooks/useTelegramBackButton.js";
 import { SheetKeyboardContext } from "../../context/SheetKeyboardContext.jsx";
 import { ensureSheetPortalRoot } from "../../lib/sheetPortalRoot.js";
+import { getAppScrollEl } from "../../lib/scrollChrome.js";
 
 function readVisualViewport() {
   const vv = typeof window !== "undefined" ? window.visualViewport : null;
@@ -62,6 +63,17 @@ export default function BottomSheet({
 
   useEffect(() => {
     if (!open || !visible) return undefined;
+    const main = getAppScrollEl();
+    if (main) {
+      scrollYRef.current = main.scrollTop;
+      const prevOverflow = main.style.overflow;
+      main.style.overflow = "hidden";
+      requestAnimationFrame(() => requestAnimationFrame(() => setEntered(true)));
+      return () => {
+        main.style.overflow = prevOverflow;
+        main.scrollTop = scrollYRef.current;
+      };
+    }
     scrollYRef.current = window.scrollY;
     const prevOverflow = document.body.style.overflow;
     const prevPos = document.body.style.position;
