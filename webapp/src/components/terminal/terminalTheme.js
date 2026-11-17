@@ -85,7 +85,7 @@ export const TERMINAL = new Proxy(
   },
 );
 
-export const CHART_HEIGHT_VH = 50;
+export const CHART_HEIGHT_VH = 44;
 
 export const terminalBorderStyle = { borderColor: "var(--bd)" };
 

@@ -605,7 +605,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
           <span className={kitUi ? "num b t16" : undefined} style={kitUi ? { color: "var(--tx)" } : undefined}>
             Плечо {lev}×
           </span>
-          <span className={kitUi ? "mu" : undefined}>Max {levCap}×</span>
+          <span className={kitUi ? "mu" : undefined}>Макс. {levCap}×</span>
         </div>
         {bracketHint ? <p className={`mb-1 ${kitUi ? "lbl t11" : "text-[10px] text-amber-300/95"}`}>{bracketHint}</p> : null}
         <input
@@ -643,17 +643,6 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
             </button>
           ))}
         </div>
-        {levCap > 1 && (
-          <button
-            type="button"
-            onClick={() => applyLeverage(levCap)}
-            className={`mt-1 rounded border px-2 py-1 text-[9px] font-semibold ${
-              lev === levCap ? "border-amber-400/50 bg-amber-500/10 text-amber-200/90" : "border-line/50 bg-ink text-slate-500"
-            }`}
-          >
-            Max {levCap}×
-          </button>
-        )}
         {(lev > 50 || lev > 100) && liqMovePct != null && (
           <p className="mt-1 text-[9px] leading-snug text-amber-400/95">
             Высокое плечо: ликвидация при движении цены ≈ {liqMovePct.toFixed(2).replace(".", ",")}%
