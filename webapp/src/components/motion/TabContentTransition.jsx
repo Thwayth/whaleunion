@@ -1,4 +1,4 @@
-/** Обёртка вкладки: контент всегда opacity 1, лёгкий сдвиг только при motion. */
+/** Обёртка вкладки: без transform на корне (не ломает position:fixed). */
 export default function TabContentTransition({ activeKey, children, className = "", fill = false, quiet = false }) {
   const cls = [
     "tab-pane-root",
@@ -8,9 +8,10 @@ export default function TabContentTransition({ activeKey, children, className = 
   ]
     .filter(Boolean)
     .join(" ");
+  const innerCls = ["tab-pane-motion", fill ? "tab-pane-fill-inner" : ""].filter(Boolean).join(" ");
   return (
-    <div className={cls} data-app-scroll={fill ? undefined : "main"} data-tab={activeKey}>
-      {children}
+    <div className={cls} data-tab={activeKey}>
+      <div className={innerCls}>{children}</div>
     </div>
   );
 }

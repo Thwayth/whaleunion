@@ -3,9 +3,14 @@
 @import "./app.css";
 @import "./terminal-kit.css";
 
-/* React shell: нижняя навигация фиксирована в колонке max-w-md */
-.app {
-  min-height: 100dvh;
+/* React shell — высота и скролл в app.css (.app.ui-v2, .app-shell-scroll) */
+
+html.ui-v2,
+html.ui-v2 body,
+html.ui-v2 #root {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
 }
 .app .nav {
   position: fixed;

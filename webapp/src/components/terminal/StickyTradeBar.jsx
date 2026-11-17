@@ -4,6 +4,7 @@ import { positionPnl } from "../../paper/services";
 import { haptic } from "../../lib/telegram";
 import { t } from "../../i18n";
 import { TAB_BAR_TRANSITION_MS, TRADE_BAR_HEIGHT } from "../../hooks/useTradeTabBar";
+import ChromePortal from "../ChromePortal";
 
 const UP = "#1FC77E";
 const DOWN = "#F0475A";
@@ -89,36 +90,34 @@ export default function StickyTradeBar({
     );
   })() : null;
 
-  if (kitUi) {
-    return (
-      <div
-        className="trade-bar fixed inset-x-0 z-[45] mx-auto max-w-md"
-        style={{
-          bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
-          minHeight: TRADE_BAR_HEIGHT,
-          transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
-        }}
-      >
-        {posLine}
-        <button type="button" className="btn btn-long" disabled={!priceReady} onClick={() => { if (!priceReady) return; haptic("medium"); onLong(); }}>
-          <span className="t16">{t("long")}</span>
-          <BestPrice side="long" price={bestAsk} step={step} loading={!priceReady} />
-        </button>
-        <button type="button" className="btn btn-short" disabled={!priceReady} onClick={() => { if (!priceReady) return; haptic("medium"); onShort(); }}>
-          <span className="t16">{t("short")}</span>
-          <BestPrice side="short" price={bestBid} step={step} loading={!priceReady} />
-        </button>
-      </div>
-    );
-  }
-
-  return (
+  const bar = kitUi ? (
     <div
-      className="fixed inset-x-0 z-[45] mx-auto max-w-md px-3 pt-2"
+      className="trade-bar trade-bar-fixed inset-x-0 z-[45] mx-auto max-w-md"
       style={{
         bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
         minHeight: TRADE_BAR_HEIGHT,
         transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
+        position: "fixed",
+      }}
+    >
+      {posLine}
+      <button type="button" className="btn btn-long" disabled={!priceReady} onClick={() => { if (!priceReady) return; haptic("medium"); onLong(); }}>
+        <span className="t16">{t("long")}</span>
+        <BestPrice side="long" price={bestAsk} step={step} loading={!priceReady} />
+      </button>
+      <button type="button" className="btn btn-short" disabled={!priceReady} onClick={() => { if (!priceReady) return; haptic("medium"); onShort(); }}>
+        <span className="t16">{t("short")}</span>
+        <BestPrice side="short" price={bestBid} step={step} loading={!priceReady} />
+      </button>
+    </div>
+  ) : (
+    <div
+      className="inset-x-0 z-[45] mx-auto max-w-md px-3 pt-2"
+      style={{
+        bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
+        minHeight: TRADE_BAR_HEIGHT,
+        transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
+        position: "fixed",
       }}
     >
       <div
@@ -133,4 +132,6 @@ export default function StickyTradeBar({
       </div>
     </div>
   );
+
+  return <ChromePortal>{bar}</ChromePortal>;
 }

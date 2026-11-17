@@ -2,10 +2,26 @@
 
 const scrollPositions = new Map();
 
+export function getAppScrollEl() {
+  if (typeof document === "undefined") return null;
+  return document.querySelector('[data-app-scroll="main"]');
+}
+
+function readMainScrollTop() {
+  const main = getAppScrollEl();
+  if (main) return main.scrollTop;
+  return window.scrollY || document.documentElement.scrollTop || 0;
+}
+
+function writeMainScrollTop(y) {
+  const main = getAppScrollEl();
+  if (main) main.scrollTop = y;
+  else window.scrollTo(0, y);
+}
+
 export function rememberScroll(key) {
   if (!key) return;
-  const y = window.scrollY || document.documentElement.scrollTop || 0;
-  scrollPositions.set(key, y);
+  scrollPositions.set(key, readMainScrollTop());
   document.querySelectorAll("[data-app-scroll]").forEach((el) => {
     scrollPositions.set(`${key}:${el.dataset.appScroll || "main"}`, el.scrollTop);
   });
@@ -15,7 +31,7 @@ export function restoreScroll(key) {
   if (!key) return;
   const y = scrollPositions.get(key) ?? 0;
   requestAnimationFrame(() => {
-    window.scrollTo(0, y);
+    writeMainScrollTop(y);
     document.querySelectorAll("[data-app-scroll]").forEach((el) => {
       const k = `${key}:${el.dataset.appScroll || "main"}`;
       if (scrollPositions.has(k)) el.scrollTop = scrollPositions.get(k);
@@ -25,9 +41,7 @@ export function restoreScroll(key) {
 
 export function scrollAppToTop() {
   requestAnimationFrame(() => {
-    window.scrollTo(0, 0);
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    writeMainScrollTop(0);
     document.querySelectorAll("[data-app-scroll]").forEach((el) => {
       el.scrollTop = 0;
     });

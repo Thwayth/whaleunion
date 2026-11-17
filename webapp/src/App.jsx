@@ -24,6 +24,7 @@ import { rememberScroll, releaseBodyScrollLock, restoreScroll, scrollAppToTop } 
 import { OverlayScreen } from "./components/kit/layout";
 import PressHapticsRoot from "./components/motion/PressHapticsRoot";
 import TabContentTransition from "./components/motion/TabContentTransition";
+import ChromePortal from "./components/ChromePortal";
 import { useTelegramBackButton } from "./hooks/useTelegramBackButton.js";
 import StrategiesScreen from "./screens/StrategiesScreen";
 import AssetsScreen from "./screens/AssetsScreen";
@@ -330,13 +331,15 @@ function Shell() {
           ? "pb-8"
           : "pb-[calc(env(safe-area-inset-bottom)+112px)]";
 
-  const shellClass = tradeDesktop
+  const scrollShellClass = tradeDesktop
     ? `flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-[var(--bg)] ${mainPb}`
-    : desktop
-      ? `mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-x-hidden px-6 pt-4 ${mainPb}`
-      : web
-        ? `mx-auto min-h-0 w-full max-w-md flex-1 overflow-x-hidden px-4 pt-4 ${mainPb}`
-        : `mx-auto min-h-screen w-full max-w-md overflow-x-hidden px-4 pt-4 ${mainPb}`;
+    : [
+        "app-shell-scroll",
+        desktop
+          ? "mx-auto min-h-0 w-full max-w-6xl flex-1 px-6 pt-4"
+          : "mx-auto min-h-0 w-full max-w-md flex-1 px-4 pt-4",
+        mainPb,
+      ].join(" ");
 
   return (
     <TradeChromeContext.Provider value={tradeChrome}>
@@ -344,23 +347,30 @@ function Shell() {
         className={`app ui-v2${tradeDesktop ? " trade-lock" : ""}`}
         data-theme={settings.theme === "mono" ? "mono" : "ocean"}
       >
-      <div className={web ? "flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[var(--bg)]" : undefined}>
-        {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
-        <div className={shellClass || undefined} data-app-scroll={!screen && !tradeDesktop ? "main" : undefined}>
-          {screen ? (
-            <ScreenGuard resetKey={screen} onHome={() => { closeScreen(); goTab("home"); }}>
-              <OverlayScreen exiting={screenExiting}>{content}</OverlayScreen>
-            </ScreenGuard>
-          ) : (
-            <TabContentTransition activeKey={tab} fill={tradeDesktop} quiet={tradeDesktop || web}>
-              <div className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
-                <ScreenGuard resetKey={tab} onHome={() => goTab("home")}>
-                  {content}
-                </ScreenGuard>
-              </div>
-            </TabContentTransition>
-          )}
-
+        <div className={`app-frame flex min-h-0 flex-1 flex-col ${web ? "h-[100dvh]" : ""}`}>
+          {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
+          <div
+            className={scrollShellClass}
+            data-app-scroll={!screen && !tradeDesktop ? "main" : undefined}
+          >
+            {screen ? (
+              <ScreenGuard resetKey={screen} onHome={() => { closeScreen(); goTab("home"); }}>
+                <OverlayScreen exiting={screenExiting}>{content}</OverlayScreen>
+              </ScreenGuard>
+            ) : (
+              <TabContentTransition activeKey={tab} fill={tradeDesktop} quiet={tradeDesktop || web}>
+                <div className={tradeDesktop ? "flex min-h-0 flex-1 flex-col overflow-hidden" : undefined}>
+                  <ScreenGuard resetKey={tab} onHome={() => goTab("home")}>
+                    {content}
+                  </ScreenGuard>
+                </div>
+              </TabContentTransition>
+            )}
+            {tabGuideId && !web && !onboarding?.open ? <TabGuide id={tabGuideId} /> : null}
+            {!screen && !onboarding?.open && TIP_COPY[tab] ? (
+              <ScreenTip id={tab} title={TIP_COPY[tab].title} body={TIP_COPY[tab].body} />
+            ) : null}
+          </div>
           {onboarding?.open ? (
             <OceanOnboardingKit
               mode={onboarding.mode || "carousel"}
@@ -369,16 +379,15 @@ function Shell() {
               onDone={closeOnboarding}
             />
           ) : null}
-          {tabGuideId && !web && !onboarding?.open ? <TabGuide id={tabGuideId} /> : null}
-          {!screen && !onboarding?.open && TIP_COPY[tab] ? (
-            <ScreenTip id={tab} title={TIP_COPY[tab].title} body={TIP_COPY[tab].body} />
-          ) : null}
-          {!screen && !web && !onboarding?.open ? (
-            <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
-          ) : null}
-          <Toast message={toast} raised={!screen} />
         </div>
-      </div>
+        {!screen && !web && !onboarding?.open ? (
+          <ChromePortal>
+            <BottomNav active={tab} onChange={goTab} hidden={tab === "trade" && !tradeChrome.tabBarVisible} />
+          </ChromePortal>
+        ) : null}
+        <ChromePortal>
+          <Toast message={toast} raised={!screen} tab={tab} tradeChrome={tradeChrome} web={web} />
+        </ChromePortal>
       </div>
     </TradeChromeContext.Provider>
   );

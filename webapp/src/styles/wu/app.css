@@ -1,12 +1,18 @@
 /* WhaleUnion — компоненты. Все цвета и радиусы берутся из tokens.css */
 
 .app{position:relative;background:var(--bg);color:var(--tx);font-family:var(--font);font-size:14px;line-height:1.35;
-  -webkit-font-smoothing:antialiased;box-sizing:border-box;overflow-x:hidden;min-height:100dvh}
-.app.ui-v2{overflow-y:auto;-webkit-overflow-scrolling:touch}
-/* Сайт: терминал на весь экран — без внешнего скролла и «плывущего» canvas */
+  -webkit-font-smoothing:antialiased;box-sizing:border-box;overflow-x:hidden}
+.app.ui-v2{display:flex;flex-direction:column;height:100dvh;max-height:100dvh;min-height:0;overflow:hidden}
+.app-frame{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;overflow:hidden}
+.app-shell-scroll{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* Сайт: терминал на весь экран — без внешнего скролла */
 .app.ui-v2.trade-lock{overflow:hidden;height:100dvh;min-height:100dvh;max-height:100dvh}
+.tab-pane-root{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;transform:none!important;filter:none!important}
+.tab-pane-motion{display:flex;flex:1 1 auto;flex-direction:column;min-height:0}
 .tab-pane-fill{display:flex;flex:1 1 auto;flex-direction:column;min-height:0;height:100%;overflow:hidden}
-.tab-pane-quiet,.tab-pane-quiet.tab-pane-root{animation:none!important;transform:none!important;opacity:1!important}
+.tab-pane-fill-inner{flex:1;min-height:0;overflow:hidden}
+.tab-pane-quiet,.tab-pane-quiet.tab-pane-motion{animation:none!important;transform:none!important;opacity:1!important}
+.app.ui-v2 .screen{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
 .app *,.app *::before,.app *::after{box-sizing:border-box}
 /* базовые сбросы через :where — нулевая специфичность, чтобы классы компонентов всегда побеждали */
 .app :where(button,input){font-family:inherit;color:inherit}
@@ -181,6 +187,7 @@ input[type="checkbox"]{accent-color:var(--ac)}
 /* нижняя навигация */
 .nav{position:absolute;left:0;right:0;bottom:0;min-height:82px;padding:8px 8px max(22px, env(safe-area-inset-bottom));background:var(--nav-bg);border-top:1px solid var(--bd);
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;z-index:5;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.app.ui-v2 > .nav,.app.ui-v2 .nav.nav-movable{z-index:50;position:fixed;left:50%;right:auto;width:100%;max-width:480px;bottom:0;transform:translateX(-50%)}
 .nav a,.nav button{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--mu)!important;font-size:11px;font-weight:500!important;background:none;border:0;padding:0;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none}
 .nav .nav-lbl{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15;font-size:11px}
 .nav a span,.nav button span{width:56px;height:30px;border-radius:99px;display:flex;align-items:center;justify-content:center;position:relative;z-index:1;transition:transform 180ms cubic-bezier(.2,.8,.2,1)}
@@ -319,11 +326,11 @@ input[type="checkbox"]{accent-color:var(--ac)}
 .app.ui-v2 .btn:active,.app.ui-v2 .pill:active,.app.ui-v2 .seg button:active,.app.ui-v2 .ib:active,.app.ui-v2 .act:active,.app.ui-v2 .nav button:active,.app.ui-v2 .chip:active,.app.ui-v2 .navrow:active,.app.ui-v2 .li button:active,.app.ui-v2 .side button:active,.app.ui-v2 .lev-presets button:active,.app.ui-v2 .unitsw button:active{
   transform:scale(.97);opacity:.9;transition-duration:80ms}
 .app.ui-v2 .btn:not(:active),.app.ui-v2 .pill:not(:active),.app.ui-v2 .seg button:not(:active),.app.ui-v2 .ib:not(:active),.app.ui-v2 .act:not(:active),.app.ui-v2 .nav button:not(:active){transition-duration:180ms;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
-.tab-pane-root{opacity:1;transform:none}
+.tab-pane-motion{opacity:1}
 @media (prefers-reduced-motion: no-preference){
-  .tab-pane-root:not(.tab-pane-quiet){animation:tab-pane-in 180ms cubic-bezier(.2,.8,.2,1)}
+  .tab-pane-root:not(.tab-pane-quiet) > .tab-pane-motion{animation:tab-pane-in 180ms cubic-bezier(.2,.8,.2,1)}
 }
-@keyframes tab-pane-in{from{transform:translateY(8px)}to{transform:none}}
+@keyframes tab-pane-in{from{opacity:.88}to{opacity:1}}
 .overlay-screen{opacity:1;transform:none}
 @media (prefers-reduced-motion: no-preference){
   .overlay-screen--enter{animation:overlay-in 240ms cubic-bezier(.2,.8,.2,1)}
