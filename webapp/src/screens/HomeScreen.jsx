@@ -79,7 +79,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const chartReady = paper.status === "ready";
   const {
     points: snapshotPoints,
-    change: snapshotChange,
     loading: historyLoading,
     fetching: historyFetching,
     error: historyError,
@@ -98,7 +97,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const usdtBalance = Number(paper.holdings?.USDT) || 0;
   const bot = useBotStatus(usdtBalance);
   const realizedPnl = realizedFromHistory(paper.history, botSessions);
-  const tradePeriodChange = changeForPeriod(
+  const { value: changePeriodValue, pct: changePct } = changeForPeriod(
     paper.history,
     botSessions,
     balancePeriod,
@@ -133,14 +132,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     return mergeHistoryPoints(snap, tradeCurve).points;
   }, [snapshotPoints, tradeCurve]);
   const hasPeriodHistory = snapshotPoints.length >= 2;
-  const changePeriodValue =
-    hasPeriodHistory && snapshotChange && Number.isFinite(snapshotChange.abs)
-      ? snapshotChange.abs
-      : tradePeriodChange.value;
-  const changePct =
-    hasPeriodHistory && snapshotChange && Number.isFinite(snapshotChange.pct)
-      ? snapshotChange.pct
-      : tradePeriodChange.pct;
 
   const botWins = botSessions.filter((s) => Number(s.pnl) > 0).length;
   const botPnlSum = botSessions.reduce((a, s) => a + (Number(s.pnl) || 0), 0);
@@ -335,7 +326,10 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                 ) : (
                   <span className="lbl t12">Пока нет данных за период</span>
                 )}
-                <span className="lbl">за {periodLabel(balancePeriod)}</span>
+                <span className="lbl">
+                  за{"\u00A0"}
+                  {balancePeriod === "all" ? "всё\u00A0время" : periodLabel(balancePeriod)}
+                </span>
               </div>
               {historyError ? (
                 <div className="col gap8" style={{ margin: "2px -4px 0" }}>

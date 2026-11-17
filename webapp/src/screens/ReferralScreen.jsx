@@ -99,7 +99,7 @@ export default function ReferralScreen({ notify, onBack }) {
 
       <section className="card hl col gap12">
         <div className="lbl t13">Твоя ссылка</div>
-        <div className="inset b t13 num" style={{ wordBreak: "break-all" }}>
+        <div className="inset b t13 num ellipsis" title={data.link}>
           {data.link}
         </div>
         <div className="g2" style={{ gap: 8 }}>
