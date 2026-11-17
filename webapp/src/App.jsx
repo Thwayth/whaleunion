@@ -6,7 +6,14 @@ import { TabGuide } from "./components/Onboarding";
 import OceanOnboardingKit from "./components/OceanOnboardingKit.jsx";
 import { fetchMe } from "./lib/onboardingApi.js";
 import { injectImagePreloadLinks, preloadAllOnboardingImages } from "./onboarding/preloadOnboardingImages.js";
-import { bootComplete, bootFinish } from "./lib/bootProgress";
+import { bootComplete, dismissBootWhenPainted } from "./lib/bootProgress";
+import {
+  isOnboardingDoneLocal,
+  loadOnboardingCloud,
+  ONBOARDING_V2_VERSION,
+  pickOnboardingDone,
+  readOnboardingLocal,
+} from "./lib/onboardingStorage";
 import ThemePickScreen from "./screens/ThemePickScreen";
 import { hasThemeChosen } from "./lib/themeStorage";
 import { AUTH_EVENT, getAuthHeader, isAuthenticated, isTelegram } from "./lib/auth";
@@ -80,12 +87,8 @@ function Shell() {
   useLayoutEffect(() => {
     if (bootDismissed.current) return undefined;
     bootDismissed.current = true;
-    bootComplete("profile");
-    bootComplete("ui");
-    const id = requestAnimationFrame(() => {
-      requestAnimationFrame(() => bootFinish());
-    });
-    return () => cancelAnimationFrame(id);
+    dismissBootWhenPainted(1100);
+    return undefined;
   }, []);
 
   useEffect(() => {
@@ -105,20 +108,37 @@ function Shell() {
     if (authorization) {
       startActivityTracker();
       fetch(`${api}/api/me/hello`, { method: "POST", headers: { Authorization: authorization } }).catch(() => {});
-      fetchMe()
-        .then((me) => {
-          const stale = (me.onboardingV2CurrentVersion ?? 0) > (me.onboardingV2Version ?? 0);
-          if (force || shot || !me.onboardingV2Completed || stale) {
+      const localDone = isOnboardingDoneLocal();
+      if (force || shot) {
+        setOnboarding({ open: true, preview: force || shot, mode: "carousel", slide: Number(new URLSearchParams(window.location.search).get("slide") || 0) });
+        return undefined;
+      }
+      if (localDone) return undefined;
+      Promise.all([fetchMe(), loadOnboardingCloud()])
+        .then(([me, cloud]) => {
+          const cur = me.onboardingV2CurrentVersion ?? ONBOARDING_V2_VERSION;
+          const done = pickOnboardingDone(
+            readOnboardingLocal(),
+            cloud,
+            me.onboardingV2Completed,
+            me.onboardingV2Version,
+            cur,
+          );
+          if (done) return;
+          const stale = cur > (me.onboardingV2Version ?? 0);
+          if (!me.onboardingV2Completed || stale) {
             setOnboarding({
               open: true,
-              preview: force || shot,
+              preview: false,
               mode: "carousel",
               slide: Number(new URLSearchParams(window.location.search).get("slide") || 0),
             });
           }
         })
         .catch(() => {
-          if (force || shot) setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
+          if (!isOnboardingDoneLocal()) {
+            setOnboarding({ open: true, preview: false, mode: "carousel", slide: 0 });
+          }
         });
     } else if (force || shot) {
       setOnboarding({ open: true, preview: true, mode: "carousel", slide: 0 });
@@ -347,10 +367,6 @@ function Shell() {
               preview={onboarding.preview}
               initialStep={onboarding.slide ?? 0}
               onDone={closeOnboarding}
-              onStartTrade={() => {
-                closeOnboarding();
-                goTab("trade");
-              }}
             />
           ) : null}
           {tabGuideId && !web ? <TabGuide id={tabGuideId} /> : null}
@@ -400,13 +416,6 @@ function AuthGate({ children }) {
     if (authed) bootComplete("auth");
   }, [authed]);
 
-  useLayoutEffect(() => {
-    if (!isTelegram() && ready && !authed) {
-      bootComplete("auth");
-      bootComplete("profile");
-      bootFinish();
-    }
-  }, [ready, authed]);
 
   if (authTimedOut && isTelegram() && !isAuthenticated()) {
     return <BootError detail="Не удалось получить данные Telegram. Закройте и откройте мини-апп снова." />;
