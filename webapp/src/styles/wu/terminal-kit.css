@@ -315,3 +315,70 @@
 .term-kit .book-kit .group button.on {
   background: var(--s2);
 }
+
+.term-kit .dock-trades {
+  padding: 10px 12px 18px;
+}
+.term-kit .dock-trades .card.tight {
+  margin: 0;
+}
+.term-kit .dock-empty.lbl {
+  padding: 28px 20px 36px;
+  text-align: center;
+  color: var(--mu);
+}
+
+.term-kit .pos-banner {
+  margin: 8px 12px 6px;
+  padding: 12px 14px;
+  gap: 10px;
+}
+.term-kit .pos-banner-acts {
+  flex-wrap: wrap;
+}
+.term-kit .pos-banner-acts .btn {
+  flex: 1 1 calc(50% - 4px);
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.term-kit .order-panel-kit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 10px;
+}
+.term-kit .order-panel-kit .seg.sm {
+  margin-top: 2px;
+}
+.term-kit .order-panel-kit .field {
+  margin-top: 6px;
+}
+.term-kit .order-panel-kit .range {
+  margin-top: 4px;
+}
+.term-kit .order-panel-kit .lev-presets {
+  margin-top: 8px;
+}
+.term-kit .order-panel-kit .input.big input {
+  font-size: 20px;
+  font-weight: 800;
+}
+.term-kit .order-panel-kit .inset {
+  border-radius: var(--rs);
+  padding: 12px 14px;
+}
+.term-kit .order-panel-kit .btn-block {
+  width: 100%;
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 800;
+  border-radius: 14px;
+}
+
+.term-kit .tsheet .panel {
+  padding: 8px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  max-height: min(92vh, 780px);
+  overflow-y: auto;
+}

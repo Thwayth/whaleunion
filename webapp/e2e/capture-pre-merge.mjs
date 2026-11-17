@@ -256,6 +256,12 @@ async function captureTheme(browser, theme) {
   r = await captureShot(page, dir, "08-dock-positions", { textRe: "Позиции|Long|Лонг" });
   if (!r.ok) failures.push(r.file);
 
+  await page.getByRole("button", { name: /История PnL/i }).first().click({ force: true }).catch(() => {});
+  await waitScreenReady(page, { textRe: "LONG|SHORT|Сделок пока нет" });
+  r = await captureShot(page, dir, "08c-dock-trades-pnl", { textRe: "LONG|SHORT|Сделок пока нет" });
+  if (!r.ok) failures.push(r.file);
+  await page.getByRole("button", { name: /Позиции/i }).first().click({ force: true }).catch(() => {});
+
   await page
     .locator("button")
     .filter({ hasText: /^Закрыть$/ })

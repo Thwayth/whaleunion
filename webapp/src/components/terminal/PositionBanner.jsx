@@ -5,11 +5,64 @@ import { positionQty } from "../../lib/perpPosition";
 import { haptic } from "../../lib/telegram";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
-export default function PositionBanner({ position, now, onClose, onTpsl, onReverse, onShare }) {
+export default function PositionBanner({ position, now, onClose, onTpsl, onReverse, onShare, kitUi = false }) {
   if (!position) return null;
   const { pnl, grossPnl, roe, mark } = positionPnl(position, now);
   const long = position.side === "long";
   const qty = positionQty(position);
+  const sym = position.symbol || `${position.base || position.contractBase || "BTC"}USDT`;
+  const base = String(sym).replace(/USDT$/i, "");
+
+  if (kitUi) {
+    return (
+      <article className="card hl pos-banner">
+        <div className="between" style={{ gap: 10, alignItems: "flex-start" }}>
+          <div className="col gap4 grow" style={{ minWidth: 0 }}>
+            <div className="row gap8" style={{ alignItems: "center", flexWrap: "wrap" }}>
+              <span className="b ellipsis t15">
+                {base}
+                <span className="mu" style={{ fontWeight: 600 }}>
+                  USDT
+                </span>
+              </span>
+              <span className={`chip ${long ? "up" : "dn"}`}>
+                {long ? "LONG" : "SHORT"} {position.leverage}×
+              </span>
+            </div>
+            <span className="lbl t11 num">
+              {qty.toFixed(4)} {position.contractBase} · mark {fmtPrice(mark)}
+            </span>
+          </div>
+          <div className="col" style={{ textAlign: "right", flex: "none", gap: 2 }}>
+            <div className={`xb num ${pnl >= 0 ? "up" : "dn"}`}>{signed(pnl)}</div>
+            <div className={`lbl t11 num ${roe >= 0 ? "up" : "dn"}`}>
+              {roe > 0 ? "+" : ""}
+              {roe.toFixed(2)}%
+            </div>
+          </div>
+        </div>
+        <div className="pos-banner-acts row gap6">
+          <button type="button" className="btn btn-sec sm" onClick={() => { haptic("light"); onTpsl?.(); }}>
+            TP/SL
+          </button>
+          <button type="button" className="btn btn-sec sm" onClick={() => { haptic("light"); onReverse?.(); }}>
+            Reverse
+          </button>
+          <button
+            type="button"
+            className="btn btn-sec sm"
+            style={{ color: "var(--dn)", borderColor: "color-mix(in srgb, var(--dn) 45%, var(--bd))" }}
+            onClick={() => { haptic("light"); onClose?.(); }}
+          >
+            Закрыть
+          </button>
+          <button type="button" className="btn btn-sec sm" onClick={() => onShare?.({ position, pnl, grossPnl, roe, mark })}>
+            Поделиться
+          </button>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div

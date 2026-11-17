@@ -444,7 +444,13 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
 
   return (
     <div
-      className={embedded ? "min-w-0 pb-6" : "rounded-md border border-line/50 bg-card p-2.5"}
+      className={
+        embedded
+          ? kitUi
+            ? "order-panel-kit min-w-0 pb-6"
+            : "min-w-0 pb-6"
+          : "rounded-md border border-line/50 bg-card p-2.5"
+      }
       style={
         embedded
           ? undefined

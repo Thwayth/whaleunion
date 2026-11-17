@@ -11,9 +11,22 @@ import { liveUnitPrice } from "../../lib/liveMarks";
 import { fmtUsd } from "../../paper/ui";
 import { Button } from "../ui";
 import BottomSheet from "../ui/BottomSheet";
+import { KitTradeRow } from "../kit/trades";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 
 const CLOSE_PCTS = [25, 50, 75, 100];
+
+function kitTradeFromHistory(h) {
+  return {
+    symbol: h.symbol,
+    side: h.side,
+    leverage: h.leverage,
+    entry: h.entry,
+    exit: h.exit,
+    pnl: sanitizeClosePnl(h),
+    closedAt: h.closedAt || h.timestamp,
+  };
+}
 
 function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, kitUi = false }) {
   const maxQty = positionQty(position);
@@ -677,7 +690,17 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
           ))}
 
         {tab === "trades" &&
-          (tradeHist.length ? (
+          (kitUi ? (
+            tradeHist.length ? (
+              <div className="dock-trades col gap8">
+                {tradeHist.slice(0, 40).map((h) => (
+                  <KitTradeRow key={h.id} t={kitTradeFromHistory(h)} />
+                ))}
+              </div>
+            ) : (
+              <p className="dock-empty lbl t13">Сделок пока нет</p>
+            )
+          ) : tradeHist.length ? (
             tradeHist.slice(0, 40).map((h) => {
               const pnl = sanitizeClosePnl(h);
               const margin = h.margin > 0 ? h.margin : null;

@@ -283,6 +283,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         {openPos ? (
           <PositionBanner
             position={openPos}
+            kitUi={kitUi}
             onClose={() => run("closeFutures", { positionId: openPos.id, pct: 100 }).then((r) => r.ok && notify?.("Позиция закрыта"))}
             onTpsl={() => notify?.("TP/SL — вкладка Позиции или перетащите линию на графике")}
             onReverse={reversePos}
@@ -361,6 +362,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
       {openPos ? (
         <PositionBanner
           position={openPos}
+          kitUi={kitUi}
           onClose={() => run("closeFutures", { positionId: openPos.id, pct: 100 }).then((r) => r.ok && notify?.("Позиция закрыта"))}
           onTpsl={() => notify?.("TP/SL — вкладка Позиции или перетащите линию на графике")}
           onReverse={reversePos}
