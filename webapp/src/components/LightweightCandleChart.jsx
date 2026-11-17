@@ -88,15 +88,57 @@ function chartChip(active) {
   };
 }
 
+const CHART_RIGHT_OFFSET = 4;
+
 function applyLiveDefaults(chart) {
   if (!chart) return;
   try {
     chart.priceScale("right").applyOptions({ autoScale: true });
-    chart.timeScale().applyOptions({ barSpacing: 7, rightOffset: 8, timeVisible: true, secondsVisible: false });
+    chart.timeScale().applyOptions({
+      barSpacing: 7,
+      rightOffset: CHART_RIGHT_OFFSET,
+      timeVisible: true,
+      secondsVisible: false,
+    });
     chart.timeScale().scrollToRealTime();
   } catch {
     /* chart уже уничтожен */
   }
+}
+
+function paneStretchForPx(chartHeight, px = 65) {
+  const h = Math.max(240, chartHeight);
+  return Math.max(0.08, Math.min(0.35, px / h));
+}
+
+function macdValueRange(indPack) {
+  let minV = 0;
+  let maxV = 0;
+  const pull = (arr) => {
+    for (const p of arr ?? []) {
+      const v = Number(p?.value);
+      if (!Number.isFinite(v)) continue;
+      minV = Math.min(minV, v);
+      maxV = Math.max(maxV, v);
+    }
+  };
+  pull(indPack.macdLine);
+  pull(indPack.macdSig);
+  pull(indPack.macdHist);
+  if (maxV === minV) {
+    const pad = Math.max(1e-4, Math.abs(maxV) * 0.2 || 1e-3);
+    return { minValue: minV - pad, maxValue: maxV + pad };
+  }
+  const pad = (maxV - minV) * 0.12;
+  return { minValue: minV - pad, maxValue: maxV + pad };
+}
+
+function macdPriceFormat(indPack) {
+  const { minValue, maxValue } = macdValueRange(indPack);
+  const span = Math.max(Math.abs(maxValue), Math.abs(minValue), 1e-8);
+  const precision = span >= 1 ? 2 : span >= 0.01 ? 4 : 6;
+  const minMove = span >= 1 ? 0.01 : span >= 0.01 ? 0.0001 : 0.000001;
+  return { type: "price", precision, minMove };
 }
 
 function applyMainSeriesPriceLabelOff(series) {
@@ -257,14 +299,13 @@ function LightweightCandleChart({
     const prev = data.length > 1 ? data[data.length - 2] : pt;
     const prevC = Number(prev?.close ?? prev?.value ?? price);
     const up = price >= prevC;
-    const lineColor = TERMINAL.ma14;
     if (lastBarPriceLineRef.current) {
-      lastBarPriceLineRef.current.applyOptions({ price, color: lineColor });
+      lastBarPriceLineRef.current.applyOptions({ price, color: up ? UP : DOWN });
       return;
     }
     lastBarPriceLineRef.current = series.createPriceLine({
       price,
-      color: lineColor,
+      color: up ? UP : DOWN,
       lineWidth: 1,
       lineStyle: LineStyle.Solid,
       axisLabelVisible: true,
@@ -318,20 +359,32 @@ function LightweightCandleChart({
       const bottomInset = (indOn.macd ? 0.12 : 0) + (indOn.rsi ? 0.1 : 0) + (indOn.volMa ? 0.08 : 0.05);
       try {
         chart.priceScale("right").applyOptions({
-          scaleMargins: { top: 0.12, bottom: Math.min(0.42, 0.14 + bottomInset) },
+          scaleMargins: { top: 0.2, bottom: Math.min(0.42, 0.16 + bottomInset) },
         });
       } catch {
         /* ignore */
       }
 
+      const macdPf = macdPriceFormat(indPack);
+      const paneH = paneStretchForPx(height, 65);
+
       if (ind.macd && indPack.macdHist.length) {
         const idx = chart.panes().length;
         chart.addPane(false);
         paneRefs.current.macd = idx;
-        chart.panes()[idx]?.setStretchFactor(0.24);
+        const pane = chart.panes()[idx];
+        pane?.setStretchFactor(paneH);
+        const macdScale = "macd";
+        const mRange = macdValueRange(indPack);
         const hist = chart.addSeries(
           HistogramSeries,
-          { priceFormat: pf, lastValueVisible: false, priceLineVisible: false },
+          {
+            priceScaleId: macdScale,
+            priceFormat: macdPf,
+            lastValueVisible: false,
+            priceLineVisible: false,
+            autoscaleInfoProvider: () => ({ priceRange: mRange }),
+          },
           idx,
         );
         hist.setData(
@@ -340,10 +393,37 @@ function LightweightCandleChart({
             color: p.value >= 0 ? "rgba(56,189,248,0.55)" : "rgba(244,114,182,0.55)",
           })),
         );
-        const ml = chart.addSeries(LineSeries, overlayLineOpts("#38BDF8"), idx);
+        const ml = chart.addSeries(
+          LineSeries,
+          {
+            ...overlayLineOpts("#38BDF8"),
+            priceScaleId: macdScale,
+            priceFormat: macdPf,
+            autoscaleInfoProvider: () => ({ priceRange: mRange }),
+          },
+          idx,
+        );
         ml.setData(indPack.macdLine);
-        const ms = chart.addSeries(LineSeries, overlayLineOpts("#F472B6"), idx);
+        const ms = chart.addSeries(
+          LineSeries,
+          {
+            ...overlayLineOpts("#F472B6"),
+            priceScaleId: macdScale,
+            priceFormat: macdPf,
+            autoscaleInfoProvider: () => ({ priceRange: mRange }),
+          },
+          idx,
+        );
         ms.setData(indPack.macdSig);
+        try {
+          chart.priceScale(macdScale).applyOptions({
+            autoScale: false,
+            scaleMargins: { top: 0.1, bottom: 0.1 },
+            borderVisible: false,
+          });
+        } catch {
+          /* ignore */
+        }
         paneSeriesRef.current.macd = [hist, ml, ms];
       }
 
@@ -351,13 +431,44 @@ function LightweightCandleChart({
         const idx = chart.panes().length;
         chart.addPane(false);
         paneRefs.current.rsi = idx;
-        chart.panes()[idx]?.setStretchFactor(0.2);
-        const rl = chart.addSeries(LineSeries, overlayLineOpts("#34D399", 1.4), idx);
+        const pane = chart.panes()[idx];
+        pane?.setStretchFactor(paneH);
+        const rsiScale = "rsi-14";
+        const rsiRange = { minValue: 0, maxValue: 100 };
+        const rl = chart.addSeries(
+          LineSeries,
+          {
+            ...overlayLineOpts("#34D399", 1.4),
+            priceScaleId: rsiScale,
+            priceFormat: { type: "price", precision: 1, minMove: 0.1 },
+            autoscaleInfoProvider: () => ({ priceRange: rsiRange }),
+          },
+          idx,
+        );
         rl.setData(indPack.rsi);
+        for (const lv of [30, 70]) {
+          rl.createPriceLine({
+            price: lv,
+            color: TERMINAL.axis,
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: false,
+            title: "",
+          });
+        }
+        try {
+          chart.priceScale(rsiScale).applyOptions({
+            autoScale: false,
+            scaleMargins: { top: 0.08, bottom: 0.08 },
+            borderVisible: false,
+          });
+        } catch {
+          /* ignore */
+        }
         paneSeriesRef.current.rsi = [rl];
       }
     },
-    [clearOverlays, indPack, deduped, tfId, tickSize],
+    [clearOverlays, indPack, deduped, tfId, tickSize, height],
   );
 
   const mainSeriesOptions = useCallback(
@@ -442,7 +553,7 @@ function LightweightCandleChart({
 
       const resetPriceScale = () => {
         try {
-          chart.priceScale("right").applyOptions({ autoScale: true, scaleMargins: { top: 0.15, bottom: 0.2 } });
+          chart.priceScale("right").applyOptions({ autoScale: true, scaleMargins: { top: 0.2, bottom: 0.2 } });
           chart.timeScale().fitContent();
           applyLiveDefaults(chart);
         } catch {
@@ -496,6 +607,7 @@ function LightweightCandleChart({
         textColor: TERMINAL.muted,
         fontSize: 11,
         attributionLogo: false,
+        padding: { left: 4, right: 4 },
       },
       grid: {
         vertLines: { color: TERMINAL.axis },
@@ -514,9 +626,9 @@ function LightweightCandleChart({
         pinch: true,
       },
       kineticScroll: { touch: true, mouse: false },
-      rightPriceScale: { autoScale: true, scaleMargins: { top: 0.15, bottom: 0.2 }, borderVisible: true },
+      rightPriceScale: { autoScale: true, scaleMargins: { top: 0.2, bottom: 0.2 }, borderVisible: true },
       timeScale: {
-        rightOffset: 8,
+        rightOffset: CHART_RIGHT_OFFSET,
         barSpacing: 7,
         minBarSpacing: 1,
         fixLeftEdge: false,
@@ -716,6 +828,12 @@ function LightweightCandleChart({
   }, [tfId]);
 
   useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !lwcBars.length) return;
+    requestAnimationFrame(() => applyLiveDefaults(chart));
+  }, [tfId, lwcBars.length]);
+
+  useEffect(() => {
     syncPriceLines(mainSeriesRef.current);
     syncLastBarPriceLine(mainSeriesRef.current);
   }, [levels, userLines, syncPriceLines, syncLastBarPriceLine]);
@@ -788,16 +906,16 @@ function LightweightCandleChart({
                 <>
                   <span className="mu">{timeLabelFromSec(typeof shown.t === "number" ? shown.t : shown.t, tfId)}</span>
                   <span>
-                    O <b>{formatPrice(shown.o, tickSize)}</b>
+                    О <b>{formatPrice(shown.o, tickSize)}</b>
                   </span>
                   <span>
-                    H <b>{formatPrice(shown.h, tickSize)}</b>
+                    М <b>{formatPrice(shown.h, tickSize)}</b>
                   </span>
                   <span>
-                    L <b>{formatPrice(shown.l, tickSize)}</b>
+                    Мин <b>{formatPrice(shown.l, tickSize)}</b>
                   </span>
                   <span>
-                    C <b>{formatPrice(shown.c, tickSize)}</b>
+                    З <b>{formatPrice(shown.c, tickSize)}</b>
                   </span>
                   {shown.v != null ? (
                     <span>
@@ -846,6 +964,20 @@ function LightweightCandleChart({
       ) : null}
 
       <div ref={containerRef} className="w-full" style={{ height: Math.max(240, height), touchAction: "none" }} />
+
+      {kitUi && chartInd?.macd && indPack.macdHist.length ? (
+        <span
+          className="pointer-events-none absolute left-3 z-20 lbl t10 mu"
+          style={{ bottom: chartInd?.rsi && indPack.rsi.length ? 72 : 8 }}
+        >
+          MACD
+        </span>
+      ) : null}
+      {kitUi && chartInd?.rsi && indPack.rsi.length ? (
+        <span className="pointer-events-none absolute bottom-2 left-3 z-20 lbl t10 mu">
+          RSI 14
+        </span>
+      ) : null}
 
       <button
         type="button"
