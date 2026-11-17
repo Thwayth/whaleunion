@@ -148,4 +148,8 @@
       });
     }
   });
+
+  window.setTimeout(function () {
+    if (!dismissed) finish();
+  }, 4000);
 })();
