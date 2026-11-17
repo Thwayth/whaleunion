@@ -17,6 +17,7 @@ export async function fetchBalanceHistory(period = "7d", signal) {
     return {
       points: Array.isArray(data.points) ? data.points : [],
       source: data.source || "snapshots",
+      change: data.change ?? null,
     };
   });
 }

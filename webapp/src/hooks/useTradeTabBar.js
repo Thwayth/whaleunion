@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadHideTradeTabBar, saveHideTradeTabBar } from "../lib/tradeUiPrefs.js";
 
-/** Высоты нижнего chrome (px), без safe-area. */
-export const TAB_NAV_HEIGHT = 56;
+/** Высота нижней nav — дублирует --nav-chrome-height в tokens.css (для px-математики в JS). */
+export const TAB_NAV_HEIGHT = 82;
 export const TRADE_BAR_HEIGHT = 96;
 export const TAB_BAR_TRANSITION_MS = 200;
 

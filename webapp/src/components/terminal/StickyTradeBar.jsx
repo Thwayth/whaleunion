@@ -61,7 +61,7 @@ export default function StickyTradeBar({
   step,
   onLong,
   onShort,
-  bottomOffset = 56,
+  bottomOffset = 0,
   hidden = false,
   openPosition,
   onOpenPositions,
@@ -94,7 +94,9 @@ export default function StickyTradeBar({
     <div
       className="trade-bar trade-bar-fixed inset-x-0 z-[45] mx-auto max-w-md"
       style={{
-        bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
+        bottom: bottomOffset
+          ? `calc(var(--nav-chrome-height) + env(safe-area-inset-bottom))`
+          : `calc(env(safe-area-inset-bottom))`,
         minHeight: TRADE_BAR_HEIGHT,
         transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
         position: "fixed",
@@ -114,7 +116,9 @@ export default function StickyTradeBar({
     <div
       className="inset-x-0 z-[45] mx-auto max-w-md px-3 pt-2"
       style={{
-        bottom: `calc(${bottomOffset}px + env(safe-area-inset-bottom))`,
+        bottom: bottomOffset
+          ? `calc(var(--nav-chrome-height) + env(safe-area-inset-bottom))`
+          : `calc(env(safe-area-inset-bottom))`,
         minHeight: TRADE_BAR_HEIGHT,
         transition: `bottom ${TAB_BAR_TRANSITION_MS}ms ease-out`,
         position: "fixed",

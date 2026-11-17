@@ -8,6 +8,7 @@
   --z-toast: 55;
   --z-sheet: 70;
   --z-tip: 80;
+  --nav-chrome-height: 82px;
 }
 
 [data-theme="ocean"] {

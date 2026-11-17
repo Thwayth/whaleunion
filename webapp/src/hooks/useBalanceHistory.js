@@ -10,7 +10,9 @@ const sessionCache = new Map();
  * История баланса: кэш по периоду, stale-while-revalidate, таймаут 15 с.
  */
 export function useBalanceHistory(period, enabled) {
-  const [points, setPoints] = useState(() => sessionCache.get(period) || []);
+  const cacheKey = (p) => `${p}:data`;
+  const [points, setPoints] = useState(() => sessionCache.get(cacheKey(period))?.points || []);
+  const [periodChange, setPeriodChange] = useState(() => sessionCache.get(cacheKey(period))?.change ?? null);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState(null);
   const abortRef = useRef(null);
@@ -21,9 +23,10 @@ export function useBalanceHistory(period, enabled) {
     (opts = { silent: false }) => {
       if (!enabled) return undefined;
       const p = periodRef.current;
-      const cached = sessionCache.get(p);
-      if (cached?.length && !opts.force) {
-        setPoints(cached);
+      const cached = sessionCache.get(cacheKey(p));
+      if (cached?.points?.length && !opts.force) {
+        setPoints(cached.points);
+        setPeriodChange(cached.change ?? null);
       }
       if (abortRef.current) abortRef.current.abort();
       const ac = new AbortController();
@@ -43,8 +46,9 @@ export function useBalanceHistory(period, enabled) {
         .then((data) => {
           if (ac.signal.aborted) return;
           const next = data.points || [];
-          sessionCache.set(p, next);
+          sessionCache.set(cacheKey(p), { points: next, change: data.change ?? null });
           setPoints(next);
+          setPeriodChange(data.change ?? null);
           setError(null);
         })
         .catch((e) => {
@@ -66,8 +70,11 @@ export function useBalanceHistory(period, enabled) {
   );
 
   useEffect(() => {
-    const cached = sessionCache.get(period);
-    if (cached) setPoints(cached);
+    const cached = sessionCache.get(cacheKey(period));
+    if (cached) {
+      setPoints(cached.points || []);
+      setPeriodChange(cached.change ?? null);
+    }
     else if (enabled) setPoints((prev) => (prev.length ? prev : []));
   }, [period, enabled]);
 
@@ -89,5 +96,5 @@ export function useBalanceHistory(period, enabled) {
 
   const showSkeleton = fetching && !points.length;
 
-  return { points, loading: showSkeleton, fetching, error, retry };
+  return { points, change: periodChange, loading: showSkeleton, fetching, error, retry };
 }

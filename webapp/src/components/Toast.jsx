@@ -1,13 +1,14 @@
-import { TAB_NAV_HEIGHT, TRADE_BAR_HEIGHT } from "../hooks/useTradeTabBar";
+import { TRADE_BAR_HEIGHT } from "../hooks/useTradeTabBar";
 
 /** Всплывающее уведомление внизу экрана. */
 export default function Toast({ message, raised = false, tab, tradeChrome, web }) {
   if (!message) return null;
   const onTrade = tab === "trade" && !web;
-  let navH = 0;
-  if (raised && !web && !(onTrade && !tradeChrome?.tabBarVisible)) navH = TAB_NAV_HEIGHT;
+  const showNav = raised && !web && !(onTrade && !tradeChrome?.tabBarVisible);
   const tradeH = onTrade ? TRADE_BAR_HEIGHT : 0;
-  const bottom = `calc(env(safe-area-inset-bottom) + ${navH + tradeH + 8}px)`;
+  const bottom = showNav
+    ? `calc(env(safe-area-inset-bottom) + var(--nav-chrome-height) + ${tradeH}px + 8px)`
+    : `calc(env(safe-area-inset-bottom) + ${tradeH}px + 8px)`;
   return (
     <div
       key={message.id}

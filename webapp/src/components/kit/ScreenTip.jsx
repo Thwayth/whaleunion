@@ -10,9 +10,6 @@ const KEYS = {
   usdt: "wu-tip-wallet",
 };
 
-/** Высота .nav (min-height), без safe-area. */
-const NAV_CHROME_PX = 82;
-
 function TipSheet({ title, body, onClose }) {
   const [dragY, setDragY] = useState(0);
   const dragRef = useRef(null);
@@ -45,7 +42,7 @@ function TipSheet({ title, body, onClose }) {
       <div
         className="tip-sheet-panel relative w-full max-w-md rounded-t-3xl border-t border-[var(--bd)] bg-[var(--s1)] p-5 shadow-2xl"
         style={{
-          marginBottom: `calc(${NAV_CHROME_PX}px + env(safe-area-inset-bottom) + 8px)`,
+          marginBottom: "calc(var(--nav-chrome-height) + env(safe-area-inset-bottom) + 8px)",
           transform: dragY ? `translateY(${dragY}px)` : undefined,
           transition: dragY ? "none" : "transform 200ms cubic-bezier(.2,.8,.2,1)",
         }}
