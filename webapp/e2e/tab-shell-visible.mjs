@@ -91,6 +91,88 @@ async function wireApi(page) {
   });
 }
 
+async function assertPortalPointerEvents(page) {
+  return page.evaluate(() => {
+    const chrome = document.getElementById("wu-chrome-portal");
+    const sheet = document.getElementById("wu-sheet-portal");
+    const shell = document.querySelector('[data-app-scroll="main"]') || document.querySelector(".app-shell-scroll");
+    if (!chrome || !shell) return { ok: false, reason: "missing chrome or shell" };
+    const chromePe = getComputedStyle(chrome).pointerEvents;
+    const sheetPe = sheet ? getComputedStyle(sheet).pointerEvents : "none";
+    if (chromePe !== "none" || sheetPe !== "none") {
+      return { ok: false, reason: `portal pe chrome=${chromePe} sheet=${sheetPe}` };
+    }
+    const nav = chrome.querySelector(".nav");
+    if (nav && getComputedStyle(nav).pointerEvents === "none") {
+    return { ok: false, reason: "nav should receive pointer events" };
+  }
+    const x = Math.floor(window.innerWidth / 2);
+    const y = Math.floor(window.innerHeight * 0.38);
+    const top = document.elementFromPoint(x, y);
+    if (!top) return { ok: false, reason: "elementFromPoint empty" };
+    const blockedByPortal =
+      top.id === "wu-chrome-portal" ||
+      top.id === "wu-sheet-portal" ||
+      (Boolean(top.closest("#wu-chrome-portal")) &&
+        !top.closest(".nav, .trade-bar, .trade-bar-fixed, .toast-motion"));
+    const inShell = Boolean(top.closest(".app-shell-scroll, .app-frame, .app.ui-v2"));
+    if (blockedByPortal || !inShell) {
+      return { ok: false, reason: "center tap blocked", tag: top.tagName, cls: top.className?.slice?.(0, 80) };
+    }
+    return { ok: true, chromePe, sheetPe };
+  });
+}
+
+async function assertTapThrough(page) {
+  let failed = false;
+  const pe = await assertPortalPointerEvents(page);
+  if (!pe.ok) {
+    console.error("FAIL portal pointer-events:", pe);
+    failed = true;
+  } else {
+    console.log("OK portal pointer-events:", pe);
+  }
+
+  await page.getByRole("button", { name: "Главная", exact: true }).click({ timeout: 15_000 });
+  await waitScreenReady(page, { textRe: /Общий баланс/i, timeout: 25_000 });
+
+  const depositHome = page.locator(".app-shell-scroll button.act.pri").filter({ hasText: "Пополнить" });
+  if (!(await depositHome.isVisible().catch(() => false))) {
+    console.error("FAIL: home Пополнить not visible in shell");
+    failed = true;
+  } else {
+    await depositHome.click({ timeout: 10_000 });
+    await page.waitForTimeout(600);
+    const walletReady = await waitScreenReady(page, { textRe: /USDT|Кошел|Пополнить|Вывести/i, timeout: 20_000 });
+    const onWallet = await page.getByRole("button", { name: "Кошелёк", exact: true }).evaluate((el) => el.classList.contains("on"));
+    if (!walletReady || !onWallet) {
+      console.error("FAIL: home Пополнить tap — wallet not active", { walletReady, onWallet });
+      failed = true;
+    } else {
+      console.log("OK tap: home Пополнить → кошелёк");
+    }
+  }
+
+  await page.getByRole("button", { name: "Торговля", exact: true }).click({ timeout: 15_000 });
+  await waitScreenReady(page, { textRe: /BTCUSDT|Bitcoin|Фьючерсы/i, timeout: 35_000 });
+  await page.waitForTimeout(500);
+
+  const tf1h = page.locator(".tf button, .app-shell-scroll button").filter({ hasText: /^1ч$/ }).first();
+  const tfBefore = await tf1h.getAttribute("class").catch(() => "");
+  await tf1h.click({ timeout: 12_000 });
+  await page.waitForTimeout(400);
+  const tfAfter = await tf1h.getAttribute("class").catch(() => "");
+  const active = tfAfter?.includes("on") || (await tf1h.evaluate((el) => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)"));
+  if (!active) {
+    console.error("FAIL: chart TF 1ч not selected", { tfBefore, tfAfter });
+    failed = true;
+  } else {
+    console.log("OK tap: trade TF 1ч selected");
+  }
+
+  return failed;
+}
+
 async function assertShellContent(page) {
   return page.evaluate(() => {
     const shell = document.querySelector('[data-app-scroll="main"]') || document.querySelector(".app-shell-scroll");
@@ -165,6 +247,9 @@ async function main() {
   await page.waitForTimeout(800);
 
   let failed = false;
+  if (await assertTapThrough(page)) failed = true;
+  await page.getByRole("button", { name: "Главная", exact: true }).click({ timeout: 15_000 }).catch(() => {});
+  await page.waitForTimeout(400);
   for (const tab of TABS) {
     await page.getByRole("button", { name: tab.label, exact: true }).click({ timeout: 20_000 });
     await page.getByRole("button", { name: "Понятно" }).click({ timeout: 800 }).catch(() => {});

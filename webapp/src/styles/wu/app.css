@@ -201,7 +201,9 @@ body.sheet-open #wu-chrome-portal .trade-bar-fixed,
 body.keyboard-open #wu-chrome-portal .nav{display:none!important;pointer-events:none!important}
 #wu-sheet-portal .screen-tip-root{z-index:var(--z-tip)}
 #wu-sheet-portal .tip-sheet-panel{touch-action:pan-y}
+/* Портал — сквозь него; кликабельны только явный chrome и шторки (см. e2e tab-shell-visible). */
 #wu-chrome-portal > *,#wu-sheet-portal > *{pointer-events:auto}
+#wu-chrome-portal .nav,#wu-chrome-portal .trade-bar-fixed,#wu-chrome-portal .trade-bar,#wu-chrome-portal .toast-motion,#wu-sheet-portal [role="dialog"]{pointer-events:auto}
 #wu-chrome-portal .nav,#wu-sheet-portal .nav,.app.ui-v2 > .nav,.app.ui-v2 .nav.nav-movable{z-index:var(--z-chrome);position:fixed;left:50%;right:auto;width:100%;max-width:480px;bottom:0;transform:translateX(-50%)}
 #wu-chrome-portal .trade-bar.trade-bar-fixed{left:50%;right:auto;width:100%;max-width:480px;transform:translateX(-50%);box-sizing:border-box}
 .app-frame,.app-shell-scroll,.tab-pane-root{transform:none!important;filter:none!important}
