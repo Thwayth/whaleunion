@@ -92,7 +92,7 @@ export default function StickyTradeBar({
 
   const bar = kitUi ? (
     <div
-      className="trade-bar trade-bar-fixed inset-x-0 z-[45] mx-auto max-w-md"
+      className="trade-bar trade-bar-fixed"
       style={{
         bottom: bottomOffset
           ? `calc(var(--nav-chrome-height) + env(safe-area-inset-bottom))`
