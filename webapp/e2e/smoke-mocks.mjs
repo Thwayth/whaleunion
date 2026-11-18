@@ -65,7 +65,7 @@ export function apiMocks({ theme = "ocean", consentOk = true } = {}) {
         ],
       },
     },
-    "/api/gateway": { enabled: false, currencies: [] },
+    "/api/gateway": { enabled: false, configured: false, currencies: [] },
     "/api/deposit-address/trc20": { address: "TSmokeDemoWalletAddress0001", network: "trc20" },
     "/api/deposit-address/bep20": { address: "0xSmokeDemoWallet0000000000000001", network: "bep20" },
     "/api/bot/status": { status: "idle", setups: [] },

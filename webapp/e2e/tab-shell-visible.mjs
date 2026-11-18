@@ -74,6 +74,16 @@ async function wireApi(page) {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
       return;
     }
+    const depMatch = path.match(/^\/api\/deposit-address\/([^/]+)$/);
+    if (depMatch) {
+      const net = depMatch[1];
+      const mock = table[`/api/deposit-address/${net}`] || {
+        address: net === "bep20" ? "0xSmokeBep20Wallet000000000001" : "TSmokeDemoWalletAddress0001",
+        network: net,
+      };
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(mock) });
+      return;
+    }
     if (path.includes("mexc") || path.includes("candles") || path.includes("depth") || path.includes("book")) {
       await route.fulfill({
         status: 200,
@@ -212,6 +222,7 @@ async function main() {
   const page = await context.newPage();
   await page.addInitScript({ content: tgInitScript() });
   await page.addInitScript(() => {
+    window.__WU_SHEET_OPEN_LOG__ = true;
     localStorage.setItem("wu-settings-cache", JSON.stringify({ theme: "ocean", haptics: true, hideBalanceOnStart: false }));
     localStorage.setItem("wu-theme", "ocean");
     localStorage.setItem("wu-theme-chosen", "1");
@@ -268,25 +279,105 @@ async function main() {
     } else {
       console.log(`OK tab ${tab.id}:`, check);
     }
+    if (tab.id === "trade") {
+      const bar = page.locator("#wu-chrome-portal .trade-bar.trade-bar-fixed");
+      const box = await bar.boundingBox().catch(() => null);
+      const vw = 390;
+      if (!box || Math.abs(box.width - (vw - 24)) > 3) {
+        console.error("FAIL trade-bar width", { w: box?.width, expect: vw - 24 });
+        failed = true;
+      } else {
+        console.log("OK trade-bar width", box.width);
+      }
+      await page.screenshot({ path: join(shotDir, "trade-bottom.png"), fullPage: false });
+    }
   }
 
-  await page.getByRole("button", { name: "Кошелёк" }).click();
-  await page.waitForTimeout(500);
-  const depositBtn = page.getByRole("button", { name: /Пополнить/i }).first();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Главная", exact: true }).click({ timeout: 12_000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const nav = page.locator('nav[aria-label="Основная навигация"]');
+  await nav.screenshot({ path: join(shotDir, "nav-390.png") });
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.waitForTimeout(300);
+  await nav.screenshot({ path: join(shotDir, "nav-375.png") });
+  const labels = await page.evaluate(() =>
+    [...document.querySelectorAll(".nav .nav-lbl")].map((el) => ({ text: el.textContent?.trim(), w: el.scrollWidth, cw: el.clientWidth })),
+  );
+  for (const lb of labels) {
+    if (!lb.text || lb.w > lb.cw + 1) {
+      console.error("FAIL nav label clip", lb);
+      failed = true;
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Кошелёк", exact: true }).click();
+  await waitScreenReady(page, { textRe: /USDT|Пополнить/i, timeout: 25_000 });
+  const depositBtn = page.getByRole("button", { name: /^Пополнить$/ }).first();
   if (await depositBtn.isVisible().catch(() => false)) {
     await depositBtn.click();
-    await page.waitForTimeout(600);
-    const input = page.locator('input[inputmode="decimal"], input[type="text"]').first();
-    await input.click().catch(() => {});
-    await page.waitForTimeout(400);
-    await page.screenshot({ path: join(shotDir, "sheet-deposit-focus.png"), fullPage: false });
-    const sheetZ = await page.evaluate(() => {
-      const portal = document.getElementById("wu-sheet-portal");
-      return portal ? getComputedStyle(portal).zIndex : null;
+    await page.waitForFunction(
+      () => document.body.classList.contains("sheet-open") && !document.querySelector("#wu-chrome-portal .nav")?.offsetParent,
+      null,
+      { timeout: 8000 },
+    ).catch(() => failed = true);
+    const navHidden = await page.evaluate(() => {
+      const n = document.querySelector("#wu-chrome-portal .nav");
+      if (!n) return true;
+      const st = getComputedStyle(n);
+      return st.display === "none" || st.visibility === "hidden";
     });
-    console.log("deposit sheet z-index portal:", sheetZ);
+    if (!navHidden) {
+      console.error("FAIL: nav visible with deposit sheet");
+      failed = true;
+    } else {
+      console.log("OK deposit sheet: body.sheet-open, nav hidden");
+    }
+    await page.getByRole("tab", { name: "BEP20" }).click();
+    await page.getByRole("tab", { name: "ERC20" }).click();
+    await page.getByRole("tab", { name: "BEP20" }).click();
+    await page.waitForTimeout(700);
+    const bepOk = await page
+      .getByText(/Адрес для пополнения · BNB Smart Chain/)
+      .isVisible()
+      .catch(() => false);
+    const bepHint = await page.getByText(/BNB Smart Chain \(BEP20\)/).isVisible().catch(() => false);
+    if (!bepOk || !bepHint) {
+      console.error("FAIL BEP20 deposit copy mismatch", { bepOk, bepHint });
+      failed = true;
+    }
+    const txid = page.getByPlaceholder(/hash транзакции/i);
+    await txid.click();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: join(shotDir, "sheet-deposit-txid-focus.png"), fullPage: false });
+    await page.locator("#wu-sheet-portal").getByText("Закрыть", { exact: true }).click({ force: true });
+    const closed = await page
+      .waitForFunction(
+        () => !document.body.classList.contains("sheet-open") && !document.querySelector("#wu-sheet-portal .wu-paper-sheet"),
+        null,
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (!closed) {
+      console.error("FAIL: deposit sheet did not close");
+      failed = true;
+    }
+    await page.waitForTimeout(400);
   } else {
-    console.warn("deposit button not found — skip sheet screenshot");
+    console.warn("deposit button not found — skip deposit screenshots");
+    failed = true;
+  }
+
+  const withdrawBtn = page.getByRole("button", { name: /^Вывести$/ }).first();
+  if (await withdrawBtn.isVisible().catch(() => false)) {
+    await withdrawBtn.click();
+    await page.waitForFunction(() => document.body.classList.contains("sheet-open"), null, { timeout: 8000 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(shotDir, "sheet-withdraw.png"), fullPage: false });
+    await page.getByRole("button", { name: "Закрыть" }).click().catch(() => {});
   }
 
   await browser.close();
