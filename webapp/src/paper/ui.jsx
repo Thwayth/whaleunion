@@ -1,9 +1,12 @@
 // UI-примитивы счёта: иконки активов, шторка, экран успеха.
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { IconCheck, IconAlert } from "../components/Icons";
 import { logoCandidates, logoStartIndex, rememberLogoResult } from "../lib/coinLogo";
 import { decimalsOf } from "./services";
+import { ensureSheetPortalRoot } from "../lib/sheetPortalRoot.js";
+import { registerSheetOpen } from "../lib/sheetChromeLock.js";
 
 /** Форматирование количества актива по его точности (без хвостовых нулей). */
 export function fmtAmount(asset, v) {
@@ -103,8 +106,21 @@ export function AssetPicker({ assets, value, onChange, disabledSymbol, balances 
   );
 }
 
-/** Нижняя шторка. */
+/** Нижняя шторка (портал + body.sheet-open для скрытия nav). */
 export function Sheet({ open, onClose, title, children, locked = false }) {
+  const [host, setHost] = useState(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    setHost(ensureSheetPortalRoot());
+    return undefined;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    return registerSheetOpen();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -114,18 +130,19 @@ export function Sheet({ open, onClose, title, children, locked = false }) {
     };
   }, [open]);
 
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
+  if (!open || !host) return null;
+
+  const sheet = (
+    <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: "var(--z-sheet)" }} role="dialog" aria-modal="true" aria-label={title}>
       <button
         type="button"
         aria-label="Закрыть"
         onClick={locked ? undefined : onClose}
         className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-[fade-up_0.2s_ease-out_both]"
       />
-      <div className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[90vh] max-w-md flex-col rounded-t-3xl border-t border-[var(--bd)] bg-[var(--s1)] pb-[calc(env(safe-area-inset-bottom)+12px)] animate-sheet-in">
+      <div className="wu-paper-sheet relative mx-auto flex w-full min-h-0 max-w-md flex-col rounded-t-3xl border-t border-[var(--bd)] bg-[var(--s1)] animate-sheet-in">
         <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-700" />
-        <div className="flex items-center justify-between px-4 pb-2 pt-3">
+        <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-3">
           <h2 className="text-[17px] font-semibold text-white">{title}</h2>
           {!locked && (
             <button type="button" onClick={onClose} className="text-sm font-medium text-slate-400 hover:text-white">
@@ -133,10 +150,12 @@ export function Sheet({ open, onClose, title, children, locked = false }) {
             </button>
           )}
         </div>
-        <div className="flex-1 space-y-3.5 overflow-y-auto px-4 pb-2">{children}</div>
+        <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-0">{children}</div>
       </div>
     </div>
   );
+
+  return createPortal(sheet, host);
 }
 
 export function SuccessView({ title, lines = [], onDone, doneLabel = "Готово" }) {

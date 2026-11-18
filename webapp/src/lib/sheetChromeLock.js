@@ -4,7 +4,12 @@ let openCount = 0;
 
 function syncBody() {
   if (typeof document === "undefined") return;
-  document.body.classList.toggle("sheet-open", openCount > 0);
+  const on = openCount > 0;
+  document.body.classList.toggle("sheet-open", on);
+  document.documentElement.classList.toggle("sheet-open", on);
+  if (typeof window !== "undefined" && window.__WU_SHEET_OPEN_LOG__) {
+    console.info("[wu] sheet-open", on, { openCount });
+  }
 }
 
 /** Вызвать в useEffect при open; cleanup при закрытии. */
