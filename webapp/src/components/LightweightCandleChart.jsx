@@ -974,7 +974,10 @@ function LightweightCandleChart({
         </span>
       ) : null}
       {kitUi && chartInd?.rsi && indPack.rsi.length ? (
-        <span className="pointer-events-none absolute left-3 z-20 lbl t10 mu" style={{ top: "calc(100% - 68px)" }}>
+        <span
+          className="pointer-events-none absolute left-1 z-30 rounded px-1 py-0.5 text-[10px] font-medium leading-none text-[var(--mu)]"
+          style={{ top: "calc(100% - 74px)", background: "var(--bg)" }}
+        >
           RSI 14
         </span>
       ) : null}
