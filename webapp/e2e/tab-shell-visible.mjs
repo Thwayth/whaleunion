@@ -280,15 +280,20 @@ async function main() {
       console.log(`OK tab ${tab.id}:`, check);
     }
     if (tab.id === "trade") {
-      const bar = page.locator("#wu-chrome-portal .trade-bar.trade-bar-fixed");
-      const box = await bar.boundingBox().catch(() => null);
-      const vw = 390;
-      if (!box || Math.abs(box.width - (vw - 24)) > 3) {
-        console.error("FAIL trade-bar width", { w: box?.width, expect: vw - 24 });
-        failed = true;
-      } else {
-        console.log("OK trade-bar width", box.width);
+      for (const vw of [375, 390, 430]) {
+        await page.setViewportSize({ width: vw, height: 844 });
+        await page.waitForTimeout(250);
+        const bar = page.locator("#wu-chrome-portal .trade-bar.trade-bar-fixed");
+        const box = await bar.boundingBox().catch(() => null);
+        const expectW = vw - 24;
+        if (!box || Math.abs(box.width - expectW) > 3) {
+          console.error(`FAIL trade-bar width @${vw}`, { w: box?.width, expect: expectW });
+          failed = true;
+        } else {
+          console.log(`OK trade-bar width @${vw}:`, box.width);
+        }
       }
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.screenshot({ path: join(shotDir, "trade-bottom.png"), fullPage: false });
     }
   }
