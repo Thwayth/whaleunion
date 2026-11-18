@@ -11,6 +11,7 @@ import { liveUnitPrice } from "../../lib/liveMarks";
 import { fmtUsd } from "../../paper/ui";
 import { Button } from "../ui";
 import BottomSheet from "../ui/BottomSheet";
+import { useSheetChromeLock } from "../../hooks/useSheetChromeLock.js";
 import { KitTradeRow } from "../kit/trades";
 import { IconLayers } from "../Icons";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
@@ -30,6 +31,7 @@ function kitTradeFromHistory(h) {
 }
 
 function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, kitUi = false }) {
+  useSheetChromeLock(!kitUi);
   const maxQty = positionQty(position);
   const mark = markPrice > 0 ? markPrice : positionPnl(position).mark;
   const [pct, setPct] = useState(100);

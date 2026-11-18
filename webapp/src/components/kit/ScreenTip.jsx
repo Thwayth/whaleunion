@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ensureSheetPortalRoot } from "../../lib/sheetPortalRoot";
+import { registerSheetOpen } from "../../lib/sheetChromeLock.js";
 
 const KEYS = {
   home: "wu-tip-home",
@@ -75,6 +76,11 @@ export function ScreenTip({ id, title, body, onDismiss }) {
     if (!open) return undefined;
     setHost(ensureSheetPortalRoot());
     return undefined;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    return registerSheetOpen();
   }, [open]);
 
   if (!open || !host) return null;

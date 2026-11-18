@@ -1,7 +1,14 @@
+import { useEffect } from "react";
 import { LISTING_TIERS } from "../lib/listingRate";
+import { registerSheetOpen } from "../lib/sheetChromeLock.js";
 
 /** Полноэкраннаое описание. Открывается с «Подробнее» и «Условия начисления». */
 export default function ListingInfoSheet({ open, onClose, rate }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    return registerSheetOpen();
+  }, [open]);
+
   if (!open) return null;
 
   return (

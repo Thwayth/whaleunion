@@ -11,6 +11,7 @@ import { BuySheet, SwapSheet } from "../paper/sheets";
 import { closedTradesFromHistory } from "../lib/tradeHistory";
 import { AssetIcon, PaperStatusNotice, fmtAmount, fmtUsd } from "../paper/ui";
 import { PAPER_ASSETS } from "../paper/services";
+import BottomSheet from "../components/ui/BottomSheet";
 
 function QuickAct({ label, children, onClick, primary }) {
   return (
@@ -22,42 +23,38 @@ function QuickAct({ label, children, onClick, primary }) {
 }
 
 function CoinSheet({ row, onClose, onBuy, onSell, onConvert }) {
-  if (!row) return null;
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
-      <button type="button" aria-label="Закрыть" className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-3xl border-t border-line bg-[#0F172A] px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-        <div className="mx-auto h-1 w-10 rounded-full bg-slate-700" />
-        <div className="mt-4 flex items-center gap-3">
-          <AssetIcon symbol={row.symbol} />
-          <div className="min-w-0 flex-1">
-            <div className="text-[17px] font-semibold text-white">{row.symbol}</div>
-            <div className="text-xs text-slate-500">{row.name}</div>
+    <BottomSheet open={!!row} onClose={onClose} kitUi title={row?.symbol ?? ""}>
+      {row ? (
+        <>
+          <div className="flex items-center gap-3 pb-2">
+            <AssetIcon symbol={row.symbol} />
+            <div className="min-w-0 flex-1">
+              <div className="text-[17px] font-semibold text-white">{row.symbol}</div>
+              <div className="text-xs text-slate-500">{row.name}</div>
+            </div>
           </div>
-          <button type="button" className="text-sm text-slate-400" onClick={onClose}>
-            Закрыть
-          </button>
-        </div>
-        <div className="mt-4 rounded-2xl border border-line bg-card px-4 py-3">
-          <div className="text-[11px] text-slate-500">На споте</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums text-white">
-            {fmtAmount(row.symbol, row.amount)} <span className="text-base text-slate-500">{row.symbol}</span>
+          <div className="rounded-2xl border border-line bg-card px-4 py-3">
+            <div className="text-[11px] text-slate-500">На споте</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums text-white">
+              {fmtAmount(row.symbol, row.amount)} <span className="text-base text-slate-500">{row.symbol}</span>
+            </div>
+            <div className="mt-1 text-sm text-slate-400">{row.value != null ? `≈ ${fmtUsd(row.value)} USDT` : "нет цены"}</div>
           </div>
-          <div className="mt-1 text-sm text-slate-400">{row.value != null ? `≈ ${fmtUsd(row.value)} USDT` : "нет цены"}</div>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <button type="button" className="rounded-2xl bg-up py-3 text-sm font-semibold text-ink" onClick={onBuy}>
-            Купить
-          </button>
-          <button type="button" className="rounded-2xl bg-down py-3 text-sm font-semibold text-white" onClick={onSell}>
-            Продать
-          </button>
-          <button type="button" className="rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-white" onClick={onConvert}>
-            Конверт.
-          </button>
-        </div>
-      </div>
-    </div>
+          <div className="grid grid-cols-3 gap-2 pt-3">
+            <button type="button" className="rounded-2xl bg-up py-3 text-sm font-semibold text-ink" onClick={onBuy}>
+              Купить
+            </button>
+            <button type="button" className="rounded-2xl bg-down py-3 text-sm font-semibold text-white" onClick={onSell}>
+              Продать
+            </button>
+            <button type="button" className="rounded-2xl border border-line bg-card py-3 text-sm font-semibold text-white" onClick={onConvert}>
+              Конверт.
+            </button>
+          </div>
+        </>
+      ) : null}
+    </BottomSheet>
   );
 }
 

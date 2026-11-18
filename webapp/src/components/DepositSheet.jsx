@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSheetChromeLock } from "../hooks/useSheetChromeLock.js";
 import QRCode from "qrcode";
 import { DEPOSIT_NETWORKS, FALLBACK_DEPOSIT_ADDRESSES } from "../lib/depositWallets";
 import { walletApi } from "../lib/walletApi";
@@ -30,6 +31,7 @@ function fallback(value, tg) {
 }
 
 export default function DepositSheet({ open, onClose, onPaid }) {
+  useSheetChromeLock(open);
   const [net, setNet] = useState(DEPOSIT_NETWORKS[0].id);
   const [qr, setQr] = useState("");
   const [showQr, setShowQr] = useState(false);

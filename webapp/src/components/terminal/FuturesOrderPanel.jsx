@@ -23,6 +23,7 @@ import { formatQty } from "../../lib/numberFormat";
 import { formatLimitPriceInput } from "../../lib/priceBand.js";
 import { validateFuturesOrder, primaryOrderError, limitWouldTakeLiquidity } from "../../lib/validateFuturesOrder.js";
 import { useSheetKeyboardInset } from "../../context/SheetKeyboardContext.jsx";
+import { useSheetChromeLock } from "../../hooks/useSheetChromeLock.js";
 import { IconAlert } from "../Icons";
 import { Button, Field, Segmented } from "../ui";
 import { closingSideForPosition, findOpenPosition, positionQty } from "../../lib/perpPosition";
@@ -123,6 +124,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [skipConfirmOnce, setSkipConfirmOnce] = useState(false);
   const [highLevModal, setHighLevModal] = useState(false);
+  useSheetChromeLock(confirmOpen || highLevModal);
   const [pendingLev, setPendingLev] = useState(null);
   const levBeforeHighRef = useRef(10);
   const [highLevCheck, setHighLevCheck] = useState(false);
