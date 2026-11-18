@@ -443,6 +443,7 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
   const [tx, setTx] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const fetchGen = useRef(0);
   const manual = (manualNetworks || MANUAL_DEPOSIT_NETWORKS).includes(net);
   const meta = DEPOSIT_NETWORKS.find((n) => n.id === net);
   const netOptions = useMemo(
@@ -450,39 +451,51 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
     [networks]
   );
 
-  useEffect(() => {
-    if (!open) return;
+  const selectNet = useCallback((id) => {
+    setNet(id);
     setError(null);
     setInfo(null);
     setQr("");
     setAddrLoading(true);
-    let cancelled = false;
-    const show = (data) => {
-      if (cancelled) return;
-      setInfo(data);
-      setAddrLoading(false);
-      if (data?.address) {
-        QRCode.toDataURL(data.address, { width: 320, margin: 1, color: { dark: "#111111", light: "#ffffff" } })
-          .then((url) => !cancelled && setQr(url))
-          .catch(() => !cancelled && setQr(""));
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const gen = ++fetchGen.current;
+    setError(null);
+    setInfo(null);
+    setQr("");
+    setAddrLoading(true);
+    const forNet = net;
+    const applyAddress = (data) => {
+      if (gen !== fetchGen.current) return;
+      const row = data?.network && data.network !== forNet ? null : data;
+      if (!row?.address) {
+        setAddrLoading(false);
+        return;
       }
+      setInfo({ ...row, network: forNet });
+      setAddrLoading(false);
+      QRCode.toDataURL(row.address, { width: 320, margin: 1, color: { dark: "#111111", light: "#ffffff" } })
+        .then((url) => {
+          if (gen === fetchGen.current) setQr(url);
+        })
+        .catch(() => {
+          if (gen === fetchGen.current) setQr("");
+        });
     };
-    walletApi.depositAddress(net)
-      .then(show)
+    walletApi
+      .depositAddress(forNet)
+      .then((data) => applyAddress(data))
       .catch((e) => {
-        // API недоступен — показываем адрес казны из сборки, чтобы пополнение не блокировалось
-        const fallback = FALLBACK_DEPOSIT_ADDRESSES[net];
-        if (fallback) show({ network: net, address: fallback, fallback: true });
-        else {
-          if (!cancelled) {
-            setError(e.message);
-            setAddrLoading(false);
-          }
+        const fallback = FALLBACK_DEPOSIT_ADDRESSES[forNet];
+        if (fallback) applyAddress({ network: forNet, address: fallback, fallback: true });
+        else if (gen === fetchGen.current) {
+          setError(e.message);
+          setAddrLoading(false);
         }
       });
-    return () => {
-      cancelled = true;
-    };
+    return undefined;
   }, [open, net]);
 
   async function claim() {
@@ -505,11 +518,11 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
 
   return (
     <Sheet open={open} onClose={onClose} title="Пополнение">
-      <KitSeg value={net} onChange={(id) => { setNet(id); setError(null); }} options={netOptions} sm />
+      <KitSeg value={net} onChange={selectNet} options={netOptions} sm />
       <DepositQr qr={qr} loading={addrLoading} error={!addrLoading && !qr ? error : null} />
       <div>
         <div className="mb-1.5 text-xs text-slate-500">
-          Адрес для пополнения · {NETWORKS[net]?.chain || net}
+          Адрес для пополнения · {meta?.chain || NETWORKS[net]?.chain || net}
         </div>
         <div
           className="break-all rounded-2xl border border-[var(--bd)] px-3 py-3 font-mono text-[13px] text-[var(--tx)]"
