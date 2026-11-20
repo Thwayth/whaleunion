@@ -163,7 +163,18 @@ def install_webhook_route(bot: Bot, dp: Dispatcher, secret: str) -> None:
 
     core_api.add_api_route(WEBHOOK_PATH, telegram_webhook, methods=["POST"], include_in_schema=False)
 
-    async def bot_status() -> Response:
+    async def bot_status(request: Request) -> Response:
+        admin_id = int(os.getenv("ADMIN_ID", "0") or "0")
+        if not admin_id:
+            return JSONResponse({"error": "not configured"}, status_code=403)
+        auth = request.headers.get("authorization", "")
+        try:
+            from wu_api.auth import user_from_authorization
+            user = user_from_authorization(auth)
+            if user.id != admin_id:
+                return JSONResponse({"error": "forbidden"}, status_code=403)
+        except Exception:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
         try:
             info = await bot.get_webhook_info()
             webhook = {

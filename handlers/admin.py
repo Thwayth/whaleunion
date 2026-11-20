@@ -59,7 +59,7 @@ async def list_users(message: Message) -> None:
         return
     lines = ["<b>Пользователи</b>"]
     for row in rows:
-        name = f"@{row['username']}" if row["username"] else (row["first_name"] or "—")
+        name = f"@{escape(row['username'])}" if row["username"] else escape(row["first_name"] or "—")
         rate = f"{row['listing_rate']}%" if row["listing_rate"] is not None else "—"
         lines.append(f"{name} · <code>{row['telegram_id']}</code>\nбаланс {row['usdt']} USDT · листинг {rate}")
     await message.answer("\n\n".join(lines))

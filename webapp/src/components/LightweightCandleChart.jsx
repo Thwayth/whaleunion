@@ -175,6 +175,7 @@ function LightweightCandleChart({
   userLines = [],
   drawHLineMode = false,
   onAddUserLine,
+  onLevelDragEnd,
   chartInd,
   tickSize,
   loading = false,
@@ -189,6 +190,10 @@ function LightweightCandleChart({
   const paneRefs = useRef({ macd: null, rsi: null });
   const paneSeriesRef = useRef({ macd: [], rsi: [] });
   const priceLineRefs = useRef([]);
+  const levelLinesRef = useRef([]);
+  const dragStateRef = useRef(null);
+  const onLevelDragEndRef = useRef(onLevelDragEnd);
+  onLevelDragEndRef.current = onLevelDragEnd;
   const lastBarPriceLineRef = useRef(null);
   const crosshairHandlerRef = useRef(null);
   const rangeHandlerRef = useRef(null);
@@ -261,18 +266,21 @@ function LightweightCandleChart({
       }
     }
     priceLineRefs.current = [];
+    levelLinesRef.current = [];
     for (const l of levels) {
       if (!(l?.price > 0)) continue;
-      priceLineRefs.current.push(
-        series.createPriceLine({
-          price: l.price,
-          color: l.color || "#64748B",
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          axisLabelVisible: false,
-          title: l.label || "",
-        }),
-      );
+      const pl = series.createPriceLine({
+        price: l.price,
+        color: l.color || "#64748B",
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: false,
+        title: l.label || "",
+      });
+      priceLineRefs.current.push(pl);
+      if (l.draggable) {
+        levelLinesRef.current.push({ priceLine: pl, level: l });
+      }
     }
     for (const p of userLines) {
       const price = typeof p === "number" ? p : p?.price;
@@ -856,6 +864,115 @@ function LightweightCandleChart({
     chart.subscribeClick(handler);
     return () => chart.unsubscribeClick(handler);
   }, [drawHLineMode, onAddUserLine]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const HIT_PX = 14;
+
+    const findHit = (clientY) => {
+      const main = mainSeriesRef.current;
+      if (!main || !levelLinesRef.current.length) return null;
+      const rect = el.getBoundingClientRect();
+      const y = clientY - rect.top;
+      for (const item of levelLinesRef.current) {
+        try {
+          const coord = main.priceToCoordinate(item.level.price);
+          if (coord != null && Math.abs(y - coord) < HIT_PX) return item;
+        } catch { /* series destroyed */ }
+      }
+      return null;
+    };
+
+    const onDown = (e) => {
+      if (drawHLineMode) return;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const hit = findHit(clientY);
+      if (!hit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      haptic("medium");
+      dragStateRef.current = {
+        level: hit.level,
+        priceLine: hit.priceLine,
+        originalPrice: hit.level.price,
+        currentPrice: hit.level.price,
+      };
+      hit.priceLine.applyOptions({
+        lineWidth: 2,
+        lineStyle: LineStyle.Solid,
+        axisLabelVisible: true,
+      });
+      const chart = chartRef.current;
+      if (chart) {
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+      }
+    };
+
+    const onMove = (e) => {
+      if (!dragStateRef.current) return;
+      e.preventDefault();
+      const main = mainSeriesRef.current;
+      if (!main) return;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const rect = el.getBoundingClientRect();
+      try {
+        const price = main.coordinateToPrice(clientY - rect.top);
+        if (price > 0) {
+          dragStateRef.current.priceLine.applyOptions({ price });
+          dragStateRef.current.currentPrice = price;
+        }
+      } catch { /* ignore */ }
+    };
+
+    const onUp = () => {
+      const ds = dragStateRef.current;
+      if (!ds) return;
+      dragStateRef.current = null;
+      ds.priceLine.applyOptions({
+        price: ds.originalPrice,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: false,
+      });
+      const chart = chartRef.current;
+      if (chart) {
+        chart.applyOptions({
+          handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+          handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true },
+        });
+      }
+      if (ds.currentPrice > 0 && Math.abs(ds.currentPrice - ds.originalPrice) / ds.originalPrice > 0.0005) {
+        haptic("light");
+        onLevelDragEndRef.current?.(ds.level, ds.currentPrice);
+      }
+    };
+
+    el.addEventListener("mousedown", onDown, { capture: true });
+    el.addEventListener("touchstart", onDown, { capture: true, passive: false });
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("touchmove", onMove, { passive: false });
+    document.addEventListener("mouseup", onUp);
+    document.addEventListener("touchend", onUp);
+    return () => {
+      el.removeEventListener("mousedown", onDown, { capture: true });
+      el.removeEventListener("touchstart", onDown, { capture: true });
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("touchend", onUp);
+      if (dragStateRef.current) {
+        dragStateRef.current = null;
+        const chart = chartRef.current;
+        if (chart) {
+          chart.applyOptions({
+            handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+            handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true },
+          });
+        }
+      }
+    };
+  }, [resetKey, seriesKey, drawHLineMode]);
 
   const enableAutoScale = () => {
     const chart = chartRef.current;

@@ -15,6 +15,7 @@ import PositionBanner from "./PositionBanner";
 import StickyTradeBar from "./StickyTradeBar";
 import OrderSheet from "./OrderSheet";
 import PriceAlertSheet from "./PriceAlertSheet";
+import TpSlEditorSheet from "./TpSlEditorSheet";
 import BottomSheet from "../ui/BottomSheet";
 import { setLiveMark } from "../../lib/liveMarks";
 import { usePaper } from "../../paper/PaperContext";
@@ -44,6 +45,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
     () => loadAlerts().filter((a) => !alertSymbol || a.symbol === alertSymbol).length,
     [alertSymbol, alertsOpen],
   );
+  const [tpslOpen, setTpslOpen] = useState(false);
   const [levelConfirm, setLevelConfirm] = useState(null);
   const [dockTab, setDockTab] = useState("positions");
   const { tradeBarBottom, bottomInsetPx } = useTradeChrome();
@@ -214,6 +216,14 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
 
   const sheets = (
     <>
+      <TpSlEditorSheet
+        open={tpslOpen && !!openPos}
+        onClose={() => setTpslOpen(false)}
+        position={openPos}
+        markPrice={markPx}
+        notify={notify}
+        kitUi={kitUi}
+      />
       <OrderSheet
         open={!!orderSheet}
         side={orderSheet || "long"}
@@ -293,7 +303,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
             position={openPos}
             kitUi={kitUi}
             onClose={() => run("closeFutures", { positionId: openPos.id, pct: 100 }).then((r) => r.ok && notify?.("Позиция закрыта"))}
-            onTpsl={() => notify?.("TP/SL — вкладка Позиции или перетащите линию на графике")}
+            onTpsl={() => setTpslOpen(true)}
             onReverse={reversePos}
             onShare={sharePos}
           />
@@ -374,7 +384,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
           position={openPos}
           kitUi={kitUi}
           onClose={() => run("closeFutures", { positionId: openPos.id, pct: 100 }).then((r) => r.ok && notify?.("Позиция закрыта"))}
-          onTpsl={() => notify?.("TP/SL — вкладка Позиции или перетащите линию на графике")}
+          onTpsl={() => setTpslOpen(true)}
           onReverse={reversePos}
           onShare={sharePos}
         />

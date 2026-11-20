@@ -1,4 +1,5 @@
 import math
+import os
 import time
 from decimal import Decimal
 
@@ -62,10 +63,9 @@ def market_price_float(asset, now_ms=None):
     base = DEMO_QUOTES.get(asset)
     if base is None:
         return None
-    phase = (_hash_string(asset) % 1000) / 1000
-    t = (time.time() * 1000 if now_ms is None else now_ms) / 1000
-    wave = 0.0045 * math.sin(2 * math.pi * (t / 97 + phase)) + 0.0025 * math.sin(2 * math.pi * (t / 23 + phase * 3))
-    return base * (1 + wave)
+    rand_bytes = int.from_bytes(os.urandom(4), "big") / 0xFFFFFFFF
+    jitter = (rand_bytes - 0.5) * 0.01
+    return base * (1 + jitter)
 
 def unit_price_float(asset, now_ms=None):
     if asset in STABLES:

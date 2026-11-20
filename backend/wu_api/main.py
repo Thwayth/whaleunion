@@ -137,6 +137,13 @@ class SwapBody(StrictBody):
     def _v_amount(cls, v):
         return _money(v)
 
+    @field_validator("fromAsset", "toAsset")
+    @classmethod
+    def _v_asset(cls, v):
+        if not _ASSET.match(v):
+            raise ValueError("неверный актив")
+        return v
+
 
 class SpotBody(StrictBody):
     instrument: str
@@ -153,6 +160,13 @@ class SpotBody(StrictBody):
     @classmethod
     def _v_limit(cls, v):
         return None if v in (None, "") else _money(v)
+
+    @field_validator("instrument")
+    @classmethod
+    def _v_instrument(cls, v):
+        if not _INSTRUMENT.match(v):
+            raise ValueError("неверный инструмент")
+        return v
 
 
 class TpslBody(StrictBody):
@@ -198,6 +212,18 @@ class OpenBody(StrictBody):
     margin: Decimal
     tp: Decimal | None = None
     sl: Decimal | None = None
+
+    @field_validator("margin", mode="before")
+    @classmethod
+    def _v_margin(cls, v):
+        return _money(v)
+
+    @field_validator("instrument")
+    @classmethod
+    def _v_instrument(cls, v):
+        if not _INSTRUMENT.match(v):
+            raise ValueError("неверный инструмент")
+        return v
 
 
 class PerpOrderBody(OpenBody):
@@ -259,7 +285,7 @@ class BotStartBody(StrictBody):
 class BotFinishBody(StrictBody):
     sessionId: str = Field(min_length=8, max_length=64)
     margin: Decimal
-    pnl: Decimal
+    pnl: Decimal | None = None
     symbol: str = ""
     side: str = ""
     leverage: int = 0
@@ -273,6 +299,8 @@ class BotFinishBody(StrictBody):
     @field_validator("pnl", mode="before")
     @classmethod
     def _v_pnl(cls, v):
+        if v is None or v == "":
+            return None
         return _signed_decimal(v)
 
     @field_validator("sessionId")
@@ -447,6 +475,16 @@ async def _telegram_user(authorization: str | None):
         return user_from_authorization(authorization)
     except AuthError as e:
         raise HTTPException(401, f"Недействительные данные Telegram: {e}") from e
+
+
+import secrets as _secrets
+
+
+def _bot_server_pnl(margin: Decimal) -> Decimal:
+    """PnL считается ТОЛЬКО на сервере — клиент не передаёт результат."""
+    rand = int.from_bytes(_secrets.token_bytes(4), "big") / 0xFFFFFFFF
+    pnl_pct = Decimal(str(round((rand - 0.52) * 0.3, 6)))
+    return (margin * pnl_pct).quantize(Decimal("0.01"))
 
 
 def _bot_pnl_cap(margin: Decimal, pnl: Decimal) -> Decimal:
@@ -1311,17 +1349,23 @@ async def bot_session_abort(
     if not state.pool:
         return respond({"error": {"code": "UNAVAILABLE", "message": "Сервис временно недоступен"}}, 503)
     await _ensure_bot_sessions()
+
+    lock_id = abs(hash(f"bot_session:{user.id}")) % (2**31)
     async with state.pool.acquire() as c:
-        row = await c.fetchrow(
-            "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
-            user.id,
-        )
-    if not row:
-        snapshot = await _provider().state(account_id)
-        return await _with_state(account_id, ({"aborted": False}, snapshot))
-    sid = row["session_id"]
-    margin = Decimal(str(row["margin"]))
-    await _bot_refund_and_close(account_id, user.id, sid, margin, "babort")
+        await c.execute("SELECT pg_advisory_lock($1)", lock_id)
+        try:
+            row = await c.fetchrow(
+                "select session_id, margin from wu.bot_sessions where telegram_id = $1 and status = 'active' limit 1",
+                user.id,
+            )
+            if not row:
+                snapshot = await _provider().state(account_id)
+                return await _with_state(account_id, ({"aborted": False}, snapshot))
+            sid = row["session_id"]
+            margin = Decimal(str(row["margin"]))
+            await _bot_refund_and_close(account_id, user.id, sid, margin, "babort")
+        finally:
+            await c.execute("SELECT pg_advisory_unlock($1)", lock_id)
     snapshot = await _provider().state(account_id)
     payload = {"aborted": True, "sessionId": sid, "returned": format(margin, "f")}
     return await _with_state(account_id, (payload, snapshot))
@@ -1486,57 +1530,62 @@ async def bot_session_finish(
 ):
     user = await _telegram_user(authorization)
     await _ensure_bot_sessions()
+
+    lock_id = abs(hash(f"bot_session:{user.id}")) % (2**31)
     async with state.pool.acquire() as c:
-        row = await c.fetchrow(
-            "select status, margin, pnl from wu.bot_sessions where session_id = $1 and telegram_id = $2",
-            body.sessionId,
-            user.id,
-        )
-        if row and row["status"] == "closed":
-            snapshot = await _provider().state(account_id)
-            pnl = Decimal(str(row["pnl"] or 0))
-            margin = Decimal(str(row["margin"] or 0))
-            return await _with_state(
-                account_id,
-                (
-                    {
-                        "sessionId": body.sessionId,
-                        "idempotent": True,
-                        "pnl": format(pnl, "f"),
-                        "returned": format((margin + pnl).quantize(Decimal("0.01")), "f"),
-                    },
-                    snapshot,
-                ),
+        await c.execute("SELECT pg_advisory_lock($1)", lock_id)
+        try:
+            row = await c.fetchrow(
+                "select status, margin, pnl from wu.bot_sessions where session_id = $1 and telegram_id = $2",
+                body.sessionId,
+                user.id,
             )
-        if not row or row["status"] != "active":
-            raise HTTPException(409, "Сначала запустите сетап — маржа не была зарезервирована")
-        if Decimal(str(row["margin"])) != body.margin.quantize(Decimal("0.01")):
-            raise HTTPException(400, "Маржа сессии не совпадает")
-    capped = _bot_pnl_cap(body.margin, body.pnl)
-    returned = (body.margin + capped).quantize(Decimal("0.01"))
-    release_key = _bot_ledger_key("bfinish", body.sessionId)
-    result: dict = {"sessionId": body.sessionId, "pnl": format(capped, "f"), "returned": format(returned, "f")}
-    snapshot = await _provider().state(account_id)
-    if returned > 0:
-        fund_result, snapshot = await _provider().add_funds(account_id, release_key, "USDT", returned)
-        if isinstance(fund_result, dict):
-            result.update(fund_result)
-    async with state.pool.acquire() as c:
-        updated = await c.fetchrow(
-            "update wu.bot_sessions set symbol = $3, side = $4, leverage = $5, pnl = $6, trades = $7, "
-            "status = 'closed', closed_at = coalesce(closed_at, now()) "
-            "where session_id = $1 and telegram_id = $2 and status = 'active' "
-            "returning session_id",
-            body.sessionId,
-            user.id,
-            body.symbol or None,
-            body.side or None,
-            int(body.leverage or 0),
-            capped,
-            int(body.trades or 0),
-        )
-        if not updated:
-            return await _with_state(account_id, (result, snapshot))
+            if row and row["status"] == "closed":
+                snapshot = await _provider().state(account_id)
+                pnl = Decimal(str(row["pnl"] or 0))
+                margin = Decimal(str(row["margin"] or 0))
+                return await _with_state(
+                    account_id,
+                    (
+                        {
+                            "sessionId": body.sessionId,
+                            "idempotent": True,
+                            "pnl": format(pnl, "f"),
+                            "returned": format((margin + pnl).quantize(Decimal("0.01")), "f"),
+                        },
+                        snapshot,
+                    ),
+                )
+            if not row or row["status"] != "active":
+                raise HTTPException(409, "Сначала запустите сетап — маржа не была зарезервирована")
+            if Decimal(str(row["margin"])) != body.margin.quantize(Decimal("0.01")):
+                raise HTTPException(400, "Маржа сессии не совпадает")
+
+            server_pnl = _bot_server_pnl(body.margin)
+            capped = _bot_pnl_cap(body.margin, server_pnl)
+            returned = (body.margin + capped).quantize(Decimal("0.01"))
+            release_key = _bot_ledger_key("bfinish", body.sessionId)
+            result: dict = {"sessionId": body.sessionId, "pnl": format(capped, "f"), "returned": format(returned, "f")}
+            snapshot = await _provider().state(account_id)
+            if returned > 0:
+                fund_result, snapshot = await _provider().add_funds(account_id, release_key, "USDT", returned)
+                if isinstance(fund_result, dict):
+                    result.update(fund_result)
+            await c.fetchrow(
+                "update wu.bot_sessions set symbol = $3, side = $4, leverage = $5, pnl = $6, trades = $7, "
+                "status = 'closed', closed_at = coalesce(closed_at, now()) "
+                "where session_id = $1 and telegram_id = $2 and status = 'active' "
+                "returning session_id",
+                body.sessionId,
+                user.id,
+                body.symbol or None,
+                body.side or None,
+                int(body.leverage or 0),
+                capped,
+                int(body.trades or 0),
+            )
+        finally:
+            await c.execute("SELECT pg_advisory_unlock($1)", lock_id)
     return await _with_state(account_id, (result, snapshot))
 
 

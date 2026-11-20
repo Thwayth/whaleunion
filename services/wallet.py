@@ -293,25 +293,26 @@ async def credit_any(network: str, tx_hash: str, amount: Decimal, tx_time) -> di
     if not tx_hash or amount <= 0 or network not in addrs:
         return None
     async with (await pool()).acquire() as c:
-        await ensure_wallet_tables(c)
-        fresh = await c.fetchval(
-            "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing returning tx_hash",
-            network, tx_hash,
-        )
-        if not fresh:
-            return None
-        rows = await c.fetch(
-            "select telegram_id from wallet.listeners where network = $1 and opened_at > now() - interval '20 minutes'",
-            network,
-        )
-        if len(rows) != 1:
-            return None
-        credited = await c.fetchrow(
-            "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
-            "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
-            rows[0]["telegram_id"], network, amount, addrs[network], tx_hash,
-        )
-        await c.execute("delete from wallet.listeners where network = $1 and telegram_id = $2", network, rows[0]["telegram_id"])
+        async with c.transaction():
+            await ensure_wallet_tables(c)
+            fresh = await c.fetchval(
+                "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing returning tx_hash",
+                network, tx_hash,
+            )
+            if not fresh:
+                return None
+            rows = await c.fetch(
+                "select telegram_id from wallet.listeners where network = $1 and opened_at > now() - interval '20 minutes'",
+                network,
+            )
+            if len(rows) != 1:
+                return None
+            credited = await c.fetchrow(
+                "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
+                "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
+                rows[0]["telegram_id"], network, amount, addrs[network], tx_hash,
+            )
+            await c.execute("delete from wallet.listeners where network = $1 and telegram_id = $2", network, rows[0]["telegram_id"])
     return dict(credited) if credited else None
 
 
@@ -321,24 +322,27 @@ async def claim_tx(tg_id: int, network: str, tx_hash: str, amount: Decimal) -> d
     if not tx_hash or amount <= 0:
         raise CoreError("WU400", "Неверный перевод")
     async with (await pool()).acquire() as c:
-        await ensure_wallet_tables(c)
-        used = await c.fetchrow(
-            "select telegram_id from wallet.deposits where network = $1 and tx_hash = $2 and status = 'credited'",
-            network, tx_hash,
-        )
-        if used:
-            if int(used["telegram_id"]) == tg_id:
-                return dict(used)
-            raise CoreError("WU409", "Этот перевод уже зачислен другому счёту")
-        row = await c.fetchrow(
-            "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
-            "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
-            tg_id, network, amount, addr, tx_hash,
-        )
-        await c.execute(
-            "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing",
-            network, tx_hash,
-        )
+        async with c.transaction():
+            await ensure_wallet_tables(c)
+            fresh = await c.fetchval(
+                "insert into wallet.seen_txs (network, tx_hash) values ($1, $2) on conflict do nothing returning tx_hash",
+                network, tx_hash,
+            )
+            if not fresh:
+                used = await c.fetchrow(
+                    "select * from wallet.deposits where network = $1 and tx_hash = $2 and status = 'credited'",
+                    network, tx_hash,
+                )
+                if used:
+                    if int(used["telegram_id"]) == tg_id:
+                        return dict(used)
+                    raise CoreError("WU409", "Этот перевод уже зачислен другому счёту")
+                raise CoreError("WU409", "Перевод обрабатывается, попробуйте позже")
+            row = await c.fetchrow(
+                "insert into wallet.deposits (telegram_id, network, requested, amount, tail, address, status, tx_hash, credited_at, expires_at) "
+                "values ($1, $2, $3, $3, 0, $4, 'credited', $5, now(), now()) returning *",
+                tg_id, network, amount, addr, tx_hash,
+            )
     return dict(row)
 
 

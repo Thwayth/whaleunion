@@ -15,6 +15,7 @@ import aiohttp
 from services import wallet
 
 log = logging.getLogger("deposit_watch")
+_MAX_SEEN = 10_000
 _seen: set[str] = set()
 
 USDT = {
@@ -139,6 +140,8 @@ async def find_tx(network: str, tx_hash: str) -> Decimal | None:
 
 async def scan_once() -> list[dict]:
     await wallet.expire_deposits()
+    if len(_seen) > _MAX_SEEN:
+        _seen.clear()
     networks = list(wallet.AUTO_DEPOSIT_NETWORKS)
     if not networks:
         return []
@@ -156,16 +159,19 @@ async def scan_once() -> list[dict]:
                 key = f"{net}:{tx_hash}"
                 if key in _seen:
                     continue
-                _seen.add(key)
-                dep = await wallet.credit_any(net, tx_hash, amount, ts)
-                if not dep:
-                    dep = await wallet.match_deposit(net, tx_hash, amount, ts)
-                if dep:
-                    log.info("Зачислено пополнение #%s: %s USDT %s tx=%s", dep["id"], dep["amount"], net, tx_hash)
-                    from services.paper_sync import credit_usdt
+                try:
+                    dep = await wallet.credit_any(net, tx_hash, amount, ts)
+                    if not dep:
+                        dep = await wallet.match_deposit(net, tx_hash, amount, ts)
+                    if dep:
+                        log.info("Зачислено пополнение #%s: %s USDT %s tx=%s", dep["id"], dep["amount"], net, tx_hash)
+                        from services.paper_sync import credit_usdt
 
-                    await credit_usdt(int(dep["telegram_id"]), Decimal(str(dep["amount"])), f"deposit:{dep['id']}")
-                    credited.append(dep)
+                        await credit_usdt(int(dep["telegram_id"]), Decimal(str(dep["amount"])), f"deposit:{dep['id']}")
+                        credited.append(dep)
+                    _seen.add(key)
+                except Exception:
+                    log.exception("Ошибка зачисления %s tx=%s — повторим в следующем цикле", net, tx_hash)
     return credited
 
 
