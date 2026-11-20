@@ -325,9 +325,229 @@
   color: var(--dn);
 }
 
+.term-kit .pos-card .act3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+.term-kit .pos-card .act3 button {
+  border: 1px solid var(--bd);
+  background: transparent;
+  color: var(--tx);
+  border-radius: 12px;
+  min-height: 40px;
+  font-weight: 700;
+  font-size: 13px;
+  transition: background-color 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+}
+.term-kit .pos-card .act3 button:active:not(:disabled) {
+  transform: scale(0.97);
+  background: var(--s2);
+}
+.term-kit .pos-card .act3 button:disabled {
+  opacity: 0.45;
+}
+.term-kit .pos-card .act3 .btn-tpsl {
+  border-color: color-mix(in srgb, var(--ac) 45%, var(--bd));
+  color: var(--ac);
+}
+.term-kit .pos-card .act3 .btn-close {
+  border-color: color-mix(in srgb, var(--dn) 55%, var(--bd));
+  color: var(--dn);
+}
+.term-kit .pos-card .tpsl-cell {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.term-kit .pos-card .tpsl-cell .add {
+  color: var(--ac);
+  font-weight: 700;
+}
+
 .term-kit .ord-card {
   margin: 8px 12px;
   padding: 12px;
+}
+
+/* ---- шторка TP/SL ---- */
+.tpsl {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 2px 0 8px;
+  color: var(--tx, #e2e8f0);
+}
+.tpsl .up { color: var(--up, #34d399); }
+.tpsl .dn { color: var(--dn, #fb6a7a); }
+.tpsl-pos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tpsl-sym {
+  font-weight: 800;
+  font-size: 15px;
+}
+.tpsl-chip {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.tpsl-qty {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--mu, #94a3b8);
+}
+.tpsl-ref {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--rs, 12px);
+  background: var(--s2, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--bd, rgba(255, 255, 255, 0.08));
+}
+.tpsl-ref span {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mu, #94a3b8);
+}
+.tpsl-ref b {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tpsl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  --fc: var(--up, #34d399);
+}
+.tpsl-field.is-sl {
+  --fc: var(--dn, #fb6a7a);
+}
+.tpsl-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tpsl-field-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--fc);
+}
+.tpsl-remove {
+  border: 0;
+  background: color-mix(in srgb, var(--dn, #fb6a7a) 12%, transparent);
+  color: var(--dn, #fb6a7a);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.tpsl-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: var(--rs, 12px);
+  background: var(--s2, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--bd, rgba(255, 255, 255, 0.08));
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.tpsl-input:focus-within {
+  border-color: var(--fc);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc) 18%, transparent);
+}
+.tpsl-input.has-error {
+  border-color: var(--dn, #fb6a7a);
+}
+.tpsl-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--tx, #fff);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tpsl-input input::placeholder {
+  color: var(--mu, #64748b);
+  font-weight: 500;
+  font-size: 14px;
+}
+.tpsl-clear {
+  border: 0;
+  background: var(--bd, rgba(255, 255, 255, 0.1));
+  color: var(--mu, #94a3b8);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.tpsl-suffix {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mu, #94a3b8);
+}
+.tpsl-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.tpsl-presets button {
+  min-height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--bd, rgba(255, 255, 255, 0.08));
+  background: transparent;
+  color: var(--fc);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.tpsl-presets button:active:not(:disabled) {
+  transform: scale(0.96);
+  background: color-mix(in srgb, var(--fc) 14%, transparent);
+}
+.tpsl-presets button:disabled {
+  opacity: 0.3;
+}
+.tpsl-hint {
+  margin: 0;
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--mu, #94a3b8);
+}
+.tpsl-hint b {
+  font-weight: 700;
+}
+.tpsl-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--mu, #64748b);
 }
 .term-kit .ord-card .ord-foot .btn-sec {
   border-color: color-mix(in srgb, var(--dn) 45%, var(--bd));

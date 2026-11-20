@@ -18,8 +18,7 @@ export function readThemeBgHex() {
   const root = document.querySelector(".app") || document.documentElement;
   const raw = getComputedStyle(root).getPropertyValue("--bg").trim();
   if (/^#[0-9a-fA-F]{6}$/.test(raw) || /^#[0-9a-fA-F]{3}$/.test(raw)) return raw;
-  const theme = root.getAttribute?.("data-theme");
-  return theme === "mono" ? "#000000" : "#060A12";
+  return "#060A12";
 }
 
 /** Перекрасить шапку / фон Mini App под текущую тему. */

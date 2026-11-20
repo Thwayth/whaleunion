@@ -15,6 +15,7 @@ import { useSheetChromeLock } from "../../hooks/useSheetChromeLock.js";
 import { KitTradeRow } from "../kit/trades";
 import { IconLayers } from "../Icons";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
+import TpSlEditorSheet from "./TpSlEditorSheet";
 
 const CLOSE_PCTS = [25, 50, 75, 100];
 
@@ -187,7 +188,7 @@ const TABS = [
   { id: "assets", label: "Активы" },
 ];
 
-function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTpsl, busy, markOverride, kitUi = false }) {
+function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTpsl, onEditTpsl, busy, markOverride, kitUi = false }) {
   const { mark, pnl, grossPnl, roe } = positionPnl(p, now, markOverride);
   const margin = Number(p.margin) || 0;
   const grossRoe = margin > 0 ? (grossPnl / margin) * 100 : 0;
@@ -238,16 +239,25 @@ function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTp
             <div className="k">Маркировка</div>
             {fmtPrice(mark)}
           </div>
-          <div>
+          <button type="button" className="tpsl-cell" onClick={() => onEditTpsl?.(p)}>
             <div className="k">TP / SL</div>
-            {p.tp ? fmtPrice(p.tp) : "—"} / {p.sl ? fmtPrice(p.sl) : "—"}
-          </div>
+            {p.tp || p.sl ? (
+              <>
+                <span className="up">{p.tp ? fmtPrice(p.tp) : "—"}</span> / <span className="dn">{p.sl ? fmtPrice(p.sl) : "—"}</span>
+              </>
+            ) : (
+              <span className="add">+ Добавить</span>
+            )}
+          </button>
         </div>
-        <div className="act2">
-          <button type="button" className="btn-ghost" disabled={busy} onClick={() => onRequestClose(p)}>
+        <div className="act3">
+          <button type="button" className="btn-tpsl" disabled={busy} onClick={() => onEditTpsl?.(p)}>
+            TP/SL
+          </button>
+          <button type="button" disabled={busy} onClick={() => onRequestClose(p)}>
             Закрыть часть
           </button>
-          <button type="button" className="btn-ghost btn-close" disabled={busy} onClick={() => onQuickClose?.(p)}>
+          <button type="button" className="btn-close" disabled={busy} onClick={() => onQuickClose?.(p)}>
             Закрыть
           </button>
         </div>
@@ -337,7 +347,7 @@ function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTp
           >
             Перевернуть
           </button>
-          <button type="button" onClick={() => setEdit(true)} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-400">
+          <button type="button" onClick={() => (onEditTpsl ? onEditTpsl(p) : setEdit(true))} className="rounded border border-line py-1.5 text-[10px] font-semibold text-slate-400">
             TP/SL
           </button>
         </div>
@@ -562,6 +572,8 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
   const tab = activeTab ?? tabInternal;
   const setTab = onTabChange ?? setTabInternal;
   const [closeTarget, setCloseTarget] = useState(null);
+  const [tpslId, setTpslId] = useState(null);
+  const tpslPos = tpslId ? positions.find((x) => x.id === tpslId) : null;
   const tabBtnRefs = useRef({});
 
   const posList = filterSymbol ? positions.filter((p) => p.symbol === filterSymbol) : positions;
@@ -752,6 +764,10 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
                 onQuickClose={quickClosePosition}
                 onReverse={reversePosition}
                 onSaveTpsl={saveTpsl}
+                onEditTpsl={(pos) => {
+                  haptic("light");
+                  setTpslId(pos.id);
+                }}
                 busy={busy}
                 markOverride={(() => {
                   const u = liveUnitPrice(p.base);
@@ -879,6 +895,19 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
           onConfirm={confirmClose}
         />
       )}
+
+      <TpSlEditorSheet
+        open={!!tpslPos}
+        onClose={() => setTpslId(null)}
+        position={tpslPos}
+        markPrice={(() => {
+          if (!tpslPos) return 0;
+          const u = liveUnitPrice(tpslPos.base);
+          return u > 0 ? u * (tpslPos.mult || 1) : 0;
+        })()}
+        notify={notify}
+        kitUi={kitUi}
+      />
     </section>
   );
 }

@@ -4,17 +4,9 @@ import { fetchMeSettings, patchMeSettings } from "../lib/settingsApi";
 import { readSettingsCache, setHapticsEnabled, writeSettingsCache } from "../lib/settingsRuntime";
 import { getTelegramUser, syncTelegramChromeFromTheme } from "../lib/telegram";
 import { invalidateTerminalTheme } from "../components/terminal/terminalTheme";
-import {
-  loadCloudThemeRecord,
-  persistThemeEverywhere,
-  pickThemeRecord,
-  readLocalTheme,
-  readThemeRecord,
-  writeLocalTheme,
-} from "../lib/themeStorage";
+import { APP_THEME } from "../lib/theme";
 
 const DEFAULTS = {
-  theme: "ocean",
   haptics: true,
   hideBalanceOnStart: false,
   notifyTrades: true,
@@ -23,22 +15,16 @@ const DEFAULTS = {
 
 const Ctx = createContext(null);
 
-function applyTheme(theme) {
-  const t = theme === "mono" ? "mono" : "ocean";
+function applyTheme() {
   const root = document.querySelector(".app");
-  if (root) root.setAttribute("data-theme", t);
-  if (typeof document !== "undefined") {
-    document.documentElement.setAttribute("data-theme", t);
-  }
+  if (root) root.setAttribute("data-theme", APP_THEME);
+  document.documentElement.setAttribute("data-theme", APP_THEME);
   invalidateTerminalTheme();
   requestAnimationFrame(() => syncTelegramChromeFromTheme());
 }
 
-/** До React: кэш с прошлого визита — без мигания темы */
 export function bootstrapSettingsTheme() {
-  const t = readLocalTheme() || readSettingsCache()?.theme;
-  if (t) applyTheme(t);
-  else syncTelegramChromeFromTheme();
+  applyTheme();
 }
 
 export function UserSettingsProvider({ children, enabled }) {
@@ -54,30 +40,19 @@ export function UserSettingsProvider({ children, enabled }) {
     }
     try {
       const data = await fetchMeSettings();
-      const cloudRec = await loadCloudThemeRecord();
-      const localRec = readThemeRecord();
-      const serverRec =
-        data.settings?.theme === "mono" || data.settings?.theme === "ocean"
-          ? { theme: data.settings.theme, at: Number(data.settings.themeAt) || 0 }
-          : null;
-      const winner = pickThemeRecord([localRec, cloudRec, serverRec]);
-      const s = { ...DEFAULTS, ...(data.settings || {}) };
-      if (winner) {
-        s.theme = winner.theme;
-        s.themeAt = winner.at;
-      }
+      const { theme: _theme, themeAt: _themeAt, ...rest } = data.settings || {};
+      const s = { ...DEFAULTS, ...rest };
       setSettings(s);
       writeSettingsCache(s);
-      writeLocalTheme(s.theme, winner?.at || Date.now());
       setHapticsEnabled(s.haptics);
-      applyTheme(s.theme);
+      applyTheme();
       setConsentOk(Boolean(data.consentOk));
       setHideBalance(s.hideBalanceOnStart);
     } catch {
       const cached = readSettingsCache();
       if (cached) {
         setSettings({ ...DEFAULTS, ...cached });
-        applyTheme(cached.theme);
+        applyTheme();
         setHapticsEnabled(cached.haptics !== false);
       }
     } finally {
@@ -100,26 +75,16 @@ export function UserSettingsProvider({ children, enabled }) {
   useEffect(() => {
     if (!enabled) return;
     setHapticsEnabled(settings.haptics);
-    applyTheme(settings.theme);
-  }, [enabled, settings.theme, settings.haptics]);
+    applyTheme();
+  }, [enabled, settings.haptics]);
 
   const save = useCallback(
     async (patch) => {
       const next = { ...settings, ...patch };
       setSettings(next);
       writeSettingsCache(next);
-      if ("theme" in patch) {
-        const at = Date.now();
-        next.themeAt = at;
-        writeLocalTheme(next.theme, at);
-        persistThemeEverywhere(next.theme);
-        applyTheme(next.theme);
-        patchMeSettings({ theme: next.theme }).catch(() => {});
-      }
       if ("haptics" in patch) setHapticsEnabled(next.haptics);
       if ("hideBalanceOnStart" in patch) setHideBalance(next.hideBalanceOnStart);
-
-      if (Object.keys(patch).length === 1 && "theme" in patch) return;
 
       let lastErr;
       for (let attempt = 0; attempt < 3; attempt += 1) {

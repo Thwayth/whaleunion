@@ -6,24 +6,8 @@
     <meta name="theme-color" content="#060A12" />
     <title>WhaleUnion</title>
     <script>
-      (function () {
-        try {
-          var t = "ocean";
-          var raw = localStorage.getItem("wu-theme-record");
-          if (raw) {
-            var o = JSON.parse(raw);
-            if (o.theme === "mono" || o.theme === "ocean") t = o.theme;
-          } else {
-            var s = localStorage.getItem("wu-theme");
-            if (s === "mono" || s === "ocean") t = s;
-          }
-          document.documentElement.setAttribute("data-theme", t);
-          var bg = t === "mono" ? "#000000" : "#060A12";
-          document.documentElement.style.backgroundColor = bg;
-        } catch (e) {
-          document.documentElement.setAttribute("data-theme", "ocean");
-        }
-      })();
+      document.documentElement.setAttribute("data-theme", "ocean");
+      document.documentElement.style.backgroundColor = "#060A12";
     </script>
     <style id="wu-boot-inline-css">
       #wu-boot {
@@ -38,9 +22,6 @@
         background: #060a12;
         color: #e8edf5;
         font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      }
-      [data-theme="mono"] #wu-boot {
-        background: #000;
       }
       #wu-boot .wu-boot-mark {
         animation: wu-breathe 2.4s ease-in-out infinite;

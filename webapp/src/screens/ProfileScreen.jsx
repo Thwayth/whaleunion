@@ -29,15 +29,6 @@ export default function ProfileScreen({ onBack, notify, openScreen }) {
   const username = user?.username ? `@${user.username}` : "";
   const idFmt = user?.id ? String(user.id).replace(/\B(?=(\d{3})+(?!\d))/g, " ") : "";
 
-  async function setTheme(theme) {
-    haptic("light");
-    try {
-      await save({ theme });
-    } catch {
-      notify?.("Не удалось сохранить тему");
-    }
-  }
-
   async function toggle(key, value) {
     haptic("light");
     try {
@@ -83,33 +74,6 @@ export default function ProfileScreen({ onBack, notify, openScreen }) {
           </>
         )}
       </div>
-
-      <section className="col gap8">
-        <div className="lbl b" style={{ letterSpacing: ".06em", textTransform: "uppercase" }}>Оформление</div>
-        <div className="theme-pick" role="radiogroup" aria-label="Тема">
-          {[
-            { id: "ocean", name: "Синяя", bg: "#060A12", s1: "#0E1522", ac: "#4C8DFF", tx: "#EEF3FA" },
-            { id: "mono", name: "Чёрная", bg: "#000", s1: "#141416", ac: "#FFF", tx: "#FFF" },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="radio"
-              aria-checked={settings.theme === t.id}
-              className={settings.theme === t.id ? "on" : ""}
-              data-theme-option={t.id}
-              onClick={() => setTheme(t.id)}
-            >
-              <span className="pv" style={{ background: t.bg, border: `1px solid ${t.s1}` }}>
-                <i style={{ width: "60%", height: 8, background: t.tx, opacity: 0.85 }} />
-                <i style={{ height: 30, background: t.s1 }} />
-                <i style={{ width: "70%", height: 18, marginTop: "auto", background: t.ac, borderRadius: t.id === "mono" ? 99 : 6 }} />
-              </span>
-              <span className="name">{t.name}<span className="radio" /></span>
-            </button>
-          ))}
-        </div>
-      </section>
 
       <section className="col gap8">
         <div className="lbl b" style={{ letterSpacing: ".06em", textTransform: "uppercase" }}>Настройки</div>

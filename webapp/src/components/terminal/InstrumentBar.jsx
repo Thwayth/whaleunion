@@ -150,7 +150,7 @@ export default function InstrumentBar({
           }}
           className="flex min-w-0 items-center gap-0.5 text-left"
         >
-          <span className={kitUi ? "b t13" : "font-semibold text-white"}>{pair.contractBase}/USDT}</span>
+          <span className={kitUi ? "b t13" : "font-semibold text-white"}>{pair.contractBase}/USDT</span>
           <IconChevron size={12} className="shrink-0 rotate-90 text-slate-500" />
         </button>
         {priceReady ? (
@@ -180,7 +180,7 @@ export default function InstrumentBar({
           className="min-w-0 text-left"
         >
           <div className="flex items-center gap-1">
-            <span className={kitUi ? "h t16" : "text-base font-bold text-white"}>{pair.contractBase}/USDT}</span>
+            <span className={kitUi ? "h t16" : "text-base font-bold text-white"}>{pair.contractBase}/USDT</span>
             <IconChevron size={14} className="rotate-90 text-slate-500" />
             {!isFutures && kitUi && <span className="chip ac">SPOT</span>}
           </div>

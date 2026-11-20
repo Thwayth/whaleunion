@@ -1,11 +1,10 @@
-import { readLocalTheme } from "../lib/themeStorage";
+import { APP_THEME } from "../lib/theme";
 
 export default function MiniAppSplash({ label = "WhaleUnion…" }) {
-  const theme = readLocalTheme() || "ocean";
   return (
     <div
       className="app"
-      data-theme={theme}
+      data-theme={APP_THEME}
       style={{
         minHeight: "100dvh",
         display: "grid",

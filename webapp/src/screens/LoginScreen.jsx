@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LogoMark } from "../components/kit/layout";
 import { loginWithTelegram } from "../lib/webAuth";
-import { readLocalTheme } from "../lib/themeStorage";
+import { APP_THEME } from "../lib/theme";
 
 const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot").replace(/^@/, "");
 
@@ -57,7 +57,7 @@ export default function LoginScreen() {
   }, []);
 
   return (
-    <div className="app" data-theme={readLocalTheme() || "ocean"} style={{ minHeight: "100dvh" }}>
+    <div className="app" data-theme={APP_THEME} style={{ minHeight: "100dvh" }}>
       <div className="screen no-nav" style={{ minHeight: "100dvh", justifyContent: "center", margin: 0, maxWidth: "28rem", marginInline: "auto" }}>
         <div className="col" style={{ alignItems: "center", gap: 20, textAlign: "center" }}>
           <LogoMark size={72} />

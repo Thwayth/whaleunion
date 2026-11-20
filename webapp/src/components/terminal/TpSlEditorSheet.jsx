@@ -1,212 +1,257 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { fmtPrice } from "../../data/markets";
 import { signed } from "../../lib/format";
 import { cleanInput, num } from "../../lib/tradeUtils";
 import { haptic, hapticSuccess } from "../../lib/telegram";
-import { estimateClosePnl, FUTURES_FEE, positionPnl } from "../../paper/services";
+import { estimateClosePnl, positionPnl } from "../../paper/services";
 import { positionQty } from "../../lib/perpPosition";
 import { usePaper } from "../../paper/PaperContext";
 import BottomSheet from "../ui/BottomSheet";
+
+const TP_ROI = [10, 25, 50, 100];
+const SL_ROI = [10, 25, 50, 75];
+
+const toInput = (v) => (Number(v) > 0 ? String(Number(Number(v).toPrecision(10))) : "");
+
+function priceForRoi(pos, roiPct, sign) {
+  const entry = Number(pos.entry);
+  const qty = Number(pos.qty);
+  const margin = Number(pos.margin);
+  if (!(entry > 0) || !(qty > 0) || !(margin > 0)) return 0;
+  const dir = pos.side === "long" ? 1 : -1;
+  const raw = entry + (dir * sign * margin * (roiPct / 100)) / qty;
+  const entryDecimals = (String(pos.entry).split(".")[1] || "").length;
+  const decimals = Math.min(10, Math.max(entryDecimals, entry >= 1 ? 1 : 6));
+  return Number(raw.toFixed(decimals));
+}
+
+function validate(kind, value, { long, entry, liq }) {
+  if (value === "") return null;
+  const v = num(value);
+  if (!(v > 0)) return "Введите цену";
+  if (kind === "tp") {
+    if (long && v <= entry) return "TP должен быть выше цены входа";
+    if (!long && v >= entry) return "TP должен быть ниже цены входа";
+  } else {
+    if (long && v >= entry) return "SL должен быть ниже цены входа";
+    if (!long && v <= entry) return "SL должен быть выше цены входа";
+    if (liq > 0 && (long ? v <= liq : v >= liq)) return "SL за ценой ликвидации";
+  }
+  return null;
+}
+
+function Field({ kind, value, onChange, onPreset, presets, error, estimate, roi, hadValue, onRemove, disabledPreset, placeholder }) {
+  const tp = kind === "tp";
+  return (
+    <div className={`tpsl-field ${tp ? "is-tp" : "is-sl"}`}>
+      <div className="tpsl-field-head">
+        <span className="tpsl-field-title">{tp ? "Тейк-профит" : "Стоп-лосс"}</span>
+        {hadValue ? (
+          <button type="button" className="tpsl-remove" onClick={onRemove}>
+            Убрать
+          </button>
+        ) : null}
+      </div>
+      <label className={`tpsl-input ${error ? "has-error" : ""}`}>
+        <input
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(cleanInput(e.target.value))}
+        />
+        {value ? (
+          <button type="button" className="tpsl-clear" aria-label="Очистить" onClick={() => onChange("")}>
+            ×
+          </button>
+        ) : null}
+        <span className="tpsl-suffix">USDT</span>
+      </label>
+      <div className="tpsl-presets">
+        {presets.map((p) => (
+          <button key={p} type="button" disabled={disabledPreset(p)} onClick={() => onPreset(p)}>
+            {tp ? "+" : "−"}
+            {p}%
+          </button>
+        ))}
+      </div>
+      <p className={`tpsl-hint ${error ? "dn" : ""}`}>
+        {error
+          ? error
+          : estimate != null
+            ? (
+                <>
+                  {tp ? "Прибыль" : "Убыток"} ≈{" "}
+                  <b className={estimate >= 0 ? "up" : "dn"}>
+                    {signed(estimate)} USDT · {roi > 0 ? "+" : ""}
+                    {roi.toFixed(1)}%
+                  </b>
+                </>
+              )
+            : tp
+              ? "Не задан — выберите % ROI или введите цену"
+              : "Не задан — защитите позицию от сильного движения"}
+      </p>
+    </div>
+  );
+}
 
 export default function TpSlEditorSheet({ open, onClose, position, markPrice, notify, kitUi = false }) {
   const { run, busy } = usePaper();
   const [tpText, setTpText] = useState("");
   const [slText, setSlText] = useState("");
   const [saving, setSaving] = useState(false);
+  const posId = position?.id;
+
+  useEffect(() => {
+    if (!open || !position) return;
+    setTpText(toInput(position.tp));
+    setSlText(toInput(position.sl));
+    // только при открытии: фоновый опрос состояния не должен стирать ввод
+  }, [open, posId]);
+
+  if (!position) return null;
 
   const pos = position;
-  if (!pos) return null;
-
   const long = pos.side === "long";
   const entry = Number(pos.entry);
-  const mark = markPrice > 0 ? markPrice : positionPnl(pos).mark;
+  const liq = Number(pos.liq) || 0;
+  const margin = Number(pos.margin) || 0;
   const qty = positionQty(pos);
-  const margin = Number(pos.margin);
+  const mark = markPrice > 0 ? markPrice : positionPnl(pos).mark;
+  const ctx = { long, entry, liq };
 
-  const initTp = pos.tp ? String(pos.tp) : "";
-  const initSl = pos.sl ? String(pos.sl) : "";
+  const tpError = validate("tp", tpText, ctx);
+  const slError = validate("sl", slText, ctx);
+  const tpVal = tpText !== "" && !tpError ? num(tpText) : null;
+  const slVal = slText !== "" && !slError ? num(slText) : null;
+  const tpPnl = tpVal ? estimateClosePnl(pos, tpVal, qty) : null;
+  const slPnl = slVal ? estimateClosePnl(pos, slVal, qty) : null;
+  const roiOf = (p) => (p != null && margin > 0 ? (p / margin) * 100 : 0);
 
-  const tpVal = num(tpText || initTp);
-  const slVal = num(slText || initSl);
+  const initTp = toInput(pos.tp);
+  const initSl = toInput(pos.sl);
+  const changed = tpText !== initTp || slText !== initSl;
+  const canSubmit = changed && !tpError && !slError && !saving && !busy;
 
-  const tpValid = Number.isFinite(tpVal) && tpVal > 0 ? (long ? tpVal > entry : tpVal < entry) : false;
-  const slValid = Number.isFinite(slVal) && slVal > 0 ? (long ? slVal < entry : slVal > entry) : false;
-
-  const tpEmpty = !(tpText || initTp);
-  const slEmpty = !(slText || initSl);
-
-  const tpPnl = tpValid ? estimateClosePnl(pos, tpVal, qty) : null;
-  const slPnl = slValid ? estimateClosePnl(pos, slVal, qty) : null;
-  const tpRoe = tpPnl != null && margin > 0 ? (tpPnl / margin) * 100 : null;
-  const slRoe = slPnl != null && margin > 0 ? (slPnl / margin) * 100 : null;
-
-  const hasChange = (tpText && tpText !== initTp) || (slText && slText !== initSl);
-
-  const tpError = useMemo(() => {
-    if (tpEmpty || tpText === "") return null;
-    const v = num(tpText || initTp);
-    if (!Number.isFinite(v) || v <= 0) return "Введите корректную цену";
-    if (long && v <= entry) return "TP должен быть выше входа";
-    if (!long && v >= entry) return "TP должен быть ниже входа";
-    return null;
-  }, [tpText, initTp, tpEmpty, long, entry]);
-
-  const slError = useMemo(() => {
-    if (slEmpty || slText === "") return null;
-    const v = num(slText || initSl);
-    if (!Number.isFinite(v) || v <= 0) return "Введите корректную цену";
-    if (long && v >= entry) return "SL должен быть ниже входа";
-    if (!long && v <= entry) return "SL должен быть выше входа";
-    return null;
-  }, [slText, initSl, slEmpty, long, entry]);
-
-  const canSubmit = !tpError && !slError && !saving && !busy;
-
-  const handleSubmit = async () => {
-    if (!canSubmit) return;
-    haptic("medium");
-    setSaving(true);
-    const tp = tpText !== "" ? num(tpText) : (initTp ? num(initTp) : null);
-    const sl = slText !== "" ? num(slText) : (initSl ? num(initSl) : null);
-    const tpFinal = Number.isFinite(tp) && tp > 0 ? tp : null;
-    const slFinal = Number.isFinite(sl) && sl > 0 ? sl : null;
-    const r = await run("updateTpsl", { positionId: pos.id, tp: tpFinal, sl: slFinal });
-    setSaving(false);
-    if (r.ok) {
-      hapticSuccess();
-      notify?.("TP/SL обновлён");
-      onClose();
-    } else {
-      notify?.(r.error || "Не удалось обновить TP/SL");
-    }
+  const setPreset = (kind, roi) => {
+    haptic("light");
+    const price = priceForRoi(pos, roi, kind === "tp" ? 1 : -1);
+    if (!(price > 0)) return;
+    const s = toInput(price);
+    if (kind === "tp") setTpText(s);
+    else setSlText(s);
   };
 
-  const handleClear = async (field) => {
-    haptic("light");
+  const slPresetBlocked = (roi) => {
+    const p = priceForRoi(pos, roi, -1);
+    return !(p > 0) || (liq > 0 && (long ? p <= liq : p >= liq));
+  };
+
+  const save = async (tp, sl, okMsg) => {
     setSaving(true);
-    const tp = field === "tp" ? null : (initTp ? num(initTp) : null);
-    const sl = field === "sl" ? null : (initSl ? num(initSl) : null);
-    const r = await run("updateTpsl", { positionId: pos.id, tp: tp || null, sl: sl || null });
+    const r = await run("updateTpsl", { positionId: pos.id, tp, sl });
     setSaving(false);
     if (r.ok) {
       hapticSuccess();
-      if (field === "tp") setTpText("");
+      notify?.(okMsg);
+      return true;
+    }
+    if (!r.ignored) notify?.(r.error || "Не удалось обновить TP/SL");
+    return false;
+  };
+
+  const submit = async () => {
+    if (!canSubmit) return;
+    haptic("medium");
+    const ok = await save(tpVal, slVal, "TP/SL сохранены");
+    if (ok) onClose();
+  };
+
+  const remove = async (kind) => {
+    haptic("light");
+    const tp = kind === "tp" ? null : initTp ? num(initTp) : null;
+    const sl = kind === "sl" ? null : initSl ? num(initSl) : null;
+    const ok = await save(tp, sl, kind === "tp" ? "Тейк-профит убран" : "Стоп-лосс убран");
+    if (ok) {
+      if (kind === "tp") setTpText("");
       else setSlText("");
-      notify?.(`${field.toUpperCase()} удалён`);
-    } else {
-      notify?.(r.error || "Ошибка");
     }
   };
 
   const footer = (
     <button
       type="button"
-      className={kitUi ? "btn btn-pri sm w-full" : "w-full rounded-lg bg-accent py-3 text-sm font-semibold text-[var(--on-ac)]"}
+      className={kitUi ? "btn btn-pri btn-block" : "w-full rounded-lg bg-accent py-3 text-sm font-semibold text-[var(--on-ac)] disabled:opacity-40"}
       disabled={!canSubmit}
-      style={{ opacity: canSubmit ? 1 : 0.4 }}
-      onClick={handleSubmit}
+      onClick={submit}
     >
-      {saving ? "Сохранение…" : "Подтвердить"}
+      {saving ? "Сохраняем…" : changed ? "Подтвердить" : "Без изменений"}
     </button>
   );
 
   return (
-    <BottomSheet open={open} onClose={onClose} title={`TP/SL · ${pos.symbol}`} zIndex={75} footer={footer}>
-      <div className="space-y-4 pb-2">
-        {/* Position info */}
-        <div className="flex items-center justify-between text-[11px] text-slate-400">
-          <span>
-            <span className={`font-semibold ${long ? "text-up" : "text-down"}`}>
-              {long ? "Long" : "Short"}
-            </span>{" "}
-            {pos.leverage}× · {qty.toFixed(4)} {pos.contractBase}
+    <BottomSheet open={open} onClose={onClose} title="Тейк-профит / Стоп-лосс" zIndex={90} footer={footer} kitUi={kitUi}>
+      <div className="tpsl">
+        <div className="tpsl-pos">
+          <span className="tpsl-sym">{pos.symbol}</span>
+          <span className={`tpsl-chip ${long ? "up" : "dn"}`}>
+            {long ? "LONG" : "SHORT"} {pos.leverage}×
           </span>
-          <span>Маржа {Number(margin).toFixed(2)} USDT</span>
+          <span className="tpsl-qty num">
+            {qty.toFixed(4)} {pos.contractBase}
+          </span>
         </div>
 
-        {/* Reference prices */}
-        <div className="grid grid-cols-2 gap-2 rounded-lg bg-ink/50 px-3 py-2 text-[11px]">
+        <div className="tpsl-ref num">
           <div>
-            <div className="text-slate-500">Вход</div>
-            <div className="font-semibold text-white">{fmtPrice(entry)}</div>
+            <span>Вход</span>
+            <b>{fmtPrice(entry)}</b>
           </div>
           <div>
-            <div className="text-slate-500">Маркировка</div>
-            <div className="font-semibold text-white">{fmtPrice(mark)}</div>
+            <span>Маркировка</span>
+            <b>{fmtPrice(mark)}</b>
+          </div>
+          <div>
+            <span>Ликвидация</span>
+            <b className="dn">{liq > 0 ? fmtPrice(liq) : "—"}</b>
           </div>
         </div>
 
-        {/* Take Profit */}
-        <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="text-xs font-semibold text-up">Take Profit</label>
-            {initTp ? (
-              <button
-                type="button"
-                className="text-[10px] text-slate-500 underline"
-                onClick={() => handleClear("tp")}
-              >
-                Убрать
-              </button>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder={initTp || (long ? `> ${fmtPrice(entry)}` : `< ${fmtPrice(entry)}`)}
-              value={tpText}
-              onChange={(e) => setTpText(cleanInput(e.target.value))}
-              className="flex-1 rounded-lg border border-line/60 bg-ink px-3 py-2.5 text-sm text-white outline-none focus:border-up"
-            />
-          </div>
-          {tpError ? (
-            <p className="mt-1 text-[10px] text-down">{tpError}</p>
-          ) : tpPnl != null ? (
-            <p className="mt-1 text-[10px] text-slate-400">
-              Прибыль ≈{" "}
-              <span className={tpPnl >= 0 ? "text-up" : "text-down"}>
-                {signed(tpPnl)} USDT ({tpRoe > 0 ? "+" : ""}{tpRoe.toFixed(1)}%)
-              </span>
-            </p>
-          ) : null}
-        </div>
+        <Field
+          kind="tp"
+          value={tpText}
+          onChange={setTpText}
+          onPreset={(r) => setPreset("tp", r)}
+          presets={TP_ROI}
+          error={tpError}
+          estimate={tpPnl}
+          roi={roiOf(tpPnl)}
+          hadValue={!!initTp}
+          onRemove={() => remove("tp")}
+          disabledPreset={() => false}
+          placeholder={long ? `Выше ${fmtPrice(entry)}` : `Ниже ${fmtPrice(entry)}`}
+        />
 
-        {/* Stop Loss */}
-        <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="text-xs font-semibold text-down">Stop Loss</label>
-            {initSl ? (
-              <button
-                type="button"
-                className="text-[10px] text-slate-500 underline"
-                onClick={() => handleClear("sl")}
-              >
-                Убрать
-              </button>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder={initSl || (long ? `< ${fmtPrice(entry)}` : `> ${fmtPrice(entry)}`)}
-              value={slText}
-              onChange={(e) => setSlText(cleanInput(e.target.value))}
-              className="flex-1 rounded-lg border border-line/60 bg-ink px-3 py-2.5 text-sm text-white outline-none focus:border-down"
-            />
-          </div>
-          {slError ? (
-            <p className="mt-1 text-[10px] text-down">{slError}</p>
-          ) : slPnl != null ? (
-            <p className="mt-1 text-[10px] text-slate-400">
-              Убыток ≈{" "}
-              <span className={slPnl >= 0 ? "text-up" : "text-down"}>
-                {signed(slPnl)} USDT ({slRoe > 0 ? "+" : ""}{slRoe.toFixed(1)}%)
-              </span>
-            </p>
-          ) : null}
-        </div>
+        <Field
+          kind="sl"
+          value={slText}
+          onChange={setSlText}
+          onPreset={(r) => setPreset("sl", r)}
+          presets={SL_ROI}
+          error={slError}
+          estimate={slPnl}
+          roi={roiOf(slPnl)}
+          hadValue={!!initSl}
+          onRemove={() => remove("sl")}
+          disabledPreset={slPresetBlocked}
+          placeholder={long ? `Ниже ${fmtPrice(entry)}` : `Выше ${fmtPrice(entry)}`}
+        />
+
+        <p className="tpsl-note">
+          Срабатывает по цене маркировки и закрывает всю позицию по рынку. Оценка учитывает комиссии.
+        </p>
       </div>
     </BottomSheet>
   );

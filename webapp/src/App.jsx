@@ -14,8 +14,6 @@ import {
   pickOnboardingDone,
   readOnboardingLocal,
 } from "./lib/onboardingStorage";
-import ThemePickScreen from "./screens/ThemePickScreen";
-import { hasThemeChosen } from "./lib/themeStorage";
 import { AUTH_EVENT, getAuthHeader, isAuthenticated, isTelegram } from "./lib/auth";
 import { BootError } from "./components/BootScreen";
 import { startActivityTracker, trackNav } from "./lib/activityTracker";
@@ -47,6 +45,7 @@ import { useIsWebDesktop, isWebBrowser } from "./hooks/useIsWebDesktop.js";
 import { TradeChromeContext } from "./context/TradeChromeContext.jsx";
 import { useKeyboardChromeHide } from "./hooks/useKeyboardChromeHide.js";
 import { UserSettingsProvider, useUserSettings } from "./context/UserSettingsContext";
+import { APP_THEME } from "./lib/theme";
 import ProfileScreen from "./screens/ProfileScreen";
 import ConsentScreen from "./screens/ConsentScreen";
 import GuideScreen from "./screens/GuideScreen";
@@ -81,9 +80,8 @@ class ScreenGuard extends Component {
 }
 
 function Shell() {
-  const { consentOk, settings } = useUserSettings();
+  const { consentOk } = useUserSettings();
   const [onboarding, setOnboarding] = useState(null);
-  const [themePick, setThemePick] = useState(() => !hasThemeChosen());
   const bootDismissed = useRef(false);
 
   useLayoutEffect(() => {
@@ -168,7 +166,6 @@ function Shell() {
     releaseBodyScrollLock();
     syncTelegramChromeFromTheme();
     setOnboarding(null);
-    if (!hasThemeChosen()) setThemePick(true);
   }, []);
 
   useEffect(() => {
@@ -251,16 +248,6 @@ function Shell() {
   const History = TradeHistoryScreen;
   const Wallet = UsdtWalletScreen;
   const Assets = AssetsScreen;
-
-  if (themePick && !onboarding?.open) {
-    return (
-      <ThemePickScreen
-        onDone={() => {
-          setThemePick(false);
-        }}
-      />
-    );
-  }
 
   if (!consentOk) {
     return (
@@ -347,7 +334,7 @@ function Shell() {
     <TradeChromeContext.Provider value={tradeChrome}>
       <div
         className={`app ui-v2${tradeDesktop ? " trade-lock" : ""}`}
-        data-theme={settings.theme === "mono" ? "mono" : "ocean"}
+        data-theme={APP_THEME}
       >
         <div className={`app-frame flex min-h-0 flex-1 flex-col ${web ? "h-[100dvh]" : ""}`}>
           {web && !screen ? <WebTopNav active={tab} onChange={goTab} /> : null}
