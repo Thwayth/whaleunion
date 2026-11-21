@@ -254,7 +254,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
   };
 
   return (
-    <div className={desktop ? "flex min-h-0 flex-1 flex-col" : undefined}>
+    <div className={desktop ? "flex min-h-0 flex-1 flex-col" : "mc-chart"}>
       {loadingTf ? (
         <div className="flex justify-end px-3 pt-1.5">
           <span className="text-[10px]" style={{ color: TERMINAL.muted }}>
@@ -287,7 +287,7 @@ export const MarketChartPanel = memo(function MarketChartPanel({
           style={{ color: TERMINAL.muted }}
           onClick={() => setTfExtraOpen((v) => !v)}
         >
-          Ещё ▾
+          {kitUi ? "Ещё ⌄" : "Ещё ▾"}
         </button>
         {tfExtraOpen
           ? TIMEFRAMES.filter((t) => TIMEFRAMES_EXTRA.includes(t.id)).map((t) => (
@@ -308,27 +308,47 @@ export const MarketChartPanel = memo(function MarketChartPanel({
               </button>
             ))
           : null}
-        <button
-          type="button"
-          className={kitUi ? `chip t11${chartType === "candle" ? " ac" : " line"}` : "ml-auto rounded px-2 py-0.5 text-[10px]"}
-          style={kitUi ? undefined : { color: TERMINAL.muted }}
-          onClick={() => setChartType((c) => (c === "candle" ? "line" : c === "line" ? "heikin" : "candle"))}
-        >
-          {chartType === "candle" ? "Свечи" : chartType === "line" ? "Линия" : "Heikin"}
-          {kitUi ? " ▾" : ""}
-        </button>
-        <button type="button" className="ml-auto shrink-0 rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={toggleFullscreen} aria-label="Полный экран">
-          ⛶
+        {kitUi ? null : (
+          <button
+            type="button"
+            className="ml-auto rounded px-2 py-0.5 text-[10px]"
+            style={{ color: TERMINAL.muted }}
+            onClick={() => setChartType((c) => (c === "candle" ? "line" : c === "line" ? "heikin" : "candle"))}
+          >
+            {chartType === "candle" ? "Свечи" : chartType === "line" ? "Линия" : "Heikin"}
+          </button>
+        )}
+        <button type="button" className="mc-fs ml-auto shrink-0 rounded px-2 py-0.5 text-[10px]" style={{ color: TERMINAL.muted }} onClick={toggleFullscreen} aria-label="Полный экран">
+          {kitUi ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+            </svg>
+          ) : (
+            "⛶"
+          )}
         </button>
       </div>
       <div
-        className="relative px-3 pb-1.5 pt-0.5"
+        className="mc-ind relative px-3 pb-1.5 pt-0.5"
         style={{
           maskImage: "linear-gradient(to right, black calc(100% - 32px), transparent 100%)",
           WebkitMaskImage: "linear-gradient(to right, black calc(100% - 32px), transparent 100%)",
         }}
       >
-        <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} compact kitUi={kitUi} />
+        {kitUi ? (
+          <div className="mc-ind-row">
+            <button
+              type="button"
+              className="chip t11 line mc-type"
+              onClick={() => setChartType((c) => (c === "candle" ? "line" : c === "line" ? "heikin" : "candle"))}
+            >
+              {chartType === "candle" ? "Свечи" : chartType === "line" ? "Линия" : "Heikin"} ⌄
+            </button>
+            <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} compact kitUi={kitUi} />
+          </div>
+        ) : (
+          <ChartIndicatorToggles ind={chartInd} onChange={setChartInd} compact kitUi={kitUi} />
+        )}
       </div>
       {chartSplitDepth && pair ? (
         <>
@@ -435,7 +455,7 @@ function MarketCenter({
   return (
     <section className={desktop ? "flex h-full min-h-0 flex-col" : undefined} style={{ background: TERMINAL.bg }}>
       <div
-        className={`flex shrink-0 items-stretch gap-2 border-b ${kitUi ? "px-0" : "px-3 py-2"}`}
+        className={`mc-head flex shrink-0 items-stretch gap-2 border-b ${kitUi ? "px-0" : "px-3 py-2"}`}
         style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}
       >
         {kitUi ? (

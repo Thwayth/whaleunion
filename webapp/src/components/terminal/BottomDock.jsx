@@ -8,7 +8,7 @@ import { usePaper } from "../../paper/PaperContext";
 import { estimateClosePnl, FUTURES_FEE, positionPnl } from "../../paper/services";
 import { positionQty } from "../../lib/perpPosition";
 import { liveUnitPrice } from "../../lib/liveMarks";
-import { fmtUsd } from "../../paper/ui";
+import { AssetIcon, fmtUsd } from "../../paper/ui";
 import { Button } from "../ui";
 import BottomSheet from "../ui/BottomSheet";
 import { useSheetChromeLock } from "../../hooks/useSheetChromeLock.js";
@@ -35,7 +35,7 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
   useSheetChromeLock(!kitUi);
   const maxQty = positionQty(position);
   const mark = markPrice > 0 ? markPrice : positionPnl(position).mark;
-  const [pct, setPct] = useState(100);
+  const [pct, setPct] = useState(kitUi ? 50 : 100);
   const [qtyMode, setQtyMode] = useState(false);
   const [qtyText, setQtyText] = useState("");
 
@@ -166,9 +166,90 @@ function ClosePositionDialog({ position, onDismiss, onConfirm, busy, markPrice, 
   );
 
   if (kitUi) {
+    const long = position.side === "long";
+    const full = pct >= 100;
     return (
-      <BottomSheet open kitUi zIndex={90} onClose={onDismiss} title={`Закрыть ${position.symbol}`}>
-        {body}
+      <BottomSheet
+        open
+        kitUi
+        fit
+        showClose={false}
+        zIndex={90}
+        onClose={onDismiss}
+        header={
+          <div className="between w-full" style={{ alignItems: "flex-start" }}>
+            <div className="grow">
+              <div className="h t20">Закрыть часть позиции</div>
+              <div className="lbl t13 num" style={{ marginTop: 2 }}>
+                {position.symbol} · {long ? "LONG" : "SHORT"} {position.leverage}× · {formatQty(maxQty, 0.0001)} {position.contractBase}
+              </div>
+            </div>
+            <button type="button" className="ib" aria-label="Закрыть" onClick={onDismiss}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+        }
+        footer={
+          <button
+            type="button"
+            className="btn btn-pri lg btn-block"
+            disabled={busy || !valid}
+            onClick={() => (full ? onConfirm({}) : onConfirm({ pct }))}
+          >
+            {busy ? "Закрываем…" : full ? "Закрыть всю позицию" : `Закрыть ${pct}%`}
+          </button>
+        }
+      >
+        <div className="col gap14" style={{ paddingTop: 6 }}>
+          <div className="between" style={{ alignItems: "baseline" }}>
+            <span className="lbl t14">Сколько закрыть</span>
+            <b className="h t22 num">{pct}%</b>
+          </div>
+          <input
+            type="range"
+            min={1}
+            max={100}
+            step={1}
+            value={pct}
+            className="close-range"
+            style={{ "--p": `${pct}%` }}
+            aria-label="Доля позиции для закрытия"
+            onChange={(e) => setPct(Number(e.target.value))}
+          />
+          <div className="close-pcts">
+            {CLOSE_PCTS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={pct === p ? "on" : ""}
+                onClick={() => {
+                  haptic("light");
+                  setPct(p);
+                }}
+              >
+                {p}%
+              </button>
+            ))}
+          </div>
+          <div className="card dep-rows">
+            <div className="between">
+              <span className="lbl t14">Будет закрыто</span>
+              <span className="b num">
+                {formatQty(closeQty, 0.0001)} {position.contractBase}
+              </span>
+            </div>
+            <div className="between">
+              <span className="lbl t14">Оценка PnL</span>
+              <span className={`b num ${estPnl >= 0 ? "up" : "dn"}`}>{signed(estPnl)} USDT</span>
+            </div>
+            <div className="between">
+              <span className="lbl t14">Комиссия ≈</span>
+              <span className="b num">{(closeQty * mark * FUTURES_FEE).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span>
+            </div>
+          </div>
+        </div>
       </BottomSheet>
     );
   }
@@ -204,6 +285,9 @@ function PositionRow({ p, now, onRequestClose, onQuickClose, onReverse, onSaveTp
       <article className="pos-card card hl tight">
         <div className="between">
           <div className="row gap8" style={{ alignItems: "center" }}>
+            <span className="coin" style={{ width: 32, height: 32 }}>
+              <AssetIcon symbol={p.contractBase || p.base} size={32} />
+            </span>
             <span className="b t15">{p.symbol}</span>
             <span className={`chip ${long ? "up" : "dn"}`}>
               {long ? "LONG" : "SHORT"} {p.leverage}×
@@ -685,8 +769,11 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
   const assets = Object.entries(holdings).filter(([, v]) => Math.abs(v) > 1e-8).sort((a, b) => b[1] - a[1]);
 
   return (
-    <section className={`mt-3 border-t border-line/50 ${kitUi ? "" : "bg-card/30"}`} style={{ ...terminalBorderStyle, borderTopWidth: 1 }}>
-      <div className="relative border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
+    <section
+      className={kitUi ? "dock-kit" : "mt-3 border-t border-line/50 bg-card/30"}
+      style={kitUi ? undefined : { ...terminalBorderStyle, borderTopWidth: 1 }}
+    >
+      <div className={kitUi ? "dock-tabs-wrap relative" : "relative border-b"} style={kitUi ? undefined : { ...terminalBorderStyle, borderBottomWidth: 1 }}>
         <div className={kitUi ? "term-tabs sm" : "flex overflow-x-auto scrollbar-none"}>
         {TABS.map((t) => (
           <button
@@ -736,16 +823,23 @@ export default function BottomDock({ notify, filterSymbol, activeTab, onTabChang
         />
       </div>
 
-      <div className="max-h-[280px] min-h-[120px] overflow-y-auto">
-        {tab === "positions" && posList.length > 0 && (
+      <div className={kitUi ? "min-h-[120px]" : "max-h-[280px] min-h-[120px] overflow-y-auto"}>
+        {tab === "positions" && posList.length > 1 && kitUi ? (
+          <div className="dock-closeall">
+            <button type="button" className="link-dn t13" disabled={busy} onClick={closeAll}>
+              Закрыть все · {posList.length}
+            </button>
+          </div>
+        ) : null}
+        {tab === "positions" && posList.length > 0 && !kitUi && (
           <div className="flex gap-2 border-b border-line/30 px-3 py-2">
             <button
               type="button"
               disabled={busy}
               onClick={closeAll}
-              className={kitUi ? "btn-out-dn sm flex-1" : "flex-1 rounded border border-down/40 py-1.5 text-[10px] font-semibold text-down"}
+              className="flex-1 rounded border border-down/40 py-1.5 text-[10px] font-semibold text-down"
             >
-              Закрыть все{kitUi ? ` ${posList.length}` : ` (${posList.length})`}
+              Закрыть все ({posList.length})
             </button>
           </div>
         )}

@@ -128,7 +128,7 @@ export default function AssetsScreen({ openScreen, notify }) {
           ) : hideBal ? (
             <div className="h num t28 mu">••••••</div>
           ) : (
-            <BalanceBig value={total} size={34} />
+            <BalanceBig value={total} size={38} animate={false} />
           )}
           {status !== "loading" ? (
             <div className="lbl">
@@ -149,13 +149,13 @@ export default function AssetsScreen({ openScreen, notify }) {
               </svg>
             </QuickAct>
             <QuickAct label="Купить" onClick={() => openBuy("BTC", "buy")}>
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M12 5v14M5 12h14" />
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 5v14M5 12l7 7 7-7" />
               </svg>
             </QuickAct>
             <QuickAct label="Конверт." onClick={() => setSheet("swap")}>
               <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M7 16V4M17 20v-8M3 8h4M13 16h4" />
+                <path d="M4 8h14m0 0-3.5-3.5M18 8l-3.5 3.5M20 16H6m0 0 3.5-3.5M6 16l3.5 3.5" />
               </svg>
             </QuickAct>
           </div>
@@ -172,7 +172,9 @@ export default function AssetsScreen({ openScreen, notify }) {
             <input placeholder="BTC, ETH…" aria-label="Поиск монеты" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <button type="button" className="ib" style={{ width: 48, height: 48 }} aria-label="Скрыть нулевые" onClick={() => setHideSmall((v) => !v)}>
-            {hideSmall ? <IconEyeOff size={18} /> : <IconEye size={18} />}
+            <svg width="18" height="18" viewBox="0 0 24 24" fill={hideSmall ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 5h16l-6 7.5V19l-4-2v-4.5z" />
+            </svg>
           </button>
         </div>
 
@@ -213,7 +215,7 @@ export default function AssetsScreen({ openScreen, notify }) {
           title="История сделок"
           limit={4}
           onShowAll={() => openScreen("history")}
-          showAllLabel="Посмотреть все сделки"
+          showAllLabel={`Посмотреть все сделки · ${trades.length}`}
           onShare={shareTrade}
         />
 

@@ -1,13 +1,15 @@
 import { useState } from "react";
+import { LogoMark } from "../components/kit/layout";
 import { postConsent } from "../lib/settingsApi";
 import { haptic, hapticSuccess } from "../lib/telegram";
 import { useUserSettings } from "../context/UserSettingsContext";
+import LegalScreen from "./LegalScreen";
 
 const ITEMS = [
-  { id: "c1", text: "Принимаю пользовательское соглашение" },
-  { id: "c2", text: "Согласен с политикой конфиденциальности" },
-  { id: "c3", text: "Понимаю риски торговли с плечом" },
-  { id: "c4", text: "Подтверждаю, что мне исполнилось 18 лет" },
+  { id: "c1", parts: ["Я принимаю ", { doc: "terms", text: "Пользовательское соглашение" }] },
+  { id: "c2", parts: ["Я ознакомился с ", { doc: "privacy", text: "Политикой конфиденциальности" }, " и согласен на обработку моих данных"] },
+  { id: "c3", parts: ["Я понимаю ", { doc: "risks", text: "риски торговли" }, " с кредитным плечом: можно потерять весь депозит"] },
+  { id: "c4", parts: ["Мне исполнилось 18 лет"] },
 ];
 
 function Check() {
@@ -18,22 +20,29 @@ function Check() {
   );
 }
 
-export default function ConsentScreen({ consentVersion = 1, onDone, openScreen, notify }) {
+export default function ConsentScreen({ consentVersion = 1, onDone, notify }) {
   const { setConsentOk } = useUserSettings();
   const [checked, setChecked] = useState(() => Object.fromEntries(ITEMS.map((i) => [i.id, false])));
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState(null);
-  const done = ITEMS.filter((i) => checked[i.id]).length;
-  const all = done === ITEMS.length;
+  const [doc, setDoc] = useState(null);
+  const all = ITEMS.every((i) => checked[i.id]);
 
   const toggle = (id, value) => {
     haptic("light");
     setChecked((c) => ({ ...c, [id]: value }));
   };
 
-  const toggleAll = () => {
+  const toggleAll = (value) => {
     haptic("light");
-    setChecked(Object.fromEntries(ITEMS.map((i) => [i.id, !all])));
+    setChecked(Object.fromEntries(ITEMS.map((i) => [i.id, value])));
+  };
+
+  const openDoc = (e, id) => {
+    e.preventDefault();
+    e.stopPropagation();
+    haptic("light");
+    setDoc(id);
   };
 
   async function submit(e) {
@@ -54,39 +63,32 @@ export default function ConsentScreen({ consentVersion = 1, onDone, openScreen, 
     }
   }
 
+  if (doc) {
+    return (
+      <div className="cs-docs-wrap">
+        <LegalScreen initialTab={doc} onBack={() => setDoc(null)} backLabel="Вернуться к согласию" />
+      </div>
+    );
+  }
+
   return (
     <form className="cs" onSubmit={submit}>
       <div className="cs-body">
-        <div className="cs-badge cs-in" style={{ "--i": 0 }} aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="30" height="30">
-            <path
-              d="M12 3l7 3v5.5c0 4.4-3 8.3-7 9.5-4-1.2-7-5.1-7-9.5V6l7-3z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinejoin="round"
-            />
-            <path d="M8.8 12.2l2.2 2.2 4.4-4.6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+        <div className="cs-in cs-logo" style={{ "--i": 0 }}>
+          <LogoMark size={72} />
         </div>
 
         <h1 className="h cs-title cs-in" style={{ "--i": 1 }}>
-          Согласие с условиями
+          Добро пожаловать
+          <br />в WhaleUnion
         </h1>
         <p className="cs-sub cs-in" style={{ "--i": 2 }}>
-          Перед началом торговли подтвердите пункты ниже
+          Перед первым входом примите условия.
+          <br />
+          Это нужно сделать один раз.
         </p>
 
         <div className="cs-card cs-in" style={{ "--i": 3 }}>
-          <button type="button" className={`cs-all ${all ? "on" : ""}`} onClick={toggleAll}>
-            <span className="cs-box">
-              <Check />
-            </span>
-            <span className="grow">Принять все</span>
-            <span className="cs-count num">
-              {done}/{ITEMS.length}
-            </span>
-          </button>
           {ITEMS.map((item) => (
             <label key={item.id} className={`cs-item ${checked[item.id] ? "on" : ""}`} htmlFor={item.id}>
               <input
@@ -98,28 +100,43 @@ export default function ConsentScreen({ consentVersion = 1, onDone, openScreen, 
               <span className="cs-box">
                 <Check />
               </span>
-              <span>{item.text}</span>
+              <span>
+                {item.parts.map((p, i) =>
+                  typeof p === "string" ? (
+                    p
+                  ) : (
+                    <a key={i} href="#" className="cs-link" onClick={(e) => openDoc(e, p.doc)}>
+                      {p.text}
+                    </a>
+                  ),
+                )}
+              </span>
             </label>
           ))}
         </div>
 
-        <button type="button" className="cs-docs cs-in" style={{ "--i": 4 }} onClick={() => openScreen?.("legal")}>
-          <span>Читать документы</span>
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+        <label className={`cs-card cs-item cs-all cs-in ${all ? "on" : ""}`} style={{ "--i": 4 }} htmlFor="c-all">
+          <input id="c-all" type="checkbox" checked={all} onChange={(e) => toggleAll(e.target.checked)} />
+          <span className="cs-box">
+            <Check />
+          </span>
+          <span>Принять всё</span>
+        </label>
       </div>
 
       <div className="cs-foot cs-in" style={{ "--i": 5 }}>
-        <div className="cs-progress" aria-hidden="true">
-          <i style={{ transform: `scaleX(${done / ITEMS.length})` }} />
-        </div>
         <button type="submit" className={`btn btn-pri lg btn-block cs-cta ${all ? "ready" : ""}`} disabled={!all || busy}>
           {busy ? "Сохраняем…" : saveError ? "Повторить" : "Войти на биржу"}
         </button>
         <p className={`cs-foot-note ${saveError ? "dn" : ""}`}>
           {saveError || (all ? "Всё готово" : "Отметьте все пункты, чтобы продолжить")}
+        </p>
+        <p className="cs-privacy">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+          Мы не передаём ваши данные третьим лицам без вашего согласия
         </p>
       </div>
     </form>

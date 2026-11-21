@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { signed, tradeTime } from "../../lib/format";
+import { signed, tradeTime, tradesCount } from "../../lib/format";
 import { AssetIcon } from "../../paper/ui";
 
 const FILTERS = [
@@ -43,17 +43,15 @@ export function KitTradeRow({ t, onShare }) {
       </div>
       <div className="col" style={{ textAlign: "right", flex: "none", gap: 4, alignItems: "flex-end" }}>
         <div className={`xb ${pnlClass}`}>{signed(pnl)}</div>
-        <div className="row gap6" style={{ alignItems: "center" }}>
-          {onShare ? (
-            <button type="button" className="ib bare" aria-label="Поделиться" onClick={() => onShare(t)} style={{ width: 28, height: 28 }}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
-              </svg>
-            </button>
-          ) : null}
-          <span className="lbl t11">{t.closedAt ? tradeTime(t.closedAt) : ""}</span>
-        </div>
+        <span className="lbl t11 num">{t.closedAt ? tradeTime(t.closedAt) : ""}</span>
       </div>
+      {onShare ? (
+        <button type="button" className="ib bare" aria-label="Поделиться сделкой" onClick={() => onShare(t)} style={{ width: 32, height: 32, marginRight: -4 }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 15V4m0 0-4 4m4-4 4 4M5 13v6h14v-6" />
+          </svg>
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -80,7 +78,7 @@ export function KitTradesBlock({
     <section className="col gap10" aria-label={title}>
       <div className="sec-title">
         <h2>{title}</h2>
-        <span className="lbl">{safe.length} сделок</span>
+        <span className="lbl">{tradesCount(safe.length)}</span>
       </div>
       <div className="seg sm" role="tablist">
         {FILTERS.map((f) => (

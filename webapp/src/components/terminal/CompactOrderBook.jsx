@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { chartStoreGet, chartStoreSet } from "../../lib/chartStorage";
 import { fmtPrice, priceDecimals } from "../../data/markets";
 import { pairPriceTick } from "../../lib/pairPriceTick.js";
@@ -84,6 +84,12 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, kitUi = 
   }, [depth, hasDepth, pair, levels, step, pxTick]);
 
   const maxCum = Math.max(...asks.map((a) => a.cum), ...bids.map((b) => b.cum), 1);
+  const prevMid = useRef(mid);
+  const midUp = useRef(true);
+  if (mid !== prevMid.current) {
+    midUp.current = mid >= prevMid.current;
+    prevMid.current = mid;
+  }
 
   const pick = (l, side) => {
     if (!onPickPrice) return;
@@ -105,7 +111,7 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, kitUi = 
           <i style={{ width: `${depthPct}%` }} aria-hidden />
           <span className={`ob-p ${side === "ask" ? "dn" : "up"}`}>{fmtPrice(l.price, pxTick)}</span>
           <span className="ob-q num mu">{fmtSize(l.size, l.price)}</span>
-          <span className="ob-s num mu">{fmtSize(l.cum * l.price, l.price)}</span>
+          <span className="ob-s num mu">{fmtSize(l.cum, l.price)}</span>
         </>
       );
       if (!onPickPrice) {
@@ -169,6 +175,76 @@ function CompactOrderBook({ pair, levels = 6, depth, live, onPickPrice, kitUi = 
   const wrapCls = kitUi
     ? "book-kit flex min-h-0 flex-1 flex-col"
     : "flex min-h-0 flex-1 flex-col rounded-md border border-line/50 bg-card p-1.5";
+
+  if (kitUi) {
+    const unit = qtyUnit === "coin" ? pair.contractBase : "USDT";
+    return (
+      <div className={wrapCls}>
+        <div className="between mb-2" style={{ gap: 8 }}>
+          <div className="group">
+            {STEPS.map((st) => (
+              <button key={st} type="button" data-haptic="select" onClick={() => setStep(st)} className={step === st ? "on" : ""}>
+                {String(st).replace(".", ",")}
+              </button>
+            ))}
+          </div>
+          <div className="group">
+            {[
+              { id: "both", label: "⇅", title: "Обе стороны" },
+              { id: "bids", label: "B", title: "Только покупки" },
+              { id: "asks", label: "S", title: "Только продажи" },
+            ].map((v) => (
+              <button key={v.id} type="button" title={v.title} data-haptic="select" onClick={() => setBookView(v.id)} className={bookView === v.id ? "on" : ""}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="split mb-1">
+          <span style={{ flex: Math.max(1, imb.buyPct), background: "var(--up)", borderRadius: 4 }} aria-hidden />
+          <span style={{ flex: Math.max(1, imb.sellPct), background: "var(--dn)", borderRadius: 4 }} aria-hidden />
+        </div>
+        <div className="between mb-2 num t12 b">
+          <span className="up">Покупки {imb.buyPct.toFixed(0)}%</span>
+          <span className="dn">Продажи {imb.sellPct.toFixed(0)}%</span>
+        </div>
+        <div className="ob3 ob-head">
+          <span>Цена, USDT</span>
+          <button type="button" className="ob-unit" onClick={() => setQtyUnit((u) => (u === "coin" ? "usdt" : "coin"))}>
+            Кол-во, {unit}
+          </button>
+          <span className="ob-s">Сумма</span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {!hasDepth ? (
+            <div className="space-y-1 py-2">
+              {Array.from({ length: levels * 2 + 1 }).map((_, i) => (
+                <div key={i} className="sk mx-1 h-5 rounded" />
+              ))}
+            </div>
+          ) : null}
+          {hasDepth && showAsks && asks.slice().reverse().filter((l) => Number(l.size) > 1e-8).map((l) => line(l, "ask"))}
+          <div className="ob-mid">
+            <div>
+              <div className={`h t20 num ${midUp.current ? "up" : "dn"}`}>
+                {fmtPrice(mid, pxTick)} {midUp.current ? "▲" : "▼"}
+              </div>
+              <div className="lbl t12 num">Mark {fmtPrice(mark, pxTick)}</div>
+            </div>
+            {spread > 0 ? (
+              <div className="lbl t12 num" style={{ textAlign: "right" }}>
+                Спред {sprLabel.abs}
+                <br />
+                {sprLabel.pct}%
+              </div>
+            ) : null}
+          </div>
+          {hasDepth && showBids && bids.filter((l) => Number(l.size) > 1e-8).map((l) => line(l, "bid"))}
+        </div>
+        {onPickPrice ? <p className="lbl t12" style={{ textAlign: "center", marginTop: 8 }}>Тап по цене — подставить в лимитный ордер</p> : null}
+      </div>
+    );
+  }
 
   return (
     <div className={wrapCls} style={kitUi ? undefined : terminalBorderStyle}>

@@ -10,6 +10,7 @@ import PriceFlash from "../motion/PriceFlash";
 import AnimatedNumber from "../motion/AnimatedNumber";
 import { TERMINAL, terminalBorderStyle } from "./terminalTheme";
 import { isFavorite, toggleFavorite } from "../../lib/pairFavorites";
+import { AssetIcon } from "../../paper/ui";
 
 function Stat({ label, value, valueClass = "text-slate-200", kitUi = false }) {
   if (kitUi) {
@@ -46,6 +47,7 @@ export default function InstrumentBar({
   pairKey,
   kitUi = false,
   alertsCount = 0,
+  minimal = false,
 }) {
   const touchStart = useRef(null);
   const statsRef = useRef(null);
@@ -132,6 +134,56 @@ export default function InstrumentBar({
     toggleFavorite(pair.key);
     setFavRev((v) => v + 1);
   };
+
+  if (kitUi && minimal) {
+    const down = displayChange < 0;
+    return (
+      <header className="pair-head" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <button
+          type="button"
+          className="pair-pick"
+          onClick={() => {
+            haptic("light");
+            onOpenPicker?.();
+          }}
+        >
+          <span className="coin" style={{ width: 40, height: 40 }}>
+            <AssetIcon symbol={pair.contractBase || pair.base} size={40} />
+          </span>
+          <span className="h t20">{pair.contractBase}/USDT</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mu" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+          {!isFutures ? <span className="chip ac">SPOT</span> : null}
+        </button>
+        {onAlerts && alertsCount > 0 ? (
+          <button
+            type="button"
+            aria-label={`Алерты: ${alertsCount}`}
+            className="ib bare"
+            onClick={() => {
+              haptic("light");
+              onAlerts();
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5h4" />
+            </svg>
+          </button>
+        ) : null}
+        <div className="pair-px num">
+          {priceReady ? (
+            <PriceFlash value={last} className={`h t24 ${down ? "dn" : "up"}`}>
+              <AnimatedNumber value={last} format={(v) => fmtPrice(v, pxTick)} />
+            </PriceFlash>
+          ) : (
+            <div className="sk ml-auto h-7 w-24 rounded" aria-hidden />
+          )}
+          <div className={`t13 b ${down ? "dn" : "up"}`}>{formatPercent(displayChange)}</div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <>

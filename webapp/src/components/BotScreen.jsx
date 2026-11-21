@@ -19,6 +19,68 @@ import { fmtPrice } from "../data/markets";
 import { BotIntro } from "./BotLegend";
 import BotLegend from "./BotLegend";
 import { TERMINAL } from "./terminal/terminalTheme";
+import { AssetIcon } from "../paper/ui";
+
+const SETUP_TABS = [
+  { id: "all", label: "Все" },
+  { id: "fund", label: "Фундамент" },
+  { id: "meme", label: "Мем" },
+];
+const isMemeSetup = (s) => /мем/i.test(String(s.kind || ""));
+
+function KitSetupCard({ setup, isBest, disabled, onRun }) {
+  const base = setup.symbol.replace(/USDT$/, "");
+  const long = setup.side === "LONG";
+  const ch = Number(setup.change) || 0;
+  return (
+    <article className={`card col gap12 setup-card${isBest ? " best" : ""}`} style={disabled ? { opacity: 0.6 } : undefined}>
+      <div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
+        <span className="coin" style={{ width: 40, height: 40 }}>
+          <AssetIcon symbol={base} size={40} />
+        </span>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="row gap6" style={{ flexWrap: "wrap" }}>
+            <span className="b t16">{base}/USDT</span>
+            <span className={`chip ${long ? "up" : "dn"}`}>{long ? "LONG" : "SHORT"}</span>
+            {isBest ? <span className="chip gold">★ лучший</span> : null}
+          </div>
+          <div className="lbl t13" style={{ marginTop: 2 }}>
+            {setup.kind} · {setup.leverage}× · {Math.round(setup.minutes)} мин
+          </div>
+        </div>
+        <div className="r" style={{ flex: "none" }}>
+          <div className="b t16 num">{Number(setup.margin).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+          <div className="lbl t12">USDT маржа</div>
+        </div>
+      </div>
+      <div className="g3 num" style={{ gap: 8 }}>
+        <div>
+          <div className="lbl t12">Вход около</div>
+          <div className="b t15">{priceText(setup.price)}</div>
+        </div>
+        <div>
+          <div className="lbl t12">24ч</div>
+          <div className={`b t15 ${ch >= 0 ? "up" : "dn"}`}>
+            {ch >= 0 ? "+" : ""}
+            {ch.toFixed(2).replace(".", ",")}%
+          </div>
+        </div>
+        <div>
+          <div className="lbl t12">Профит до</div>
+          <div className="b t15 up">15% маржи</div>
+        </div>
+      </div>
+      <div className="between">
+        <span className="chip up" style={{ padding: "6px 10px", fontSize: 12 }}>
+          ✓ TP/SL внутри
+        </span>
+        <button type="button" className={`btn sm ${isBest ? "btn-pri" : "btn-sec"}`} disabled={disabled} onClick={() => onRun(setup)}>
+          Запустить
+        </button>
+      </div>
+    </article>
+  );
+}
 
 const SEEN_KEY = "wu-bot-intro-seen";
 
@@ -98,6 +160,7 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
   const loadGen = useRef(0);
   const { session, setSession, refreshServer: refreshServerCtx, syncLocalSession } = useBotStatusControls();
   const [history, setHistory] = useState([]);
+  const [setupTab, setSetupTab] = useState("all");
   const [intro, setIntro] = useState(() => localStorage.getItem(SEEN_KEY) !== "1");
   const [finishedId, setFinishedId] = useState(null);
   const [more, setMore] = useState(false);
@@ -273,33 +336,51 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
       <header
         className={
           kitUi
-            ? "col gap10 sticky top-0 z-[2] px-4 pb-3 pt-4"
+            ? "col gap10 sticky top-0 z-[2] pb-2"
             : "border-b border-line/40 px-4 pb-3 pt-4"
         }
-        style={kitUi ? { borderBottom: "1px solid var(--bd)", background: "var(--bg)" } : undefined}
+        style={kitUi ? { background: "var(--bg)" } : undefined}
       >
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={onClose} className={kitUi ? "ib bare" : "text-2xl leading-none text-slate-400"} aria-label="Назад">
-            {kitUi ? "‹" : "‹"}
-          </button>
-          <h1 className={kitUi ? "grow h t18" : "flex-1 text-lg font-semibold tracking-tight"}>Торговый бот</h1>
-          <button type="button" onClick={() => loadSetupsOnce(true)} className={kitUi ? "btn btn-sec sm" : "text-[11px] font-semibold text-[var(--ac)]"}>
-            Обновить
-          </button>
-        </div>
-        <section className={kitUi ? "card hl col gap8" : "mt-3 rounded-2xl border px-4 py-3"} style={kitUi ? { padding: 14 } : { borderColor: TERMINAL.border, background: TERMINAL.panel }}>
-          <BotStatus
-            variant="bar"
-            statusKey={botResolved.key}
-            meta={botMeta}
-            running={botResolved.running}
-            left={botResolved.left}
-            balance={bal}
-          />
-        </section>
+        {kitUi ? (
+          <div className="topbar">
+            <button type="button" onClick={onClose} className="ib" aria-label="Назад">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m15 6-6 6 6 6" />
+              </svg>
+            </button>
+            <h1 className="title">Торговый бот</h1>
+            <button type="button" onClick={() => loadSetupsOnce(true)} className="ib" aria-label="Обновить сетапы">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4" />
+              </svg>
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={onClose} className="text-2xl leading-none text-slate-400" aria-label="Назад">
+                ‹
+              </button>
+              <h1 className="flex-1 text-lg font-semibold tracking-tight">Торговый бот</h1>
+              <button type="button" onClick={() => loadSetupsOnce(true)} className="text-[11px] font-semibold text-[var(--ac)]">
+                Обновить
+              </button>
+            </div>
+            <section className="mt-3 rounded-2xl border px-4 py-3" style={{ borderColor: TERMINAL.border, background: TERMINAL.panel }}>
+              <BotStatus
+                variant="bar"
+                statusKey={botResolved.key}
+                meta={botMeta}
+                running={botResolved.running}
+                left={botResolved.left}
+                balance={bal}
+              />
+            </section>
+          </>
+        )}
       </header>
 
-      <div className="col gap12 px-4 py-4 pb-10">
+      <div className={kitUi ? "col gap14 pb-10" : "col gap12 px-4 py-4 pb-10"}>
         {picked && running && (
           <section className={kitUi ? "card hl col gap8" : "rounded-2xl border border-accent/30 bg-accent/5 p-4"}>
             <div className="flex items-center justify-between">
@@ -316,20 +397,56 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           </section>
         )}
 
-        {serverActive && !running && (
-          <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-100">
-            На счёте зарезервирована маржа сессии ({serverActive.margin} USDT). Дождитесь завершения или запустите новый сетап после таймера.
-          </p>
+        {kitUi ? (
+          <section className="card hl col gap12" style={{ padding: 18 }}>
+            <BotStatus
+              variant="bar"
+              statusKey={botResolved.key}
+              meta={botMeta}
+              running={botResolved.running}
+              left={botResolved.left}
+              balance={bal}
+            />
+            {serverActive && !running ? (
+              <div className="bot-wait">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                <p>
+                  На счёте зарезервирована маржа сессии ({serverActive.margin} USDT). Дождитесь завершения или запустите новый сетап после таймера.
+                </p>
+              </div>
+            ) : null}
+            <button
+              type="button"
+              disabled={!best || running || starting || !setupsReady || botResolved.key === "waiting"}
+              onClick={() => start(best)}
+              className="btn btn-pri btn-block lg shimmer"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+              </svg>
+              {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
+            </button>
+          </section>
+        ) : (
+          <>
+            {serverActive && !running && (
+              <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-100">
+                На счёте зарезервирована маржа сессии ({serverActive.margin} USDT). Дождитесь завершения или запустите новый сетап после таймера.
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={!best || running || starting || !setupsReady || botResolved.key === "waiting"}
+              onClick={() => start(best)}
+              className="w-full rounded-2xl bg-accent py-4 text-base font-semibold text-white shadow-lg shadow-accent/20 disabled:opacity-50"
+            >
+              {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
+            </button>
+          </>
         )}
-
-        <button
-          type="button"
-          disabled={!best || running || starting || !setupsReady || botResolved.key === "waiting"}
-          onClick={() => start(best)}
-          className={kitUi ? "btn btn-pri btn-block lg shimmer" : "w-full rounded-2xl bg-accent py-4 text-base font-semibold text-white shadow-lg shadow-accent/20 disabled:opacity-50"}
-        >
-          {starting ? "Запуск…" : "Авто-выбор лучшего сетапа"}
-        </button>
 
         {actionError ? (
           <p className="rounded-xl border border-down/30 bg-down/10 px-3 py-2 text-sm text-down">{actionError}</p>
@@ -343,7 +460,36 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
           </div>
         ) : null}
 
-        {setups.length > 0 && (
+        {setups.length > 0 && kitUi ? (
+          <>
+            <div className="sec-title">
+              <h2>Сетапы</h2>
+              <span className="lbl t13">обновлено сейчас</span>
+            </div>
+            <div className="seg sm" role="tablist">
+              {SETUP_TABS.map((t) => (
+                <button key={t.id} type="button" role="tab" className={setupTab === t.id ? "on" : ""} onClick={() => setSetupTab(t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="col gap10">
+              {setups
+                .filter((s) => setupTab === "all" || (setupTab === "meme" ? isMemeSetup(s) : !isMemeSetup(s)))
+                .map((setup) => (
+                  <KitSetupCard
+                    key={setup.id}
+                    setup={setup}
+                    isBest={best?.id === setup.id}
+                    disabled={running || starting || botResolved.key === "waiting"}
+                    onRun={start}
+                  />
+                ))}
+            </div>
+          </>
+        ) : null}
+
+        {setups.length > 0 && !kitUi && (
           <>
             <h2 className="px-1 text-sm font-semibold text-slate-200">Сетапы</h2>
             <div className="space-y-3">
@@ -369,29 +515,31 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
 
         <section className={kitUi ? "card col gap12" : "rounded-2xl border border-line/50 px-4 py-4"} style={kitUi ? { padding: 14 } : { background: TERMINAL.panel }}>
           <button type="button" onClick={() => setHistoryOpen((v) => !v)} className={`between w-full plain ${kitUi ? "b t15" : "text-sm font-semibold text-slate-200"}`}>
-            История и статистика
-            <span className="mu">{historyOpen ? "▲" : "▼"}</span>
+            <span className={kitUi ? "h t20" : undefined}>История и статистика</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mu" style={{ transform: historyOpen ? "rotate(180deg)" : "none", transition: "transform .2s ease" }} aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
           </button>
           {historyOpen ? (
             <div className="col gap10">
               <div className={kitUi ? "g2" : "grid grid-cols-2 gap-2 text-[11px] text-slate-400"}>
                 {kitUi ? (
                   <>
-                    <div className="card tight col gap4">
-                      <span className="lbl">Сессий</span>
-                      <span className="num h t20">{history.length}</span>
+                    <div className="col gap4">
+                      <span className="lbl t13">Сессий</span>
+                      <span className="num b t16">{history.length}</span>
                     </div>
-                    <div className="card tight col gap4">
-                      <span className="lbl">Успешных</span>
-                      <span className="num h t20 up">{wins}</span>
+                    <div className="col gap4">
+                      <span className="lbl t13">Успешных</span>
+                      <span className="num b t16 up">{wins}</span>
                     </div>
-                    <div className="card tight col gap4">
-                      <span className="lbl">Сделок в текущей</span>
-                      <span className="num h t20">{trades.length}</span>
+                    <div className="col gap4">
+                      <span className="lbl t13">Сделок в текущей</span>
+                      <span className="num b t16">{trades.length}</span>
                     </div>
-                    <div className="card tight col gap4">
-                      <span className="lbl">Итог текущей</span>
-                      <span className={`num h t20 ${pnl >= 0 ? "up" : "dn"}`}>{signedMoney(pnl)}</span>
+                    <div className="col gap4">
+                      <span className="lbl t13">Итог текущей</span>
+                      <span className="num b t16">{signedMoney(pnl)}</span>
                     </div>
                   </>
                 ) : (
@@ -403,9 +551,16 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
                   </>
                 )}
               </div>
-              <p className={kitUi ? "lbl t12" : "text-[11px] text-slate-500"}>
-                Сумма по истории: <span className={kitUi ? `num b ${totalHistPnl >= 0 ? "up" : "dn"}` : undefined}>{signedMoney(totalHistPnl)}</span>
-              </p>
+              {kitUi ? (
+                <div className="between bot-sum">
+                  <span className="lbl t14">Сумма по истории</span>
+                  <span className={`num b t16 ${totalHistPnl >= 0 ? "up" : "dn"}`}>{signedMoney(totalHistPnl)}</span>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  Сумма по истории: <span>{signedMoney(totalHistPnl)}</span>
+                </p>
+              )}
               <div className="max-h-64 col gap8 overflow-y-auto">
                 {trades.map((trade) => (
                   <article key={trade.id} className={kitUi ? "card tight col gap4" : "rounded-xl border border-line/40 bg-black/20 px-3 py-2 text-[12px]"}>
@@ -418,8 +573,31 @@ export default function BotScreen({ balance = 0, onClose, onStart, onFinish, onD
                     <p className={kitUi ? "lbl t11" : "mt-1 text-slate-500"}>{trade.reason}</p>
                   </article>
                 ))}
-                {history.map((s) => (
-                  <article key={s.id} className={kitUi ? "card tight col gap4" : "rounded-xl border border-line/40 bg-black/20 px-3 py-2 text-[12px]"}>
+                {kitUi
+                  ? history.map((s) => {
+                      const base = String(s.symbol || "").replace(/USDT$/i, "");
+                      const long = String(s.side || "").toLowerCase() === "long";
+                      return (
+                        <article key={s.id} className="row" style={{ gap: 12, padding: "6px 0" }}>
+                          <span className="coin" style={{ width: 36, height: 36 }}>
+                            <AssetIcon symbol={base} size={36} />
+                          </span>
+                          <div className="grow" style={{ minWidth: 0 }}>
+                            <div className="row gap6">
+                              <span className="b t15">{base}USDT</span>
+                              <span className={`chip ${long ? "up" : "dn"}`}>
+                                {long ? "LONG" : "SHORT"} {s.leverage}×
+                              </span>
+                            </div>
+                            <div className="lbl t12 num">{new Date(s.closedAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
+                          </div>
+                          <span className={`num b t15 ${Number(s.pnl) >= 0 ? "up" : "dn"}`}>{signedMoney(s.pnl)}</span>
+                        </article>
+                      );
+                    })
+                  : null}
+                {!kitUi && history.map((s) => (
+                  <article key={s.id} className="rounded-xl border border-line/40 bg-black/20 px-3 py-2 text-[12px]">
                     <div className="between gap8">
                       <span className={kitUi ? "b t13" : "font-semibold"}>
                         {s.symbol} · {s.side} {s.leverage}×

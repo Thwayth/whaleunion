@@ -355,7 +355,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
 
   return (
     <div
-      className={`-mx-4 flex flex-col overscroll-contain md:pb-0${termClass}`}
+      className={`-mx-4 flex flex-col overscroll-contain md:pb-0${termClass}${kitUi ? " term-m" : ""}`}
       style={{
         background: TERMINAL.bg,
         color: TERMINAL.text,
@@ -367,6 +367,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         pair={pair}
         isFutures
         kitUi={kitUi}
+        minimal
         onOpenPicker={onOpenPicker}
         onCyclePair={onCyclePair}
         onAlerts={() => {
@@ -379,7 +380,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         markPrice={bookMark ?? pair.markPrice ?? pair.price}
         alertsCount={alertsCount}
       />
-      {openPos ? (
+      {openPos && !kitUi ? (
         <PositionBanner
           position={openPos}
           kitUi={kitUi}
@@ -390,7 +391,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         />
       ) : null}
 
-      <section className="border-b" style={{ ...terminalBorderStyle, borderBottomWidth: 1 }}>
+      <section className={kitUi ? "" : "border-b"} style={kitUi ? undefined : { ...terminalBorderStyle, borderBottomWidth: 1 }}>
         <MarketCenter
           pair={pairLive}
           pairKey={pairKey}
@@ -428,7 +429,7 @@ export default function FuturesTerminal({ pair, positions, onOpenPicker, onCycle
         </div>
       </section>
 
-      <section className="grid min-h-[220px] grid-cols-12 gap-2 border-b px-2 py-2 md:hidden" style={{ borderBottomWidth: 1 }}>
+      <section className={`grid min-h-[220px] grid-cols-12 gap-2 md:hidden ${kitUi ? "mc-book" : "border-b px-2 py-2"}`} style={kitUi ? undefined : { borderBottomWidth: 1 }}>
         <div className="col-span-12">
           <MarketBookColumn
             pair={pairLive}

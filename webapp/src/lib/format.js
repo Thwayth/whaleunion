@@ -20,6 +20,14 @@ export const pct = (v) => formatPercent(v);
 export const tone = (v) => (v > 0 ? "text-up" : v < 0 ? "text-down" : "text-slate-400");
 
 /** "Сегодня, 14:32" / "Вчера, 09:10" / "6 окт, 18:05" */
+/** «1 сделка», «3 сделки», «21 сделка», «5 сделок». */
+export function tradesCount(n) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  const word = m10 === 1 && m100 !== 11 ? "сделка" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "сделки" : "сделок";
+  return `${n} ${word}`;
+}
+
 export function tradeTime(date) {
   const d = new Date(date);
   const now = new Date();

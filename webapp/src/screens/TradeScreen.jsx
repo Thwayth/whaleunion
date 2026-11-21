@@ -820,10 +820,18 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
       )}
 
       {pair && useLedger && !isFutures && (
-        <div className={kitUi ? "term-kit col gap0" : "-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]"}>
+        <div
+          className={
+            kitUi
+              ? `term-kit col gap0${desktop ? "" : " term-m -mx-4"}`
+              : "-mx-4 bg-[#0B0E11] pb-[calc(7.5rem+env(safe-area-inset-bottom))]"
+          }
+        >
           <InstrumentBar
             pair={pair}
             isFutures={false}
+            kitUi={kitUi}
+            minimal={kitUi && !desktop}
             onOpenPicker={() => setPickerOpen(true)}
             lastPrice={spotLivePx}
             pairKey={pair?.key}
@@ -837,7 +845,7 @@ export default function TradeScreen({ openScreen, notify, goTab, kitUi = false }
             kitUi={kitUi}
             liveMark={spotLivePx}
           />
-          <div className={kitUi ? "px-0" : "p-3"}>
+          <div className={kitUi ? (desktop ? "px-0" : "spot-form-wrap") : "p-3"}>
             <SpotForm pair={pair} account="account" exchange={exchange} openScreen={openScreen} notify={notify} kitUi={kitUi} />
           </div>
           <BottomDock notify={notify} kitUi={kitUi} />

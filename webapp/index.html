@@ -41,11 +41,41 @@
           animation: none;
         }
       }
+      #wu-boot .wu-boot-badge {
+        width: 96px;
+        height: 96px;
+        border-radius: 28px;
+        background: #111b36;
+        color: #4c8dff;
+        display: grid;
+        place-items: center;
+      }
       #wu-boot .wu-boot-title {
-        margin: 20px 0 6px;
-        font-size: 22px;
+        margin: 22px 0 8px;
+        font-size: 34px;
         font-weight: 800;
-        letter-spacing: 0.14em;
+        letter-spacing: -0.02em;
+      }
+      #wu-boot .wu-boot-kicker {
+        margin: 0;
+        font-size: 13px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #8b9cb5;
+      }
+      #wu-boot .wu-boot-status {
+        margin: 14px 0 0;
+        font-size: 14px;
+        color: #93a3ba;
+      }
+      #wu-boot .wu-boot-foot {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: max(28px, env(safe-area-inset-bottom));
+        text-align: center;
+        font-size: 13px;
+        color: #93a3ba;
       }
       #wu-boot .wu-boot-tag {
         margin: 0;
@@ -56,8 +86,8 @@
         color: #8b9cb5;
       }
       #wu-boot .wu-boot-track {
-        margin-top: 28px;
-        width: min(220px, 72vw);
+        margin-top: 24px;
+        width: min(160px, 60vw);
         height: 3px;
         border-radius: 99px;
         background: rgba(255, 255, 255, 0.08);
@@ -69,7 +99,7 @@
         height: 100%;
         width: 8%;
         border-radius: 99px;
-        background: linear-gradient(90deg, #2f7cf6, #6aa8ff 45%, #2f7cf6 90%);
+        background: linear-gradient(90deg, #4c8dff, #7fb0ff 45%, #4c8dff 90%);
         background-size: 200% 100%;
         animation: wu-shine 2.2s linear infinite;
       }
@@ -84,11 +114,11 @@
         }
       }
       #wu-boot-pct {
-        margin-top: 10px;
-        font-size: 12px;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        color: #94a3b8;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
       }
       #root {
         visibility: hidden;
@@ -139,20 +169,23 @@
   </head>
   <body style="margin: 0; background: #060a12">
     <div id="wu-boot" role="status" aria-live="polite" aria-busy="true">
-      <div class="wu-boot-mark" aria-hidden="true">
-        <svg id="wu-boot-tail-svg" width="120" height="120" viewBox="34 64 172 142" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <div class="wu-boot-mark wu-boot-badge" aria-hidden="true">
+        <svg width="96" height="96" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path
-            id="wu-boot-tail"
-            d="M114 206 C 112 180 110 156 112 134 C 92 124 62 104 34 64 C 62 74 94 86 114 100 L 120 108 L 126 100 C 146 86 178 74 206 64 C 178 104 148 124 128 134 C 130 156 128 180 126 206 Z"
-            fill="#2F7CF6"
+            d="M11.55 12.88C10.08 11.73 8.09 11.55 6.4 12.27C7.42 14.31 9.2 15.73 11.29 15.73C13.51 15.73 15.29 14.31 16.62 11.29L17.64 9.6L15.29 9.78L14.31 8L13.42 10.22"
+            stroke="currentColor"
+            stroke-width="1.25"
+            stroke-linecap="round"
+            stroke-linejoin="round"
           />
         </svg>
       </div>
-      <div class="wu-boot-title">WHALEUNION</div>
-      <p class="wu-boot-kicker" style="margin:0 0 4px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b9cb5">Institutional exchange</p>
-      <p class="wu-boot-tag">Ваш кошелёк. Ваш кит. Ваши правила.</p>
+      <div class="wu-boot-title">WhaleUnion</div>
+      <p class="wu-boot-kicker">Institutional exchange</p>
       <div class="wu-boot-track" aria-hidden="true"><i id="wu-boot-bar-i"></i></div>
+      <p class="wu-boot-status">Подключаемся к рынку…</p>
       <div id="wu-boot-pct" class="tabular-nums">0%</div>
+      <p class="wu-boot-foot">Единый депозит · Терминал · Торговый бот</p>
       <div id="wu-boot-err" hidden>
         <p>Не удалось подключиться</p>
         <button type="button" id="wu-boot-retry">Повторить</button>

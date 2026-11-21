@@ -74,6 +74,7 @@ export default function BotStatus({
             <button
               type="button"
               className="btn btn-pri grow"
+              style={{ whiteSpace: "nowrap", padding: "0 12px" }}
               disabled={loading || statusKey === "waiting"}
               onClick={onAutoStart || onOpenBot}
             >
@@ -82,7 +83,7 @@ export default function BotStatus({
               </svg>
               Авто-выбор сетапа
             </button>
-            <button type="button" className="btn btn-sec plain" style={{ fontWeight: 700 }} onClick={onOpenBot}>
+            <button type="button" className="btn btn-sec plain" style={{ fontWeight: 700, padding: "0 16px" }} onClick={onOpenBot}>
               Сетапы
             </button>
           </>
@@ -102,22 +103,25 @@ export default function BotStatus({
   }
 
   if (variant === "bar") {
+    const label = running && left > 0 ? `В работе · ${formatDuration(left)}` : chip.replace("● ", "");
     return (
-      <div className="between" style={{ gap: 12 }}>
-        <div>
-          <p className="lbl t11" style={{ marginBottom: 4 }}>
-            Статус
-          </p>
-          <p className="b t14">
-            {running && left > 0 ? `В работе · ${formatDuration(left)}` : chip.replace("● ", "")}
-          </p>
+      <div className="row" style={{ gap: 12 }}>
+        <span className="tile-ic" style={{ width: 48, height: 48 }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="8" width="16" height="12" rx="3" />
+            <path d="M12 4v4M9 13v1M15 13v1M9 17h6" />
+          </svg>
+        </span>
+        <div className="grow">
+          <p className="lbl t13">Статус</p>
+          <p className="b t16">{label.charAt(0).toUpperCase() + label.slice(1).toLowerCase()}</p>
         </div>
         {balance != null ? (
           <div className="r">
-            <p className="lbl t11" style={{ marginBottom: 4 }}>
-              Доступно
+            <p className="lbl t13">Доступно</p>
+            <p className="h t18 num ac">
+              {Number(balance).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT
             </p>
-            <p className="b t14 num ac">{Number(balance).toFixed(2)} USDT</p>
           </div>
         ) : null}
       </div>

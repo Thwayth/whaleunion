@@ -2,10 +2,10 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import AnimatedNumber from "../motion/AnimatedNumber";
-import WhaleTailMark from "../brand/WhaleTailMark";
+import WhaleMark from "../brand/WhaleMark";
 
 export function LogoMark({ size = 40 }) {
-  return <WhaleTailMark size={size} />;
+  return <WhaleMark size={size} />;
 }
 
 export function KitScreen({ children, noNav = false, className = "", style }) {
@@ -80,11 +80,17 @@ export function KitSeg({ value, onChange, options, sm }) {
 
   useLayoutEffect(() => {
     const root = wrapRef.current;
-    if (!root) return;
-    const idx = Math.max(0, options.findIndex((o) => o.id === value));
-    const btn = root.querySelectorAll("button")[idx];
-    if (!btn) return;
-    setPill({ x: btn.offsetLeft, w: btn.offsetWidth });
+    if (!root) return undefined;
+    const measure = () => {
+      const idx = Math.max(0, options.findIndex((o) => o.id === value));
+      const btn = root.querySelectorAll("button")[idx];
+      if (btn) setPill({ x: btn.offsetLeft, w: btn.offsetWidth });
+    };
+    measure();
+    // кнопки меняют ширину после загрузки шрифтов и входных анимаций — перемеряем
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    root.querySelectorAll("button").forEach((b) => ro?.observe(b));
+    return () => ro?.disconnect();
   }, [value, options]);
 
   return (

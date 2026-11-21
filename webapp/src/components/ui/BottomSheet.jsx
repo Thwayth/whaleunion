@@ -33,6 +33,8 @@ export default function BottomSheet({
   zIndex,
   maxHeight = "90vh",
   kitUi = false,
+  showClose = true,
+  fit = false,
 }) {
   const [dragY, setDragY] = useState(0);
   const [kbInset, setKbInset] = useState(0);
@@ -177,7 +179,7 @@ export default function BottomSheet({
             kitUi ? "term-kit border-[var(--bd)]" : "border-line"
           } ${exiting ? "sheet-panel-out" : "sheet-panel-in"}`}
           style={{
-            height: sheetH,
+            height: fit ? "auto" : sheetH,
             maxHeight: sheetH,
             transform: dragY ? `translateY(${dragY}px)` : entered ? "translateY(0)" : "translateY(100%)",
             background: "var(--s1, #111113)",
@@ -194,7 +196,7 @@ export default function BottomSheet({
             {header ? (
               <div className="flex min-w-0 items-center gap-2 px-4 pb-2 pt-2">
                 <div className="min-w-0 w-full flex-1 overflow-hidden">{header}</div>
-                {!isTelegram() ? (
+                {!isTelegram() && showClose ? (
                   <button
                     type="button"
                     aria-label="Закрыть"

@@ -23,12 +23,16 @@ import { stashShareTrade } from "./ShareScreen";
 import BalanceSparkChart from "../components/kit/BalanceSparkChart";
 import BotStatus from "../components/kit/BotStatus";
 import { getAuthHeader } from "../lib/auth";
-import { getTelegramUser, haptic, hapticSuccess, openTelegramLink } from "../lib/telegram";
+import { getTelegramUser, haptic, openTelegramLink } from "../lib/telegram";
 import { useConnections } from "../state/connection";
-import { money, pct, signed, duration } from "../lib/format";
+import { money, pct, signed, duration, tradesCount } from "../lib/format";
 import { formatUsd, listingRate, listingStep } from "../lib/listingRate";
 import { useMexcMarkets } from "../hooks/useMexcMarkets";
-import WhaleTailMark from "../components/brand/WhaleTailMark";
+import WhaleMark from "../components/brand/WhaleMark";
+import Sparkline from "../components/kit/Sparkline";
+import { KitSeg } from "../components/kit/layout";
+import { useSparkline } from "../hooks/useSparkline";
+import { useNotifications } from "../lib/notifications";
 
 const BOT_USERNAME = import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot";
 
@@ -48,6 +52,49 @@ const TRADE_FILTERS = [
   { id: "loss", label: "Убыток" },
 ];
 
+const MARKET_TABS = [
+  { id: "gainers", label: "Рост" },
+  { id: "losers", label: "Падение" },
+  { id: "volume", label: "Объём" },
+  { id: "meme", label: "Мем" },
+];
+const MIN_QUOTE_VOLUME = 1_000_000;
+
+function pickMarketRows(futures, tab) {
+  const major = futures?.major ?? [];
+  const meme = futures?.meme ?? [];
+  const liquid = major.filter((r) => Number(r.quoteVolume) >= MIN_QUOTE_VOLUME);
+  const ch = (r) => Number(r.change ?? r.change24h) || 0;
+  const vol = (r) => Number(r.quoteVolume) || 0;
+  if (tab === "gainers") return [...liquid].sort((a, b) => ch(b) - ch(a)).slice(0, 4);
+  if (tab === "losers") return [...liquid].sort((a, b) => ch(a) - ch(b)).slice(0, 4);
+  if (tab === "meme") return [...meme].filter((r) => vol(r) >= MIN_QUOTE_VOLUME).sort((a, b) => vol(b) - vol(a)).slice(0, 4);
+  return [...liquid].sort((a, b) => vol(b) - vol(a)).slice(0, 4);
+}
+
+function MarketRow({ row, onOpen }) {
+  const sym = row.symbol?.replace(/USDT$/i, "") || row.base || "—";
+  const ch = Number(row.change ?? row.change24h) || 0;
+  const up = ch >= 0;
+  const spark = useSparkline(row);
+  return (
+    <button type="button" className="li plain" style={{ width: "100%", border: 0, background: "transparent", textAlign: "left", gap: 10 }} onClick={onOpen}>
+      <span className="coin" style={{ width: 36, height: 36 }}>
+        <AssetIcon symbol={sym} size={36} />
+      </span>
+      <div className="grow">
+        <div className="b t15 ellipsis">{sym}/USDT</div>
+        <div className="lbl t12 ellipsis">Фьючерсы · до {row.maxLeverage || 50}×</div>
+      </div>
+      <Sparkline points={spark} up={up} width={48} />
+      <div className="r num" style={{ minWidth: 62, flex: "none" }}>
+        <div className="b">{priceStr(row.price)}</div>
+        <div className={`t12 b ${up ? "up" : "dn"}`}>{pct(ch)}</div>
+      </div>
+    </button>
+  );
+}
+
 function priceStr(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return "—";
@@ -64,6 +111,8 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const [rate, setRate] = useState(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [tradeFilter, setTradeFilter] = useState("all");
+  const [marketTab, setMarketTab] = useState("gainers");
+  const { unread } = useNotifications();
   const sessionSec = useSessionTimer();
   const today = new Date().toDateString();
   const [botSessions, setBotSessions] = useState([]);
@@ -109,8 +158,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const trades = closedTradesFromHistory(paper.history, 300);
   const tradesToday = (paper.history || []).filter((h) => h.type === "fut_close" && new Date(h.timestamp).toDateString() === today).length;
   const openPositions = paper.positions.length;
-  const loading = paper.busy;
-  const updatedAt = new Date(paper.now);
 
   const filteredTrades = useMemo(() => {
     if (tradeFilter === "win") return trades.filter((t) => Number(t.pnl) > 0);
@@ -136,10 +183,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
   const botWins = botSessions.filter((s) => Number(s.pnl) > 0).length;
   const botPnlSum = botSessions.reduce((a, s) => a + (Number(s.pnl) || 0), 0);
 
-  const marketRows = useMemo(() => {
-    const pool = futures?.major?.length ? futures.major : futures?.meme?.length ? futures.meme : [];
-    return pool.slice(0, 4);
-  }, [futures]);
+  const marketRows = useMemo(() => pickMarketRows(futures, marketTab), [futures, marketTab]);
 
   useEffect(() => {
     const authorization = getAuthHeader();
@@ -154,14 +198,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
       .then((data) => setRate(data.listingRate ?? null))
       .catch(() => setRate(null));
   }, [paper.now]);
-
-  const handleRefresh = async () => {
-    if (loading) return;
-    haptic("light");
-    await paper.refresh();
-    hapticSuccess();
-    notify("Баланс обновлён");
-  };
 
   const startBot = async (margin, sessionId) => {
     const m = Number(margin) || 0;
@@ -232,7 +268,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     refreshServer();
   }, [syncLocalSession, refreshServer]);
 
-  const initial = (user?.first_name || "W").charAt(0).toUpperCase();
+  const initial = ((user?.first_name || "W").charAt(0) + (user?.last_name || "").charAt(0)).toUpperCase();
   const [homeCascade, setHomeCascade] = useState(false);
   useEffect(() => {
     try {
@@ -249,19 +285,26 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
     <>
       <div className={`screen -mx-4${homeCascade ? " home-cascade-in" : ""}`}>
         <header className="row">
-          <WhaleTailMark size={40} />
+          <WhaleMark size={40} />
           <div className="grow">
             <div className="h t18">WhaleUnion</div>
             <div className="lbl t11" style={{ letterSpacing: ".08em", textTransform: "uppercase" }}>
               Institutional exchange
             </div>
           </div>
-          <button type="button" className="ib" aria-label="Обновить баланс" onClick={handleRefresh} disabled={loading}>
+          <button
+            type="button"
+            className="ib"
+            aria-label={unread ? `Уведомления: ${unread} новых` : "Уведомления"}
+            onClick={() => {
+              haptic("light");
+              openScreen("notifications");
+            }}
+          >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M20 11a8 8 0 0 0-14.6-4.5L4 8" />
-              <path d="M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16" />
-              <path d="M20 20v-4h-4" />
+              <path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5h4" />
             </svg>
+            {unread ? <span className="dot" /> : null}
           </button>
           <button type="button" className="plain" aria-label="Профиль" onClick={() => openScreen("profile")}>
             {user?.photo_url ? (
@@ -390,7 +433,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                 <button type="button" className="act plain" onClick={() => goTab("trade")}>
                   <span>
                     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M7 16V4M17 20v-8M3 8h4M13 16h4" />
+                      <path d="M4 8h14m0 0-3.5-3.5M18 8l-3.5 3.5M20 16H6m0 0 3.5-3.5M6 16l3.5 3.5" />
                     </svg>
                   </span>
                   Конверт.
@@ -536,39 +579,15 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
               <section className="col gap10" data-cascade="4" aria-label="Рынок">
                 <div className="sec-title">
                   <span className="live">Рынок · вживую</span>
-                  <button type="button" className="t13 plain" onClick={() => goTab("trade")}>
+                  <button type="button" className="link-ac t13" onClick={() => goTab("trade")}>
                     Все
                   </button>
                 </div>
+                <KitSeg value={marketTab} onChange={setMarketTab} options={MARKET_TABS} sm />
                 <div className="card flush divide">
-                  {marketRows.map((row) => {
-                    const sym = row.symbol?.replace(/USDT$/i, "") || row.base || "—";
-                    const ch = Number(row.change ?? row.change24h) || 0;
-                    const up = ch >= 0;
-                    return (
-                      <button
-                        key={sym}
-                        type="button"
-                        className="li plain"
-                        style={{ width: "100%", border: 0, background: "transparent", textAlign: "left" }}
-                        onClick={() => goTab("trade")}
-                      >
-                        <span className="coin" style={{ width: 38, height: 38 }}>
-                          <AssetIcon symbol={sym} size={38} />
-                        </span>
-                        <div className="grow">
-                          <div className="b t15">
-                            {sym}/USDT
-                          </div>
-                          <div className="lbl">Фьючерсы · до {row.maxLeverage || 50}×</div>
-                        </div>
-                        <div className="r num" style={{ width: 80 }}>
-                          <div className="b">{priceStr(row.price)}</div>
-                          <div className={`t12 b ${up ? "up" : "dn"}`}>{pct(ch)}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                  {marketRows.map((row) => (
+                    <MarketRow key={row.key || row.symbol} row={row} onOpen={() => goTab("trade")} />
+                  ))}
                 </div>
               </section>
             ) : null}
@@ -576,7 +595,10 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
             <div className="g2">
               <button type="button" className="card col gap10 plain" style={{ padding: 14, minHeight: 104, textAlign: "left" }} onClick={() => openScreen("referral")}>
                 <span className="tile-ic neutral" style={{ width: 36, height: 36, color: "var(--ac)" }}>
-                  <span style={{ fontSize: 18 }}>🎁</span>
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3.5" y="8" width="17" height="4" rx="1" />
+                    <path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8zm0 0c1.5-3 5-3.5 5-1.2C17 8 14.5 8 12 8z" />
+                  </svg>
                 </span>
                 <span>
                   <span className="b t15" style={{ display: "block" }}>
@@ -648,7 +670,7 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
             <section className="col gap10" aria-label="Последние сделки">
               <div className="sec-title">
                 <h2>Последние сделки</h2>
-                <span className="lbl">{trades.length} сделок</span>
+                <span className="lbl">{tradesCount(trades.length)}</span>
               </div>
               <div className="seg sm" role="tablist">
                 {TRADE_FILTERS.map((f) => (
@@ -674,22 +696,6 @@ export default function HomeScreen({ notify, openScreen, goTab, openGuide }) {
                 </button>
               ) : null}
             </section>
-
-            {updatedAt && (
-              <p className="lbl t11" style={{ textAlign: "center" }}>
-                Обновлено в {updatedAt.toLocaleTimeString("ru-RU")}
-              </p>
-            )}
-
-            <button type="button" className="btn btn-sec plain" style={{ fontWeight: 700 }} onClick={handleRefresh} disabled={loading}>
-              Обновить баланс
-            </button>
-
-            <a className="card tight col gap8 plain" style={{ fontSize: 11, lineHeight: 1.5, cursor: "default" }} href="#usdt" onClick={(e) => e.preventDefault()}>
-              <span className="lbl">
-                Пополнение USDT в сетях TRC20 / BEP20 / ERC20 зачисляется автоматически по точной сумме из заявки в «Кошельке USDT».
-              </span>
-            </a>
 
             {exchange ? (
               <p className="lbl t11">

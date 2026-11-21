@@ -50,7 +50,9 @@ export default function ShareScreen({ onBack, notify }) {
     const symbol = String(trade.symbol || trade.asset || "—").replace(/USDT$/i, "");
     const long = String(trade.side || "").toUpperCase() === "LONG";
     const pnl = Number(trade.pnl) || 0;
-    const roe = trade.pnlPct != null ? Number(trade.pnlPct) : trade.roe != null ? Number(trade.roe) : null;
+    const margin = Number(trade.margin) || 0;
+    const roe =
+      trade.pnlPct != null ? Number(trade.pnlPct) : trade.roe != null ? Number(trade.roe) : margin > 0 ? (pnl / margin) * 100 : null;
     const when = trade.closedAt || trade.closeTime || trade.ts || trade.time;
     return { symbol, pair: `${symbol}USDT`, long, pnl, roe, when };
   }, [trade]);
@@ -81,7 +83,7 @@ export default function ShareScreen({ onBack, notify }) {
       .catch(() => notify?.("Не удалось открыть Telegram"));
   }
 
-  const refHost = ref ? ref.replace(/^https?:\/\//, "") : "t.me/WhaleUniobot";
+  const refHost = ref ? ref.replace(/^https?:\/\//, "").split("?")[0] : "t.me/WhaleUniobot";
 
   return (
     <KitScreen className="col gap16" noNav>

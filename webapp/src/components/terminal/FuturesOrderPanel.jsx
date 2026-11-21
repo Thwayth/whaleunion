@@ -611,12 +611,20 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
       ) : null}
 
       <div className="mt-2">
-        <div className={`mb-1 flex items-center justify-between ${kitUi ? "t12" : "text-[10px] text-slate-500"}`}>
-          <span className={kitUi ? "num b t16" : undefined} style={kitUi ? { color: "var(--tx)" } : undefined}>
-            Плечо {lev}×
-          </span>
-          <span className={kitUi ? "mu" : undefined}>Макс. {levCap}×</span>
-        </div>
+        {kitUi ? (
+          <div className="mb-1 between" style={{ alignItems: "baseline" }}>
+            <span className="lbl t14">Плечо</span>
+            <span className="num">
+              <b className="h t22">{lev}×</b>
+              <span className="lbl t13"> · max {levCap}×</span>
+            </span>
+          </div>
+        ) : (
+          <div className="mb-1 flex items-center justify-between text-[10px] text-slate-500">
+            <span>Плечо {lev}×</span>
+            <span>Макс. {levCap}×</span>
+          </div>
+        )}
         {bracketHint ? <p className={`mb-1 ${kitUi ? "lbl t11" : "text-[10px] text-amber-300/95"}`}>{bracketHint}</p> : null}
         <input
           type="range"
@@ -662,7 +670,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
 
       <div className="mt-2">
         <div className={`mb-1 flex flex-wrap justify-between gap-1 ${kitUi ? "between" : "text-[10px]"}`}>
-          <span className={kitUi ? "lbl" : "text-slate-500"}>{sizeFieldLabel}</span>
+          <span className={kitUi ? "lbl t14" : "text-slate-500"}>{kitUi ? "Размер" : sizeFieldLabel}</span>
           <div className={kitUi ? "unitsw" : "flex rounded bg-ink p-0.5"}>
             {sizeModes.map((m) => (
               <button
@@ -757,7 +765,7 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
               }
             }}
           >
-            {t("reduceOnly")}
+            {t("reduceOnly")} <span className="lbl t13">— ордер не увеличит позицию</span>
           </KitConsent>
         </div>
       ) : (
@@ -902,7 +910,20 @@ function FuturesOrderPanel({ pair, notify, bookPick, initialSide, embedded = fal
             disabled={busy || !canSubmit}
             style={!canSubmit || busy ? { opacity: 0.45, pointerEvents: "none" } : undefined}
           >
-            {submitLabel}
+            {busy || reduceOnly ? (
+              submitLabel
+            ) : (
+              <>
+                <span>{orderLong ? t("openLong") : t("openShort")}</span>
+                {calc ? (
+                  <small className="num">
+                    {orderType === "limit" && num(limitPrice) > 0 ? `лимит ${fmtPrice(num(limitPrice))} · ` : ""}
+                    {orderType === "conditional" && num(triggerPrice) > 0 ? `триггер ${fmtPrice(num(triggerPrice))} · ` : ""}
+                    {money(calc.margin)} USDT × {lev}
+                  </small>
+                ) : null}
+              </>
+            )}
           </button>
         ) : (
           <Button

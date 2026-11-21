@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCachedQuery } from "../hooks/useCachedQuery";
 import AsyncCrossfade from "../components/motion/AsyncCrossfade";
 import QRCode from "qrcode";
-import { IconAlert, IconArrowDown, IconArrowUp, IconCheck, IconClock, IconCopy, IconRefresh, IconShield } from "../components/Icons";
+import { IconAlert, IconCheck, IconClock, IconCopy, IconRefresh, IconShield } from "../components/Icons";
 import { Button, Field, Notice, Segmented } from "../components/ui";
 import { BalanceBig, KitPageHeader, KitScreen, KitSeg } from "../components/kit/layout";
 import { Sheet } from "../paper/ui";
@@ -21,23 +21,11 @@ import {
   when,
 } from "../lib/walletApi";
 import { usePaper } from "../paper/PaperContext";
+import { formatUsd, listingStep } from "../lib/listingRate";
 import { DEPOSIT_NETWORKS, FALLBACK_DEPOSIT_ADDRESSES, MANUAL_DEPOSIT_NETWORKS } from "../lib/depositWallets";
 
 const PAGE = 20;
 const DEFAULT_DEPOSIT_NETWORKS = DEPOSIT_NETWORKS.map((n) => n.id);
-
-const STATUS = {
-  deposit: {
-    pending: { label: "Ждём оплату", cls: "bg-amber-400/10 text-amber-300" },
-    credited: { label: "Зачислено", cls: "bg-up/10 text-up" },
-  },
-  withdrawal: {
-    pending: { label: "В обработке", cls: "bg-amber-400/10 text-amber-300" },
-    paid: { label: "Выплачено", cls: "bg-up/10 text-up" },
-    rejected: { label: "Отклонено", cls: "bg-down/10 text-down" },
-    cancelled: { label: "Отменено", cls: "bg-slate-500/10 text-slate-400" },
-  },
-};
 
 // ---------------------------------------------------------------- данные
 
@@ -443,9 +431,9 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
   const [tx, setTx] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [claimOpen, setClaimOpen] = useState(false);
   const fetchGen = useRef(0);
   const manual = (manualNetworks || MANUAL_DEPOSIT_NETWORKS).includes(net);
-  const meta = DEPOSIT_NETWORKS.find((n) => n.id === net);
   const netOptions = useMemo(
     () => networks.map((id) => ({ id, label: NETWORKS[id]?.short || id.toUpperCase() })),
     [networks]
@@ -516,35 +504,112 @@ function DirectUsdtDeposit({ open, onClose, networks, manualNetworks, notify }) 
     }
   }
 
+  const short = NETWORKS[net]?.short || net.toUpperCase();
+  const asset = NETWORKS[net]?.asset || "USDT";
+  const address = info?.address || "";
+
+  const share = async () => {
+    if (!address) return;
+    haptic("light");
+    const text = `Адрес для пополнения WhaleUnion (${short}): ${address}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text });
+        return;
+      }
+    } catch {
+      return;
+    }
+    await copyText(address);
+    notify("Адрес скопирован — вставьте его в сообщение");
+  };
+
   return (
     <Sheet open={open} onClose={onClose} title="Пополнение">
-      <KitSeg value={net} onChange={selectNet} options={netOptions} sm />
-      <DepositQr qr={qr} loading={addrLoading} error={!addrLoading && !qr ? error : null} />
-      <div>
-        <div className="mb-1.5 text-xs text-slate-500">
-          Адрес для пополнения · {meta?.chain || NETWORKS[net]?.chain || net}
+      <div className="dep-label">Монета</div>
+      <div className="dep-coin">
+        <span className="coin" style={{ width: 30, height: 30, background: "#26A17B", color: "#fff", fontSize: 15 }}>
+          ₮
+        </span>
+        <span className="b t16 grow">USDT · Tether</span>
+      </div>
+
+      <div className="dep-label">Сеть</div>
+      <KitSeg value={net} onChange={selectNet} options={netOptions} />
+
+      <div className="dep-qr-card">
+        <div className="dep-qr">
+          <DepositQr qr={qr} loading={addrLoading} error={!addrLoading && !qr ? error : null} />
         </div>
-        <div
-          className="break-all rounded-2xl border border-[var(--bd)] px-3 py-3 font-mono text-[13px] text-[var(--tx)]"
-          style={{ background: "var(--s1)" }}
-        >
-          {addrLoading ? "Загрузка…" : info?.address || "—"}
+        <div className="lbl t13" style={{ textAlign: "center" }}>
+          Адрес для пополнения · {short}
+        </div>
+        <div className="dep-addr">{addrLoading ? "Загрузка…" : address ? address.match(/.{1,4}/g).join(" ") : "—"}</div>
+        <div className="g2" style={{ gap: 10 }}>
+          <button
+            type="button"
+            className="btn btn-pri"
+            disabled={!address}
+            onClick={() => address && copyText(address).then(() => (hapticSuccess(), notify("Адрес скопирован")))}
+          >
+            <IconCopy size={18} /> Копировать
+          </button>
+          <button type="button" className="btn btn-sec" disabled={!address} onClick={share}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 15V4m0 0-4 4m4-4 4 4M5 13v6h14v-6" />
+            </svg>
+            Поделиться
+          </button>
         </div>
       </div>
-      <button type="button" className="btn btn-pri btn-block" onClick={() => info?.address && copyText(info.address).then(() => notify("Адрес скопирован"))}>
-        Скопировать адрес
-      </button>
-      <p className="text-center text-[12px] leading-relaxed text-slate-500">
-        {manual
-          ? `Отправьте ${NETWORKS[net]?.asset || net} на этот адрес и пришлите TXID ниже. Сумма зачислится в USDT по курсу после подтверждения сети.`
-          : `Отправьте любую сумму USDT в сети ${NETWORKS[net]?.short}. Заявку создавать не нужно.`}
-      </p>
-      {meta?.hint && <p className="text-center text-[11px] leading-relaxed text-amber-200/80">{meta.hint}</p>}
-      <Field label="Уже перевели? TXID" placeholder="Вставьте hash транзакции" value={tx} onChange={(e) => setTx(e.target.value.trim())} />
-      <FormError>{error}</FormError>
-      <Button variant="secondary" className="w-full" disabled={busy} onClick={claim}>
-        {busy ? (manual ? "Отправляем…" : "Проверяем перевод…") : manual ? "Сообщить о переводе" : "Зачислить по TXID"}
-      </Button>
+
+      <div className="card dep-rows">
+        <div className="between">
+          <span className="lbl t14">Минимум</span>
+          <span className="b">{manual ? "по курсу сети" : "любая сумма"}</span>
+        </div>
+        <div className="between">
+          <span className="lbl t14">Зачисление</span>
+          <span className="b">{manual ? "вручную после подтверждения" : "автоматически · 1–5 мин"}</span>
+        </div>
+        <div className="between">
+          <span className="lbl t14">Комиссия</span>
+          <span className="b">0 USDT</span>
+        </div>
+      </div>
+
+      <div className="warn-dn">
+        <IconAlert size={20} />
+        <p>
+          Отправляйте только <b>{asset} в сети {short}</b>. Монеты в другой сети будут потеряны.
+        </p>
+      </div>
+
+      {claimOpen ? (
+        <>
+          <Field
+            label={manual ? "TXID перевода" : "TXID — если не зачислилось автоматически"}
+            placeholder="Вставьте hash транзакции"
+            value={tx}
+            onChange={(e) => setTx(e.target.value.trim())}
+          />
+          <FormError>{error}</FormError>
+          <button type="button" className="btn btn-pri btn-block" disabled={busy} onClick={claim}>
+            {busy ? (manual ? "Отправляем…" : "Проверяем перевод…") : manual ? "Сообщить о переводе" : "Проверить зачисление"}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-sec btn-block"
+          onClick={() => {
+            haptic("light");
+            setClaimOpen(true);
+          }}
+        >
+          Я отправил — проверить зачисление
+        </button>
+      )}
     </Sheet>
   );
 }
@@ -610,6 +675,25 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
   }, [parsed, value, min, available, fee, info]);
 
   const addrProblem = address && !addrOk ? `Это не похоже на адрес сети ${NETWORKS[net].short}` : null;
+  const canPaste = typeof navigator !== "undefined" && Boolean(navigator.clipboard?.readText);
+  const paste = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (t) {
+        haptic("light");
+        setAddress(t);
+        key.current = null;
+      }
+    } catch {
+      notify?.("Нет доступа к буферу — вставьте адрес вручную");
+    }
+  };
+  const setPct = (pc) => {
+    haptic("light");
+    const v = Math.floor(available * pc) / 100;
+    setAmount(v > 0 ? String(v) : "");
+    key.current = null;
+  };
   const canContinue = parsed && !problem && addrOk;
 
   async function submit() {
@@ -670,64 +754,90 @@ function WithdrawSheet({ open, onClose, info, onDone, notify }) {
         </>
       ) : (
         <>
-          <div className="card tight between" style={{ padding: "12px 14px" }}>
-            <span className="lbl">Доступно</span>
-            <span className="h num t16">{usdt(info?.balance?.available)} USDT</span>
-          </div>
-          <div>
-            <div className="lbl b" style={{ marginBottom: 8 }}>
-              Сеть получателя
-            </div>
-            <KitSeg
-              value={net}
-              onChange={(v) => {
-                setNet(v);
+          <div className="dep-label">Сеть</div>
+          <KitSeg
+            value={net}
+            onChange={(v) => {
+              setNet(v);
+              key.current = null;
+            }}
+            options={networks.map((n) => ({ id: n, label: NETWORKS[n]?.short || n }))}
+          />
+
+          <div className="dep-label">Адрес получателя</div>
+          <label className={`wd-field${addrProblem ? " has-error" : ""}`}>
+            <input
+              placeholder={`Вставьте адрес ${NETWORKS[net].short}`}
+              value={address}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setAddress(e.target.value.trim());
                 key.current = null;
               }}
-              options={networks.map((n) => ({ id: n, label: NETWORKS[n]?.short || n }))}
             />
-          </div>
-          <Field
-            label="Сумма к списанию"
-            inputMode="decimal"
-            placeholder={min ? `от ${usdt(min)}` : "0.00"}
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value.replace(/[^\d.,]/g, ""));
-              key.current = null;
-            }}
-            error={problem}
-            hint={fee ? `Комиссия сети ${usdt(fee)} USDT удерживается из суммы` : "Без комиссии платформы"}
-            right={
-              <button
-                type="button"
-                onClick={() => setAmount(String(info?.balance?.available ?? ""))}
-                className="shrink-0 rounded-lg bg-[var(--ac-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--ac)]"
-              >
-                Макс
+            {canPaste ? (
+              <button type="button" className="wd-chip" onClick={paste}>
+                Вставить
               </button>
-            }
-          />
-          <Field
-            label={`Адрес ${NETWORKS[net].short}`}
-            placeholder={net === "trc20" ? "T…" : net === "sol" ? "Адрес Solana" : "0x…"}
-            value={address}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            inputClassName="font-mono text-[13px]"
-            onChange={(e) => {
-              setAddress(e.target.value.trim());
-              key.current = null;
-            }}
-            error={addrProblem}
-          />
-          <button type="button" className="btn btn-pri btn-block" disabled={!canContinue} onClick={() => setStep("confirm")}>
-            Продолжить
+            ) : null}
+          </label>
+          {addrProblem ? <p className="t12 dn" style={{ marginTop: -6 }}>{addrProblem}</p> : null}
+
+          <div className="dep-label">Сумма</div>
+          <label className={`wd-field big${problem ? " has-error" : ""}`}>
+            <input
+              inputMode="decimal"
+              placeholder={min ? `от ${usdt(min)}` : "0,00"}
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value.replace(/[^\d.,]/g, ""));
+                key.current = null;
+              }}
+            />
+            <span className="lbl b">USDT</span>
+            <button type="button" className="wd-chip" onClick={() => setPct(100)}>
+              MAX
+            </button>
+          </label>
+          <p className={`t13 ${problem ? "dn" : "lbl"}`} style={{ marginTop: -6 }}>
+            {problem || `Доступно ${usdt(available)} USDT`}
+          </p>
+          <div className="wd-pcts">
+            {[25, 50, 75, 100].map((pc) => (
+              <button key={pc} type="button" onClick={() => setPct(pc)}>
+                {pc}%
+              </button>
+            ))}
+          </div>
+
+          <div className="card dep-rows">
+            <div className="between">
+              <span className="lbl t14">Комиссия сети</span>
+              <span className="b">{usdt(fee)} USDT</span>
+            </div>
+            <div className="between">
+              <span className="lbl t14">Вы получите</span>
+              <span className="b">{value > fee ? usdt((value - fee).toFixed(6)) : "0"} USDT</span>
+            </div>
+            <div className="between">
+              <span className="lbl t14">Минимум</span>
+              <span className="b">{usdt(min)} USDT</span>
+            </div>
+          </div>
+
+          <div className="note-card">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <rect x="5" y="11" width="14" height="9" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            <p>Заявку проверяет администратор. Пока она в обработке, её можно отменить в истории — средства вернутся на баланс.</p>
+          </div>
+
+          <button type="button" className="btn btn-pri lg btn-block" disabled={!canContinue} onClick={() => setStep("confirm")}>
+            {parsed ? `Вывести ${usdt(parsed)} USDT` : "Вывести"}
           </button>
-          {available < min && (
-            <p className="text-center text-[11px] text-slate-500">Минимальная сумма вывода — {usdt(min)} USDT.</p>
-          )}
         </>
       )}
     </Sheet>
@@ -745,66 +855,127 @@ function Row({ label, value }) {
 
 // ---------------------------------------------------------------- история
 
-function HistoryItem({ it, onCancel, onOpenInvoice, busy }) {
+const TX_ICON = {
+  in: <path d="M12 5v14m0 0 6-6m-6 6-6-6" />,
+  out: <path d="M12 19V5m0 0 6 6m-6-6-6 6" />,
+  pct: (
+    <>
+      <path d="M19 5 5 19" />
+      <circle cx="7" cy="7" r="2.2" />
+      <circle cx="17" cy="17" r="2.2" />
+    </>
+  ),
+  gift: (
+    <>
+      <rect x="3.5" y="8" width="17" height="4" rx="1" />
+      <path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3-5-3.5-5-1.2C7 8 9.5 8 12 8zm0 0c1.5-3 5-3.5 5-1.2C17 8 14.5 8 12 8z" />
+    </>
+  ),
+};
+
+const TX_STATUS = {
+  deposit: { pending: "Ждём оплату", credited: "Зачислено" },
+  withdrawal: { pending: "В обработке", paid: "Выполнен", rejected: "Отклонён", cancelled: "Отменён" },
+};
+
+/** Начисления листинга идут часовыми порциями — показываем одной строкой за день. */
+function accrualRows(history) {
+  const byDay = new Map();
+  const out = [];
+  for (const h of history ?? []) {
+    if (h.type !== "add" || typeof h.id !== "string") continue;
+    const ts = new Date(h.timestamp).getTime();
+    const amount = Number(h.amount) || 0;
+    if (!Number.isFinite(ts) || amount <= 0) continue;
+    if (h.id.startsWith("referral:")) {
+      out.push({ key: h.id, kind: "accrual", icon: "gift", title: "Реферальный бонус", sub: when(h.timestamp), amount, status: "Зачислено", ts });
+    } else if (h.id.startsWith("listing:")) {
+      const day = new Date(ts).toDateString();
+      const row = byDay.get(day);
+      if (row) {
+        row.amount += amount;
+        row.ts = Math.max(row.ts, ts);
+      } else {
+        const r = { key: `listing:${day}`, kind: "accrual", icon: "pct", title: "Начисление", sub: "", amount, status: "Зачислено", ts };
+        byDay.set(day, r);
+        out.push(r);
+      }
+    }
+  }
+  for (const r of byDay.values()) {
+    r.sub = `За день · ${new Date(r.ts).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }).replace(".", "")}`;
+  }
+  return out;
+}
+
+function TxIcon({ name }) {
+  return (
+    <span className="tx-ic">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {TX_ICON[name]}
+      </svg>
+    </span>
+  );
+}
+
+function TxRow({ it, onCancel, onOpenInvoice, busy }) {
+  if (it.kind === "accrual") {
+    return (
+      <div className="tx-row">
+        <TxIcon name={it.icon} />
+        <div className="grow">
+          <div className="b t15">{it.title}</div>
+          <div className="lbl t13">{it.sub}</div>
+        </div>
+        <div className="r num">
+          <div className="b t15 up">+{usdt(it.amount)}</div>
+          <div className="lbl t12">{it.status}</div>
+        </div>
+      </div>
+    );
+  }
   const isDep = it.kind === "deposit";
-  const st = STATUS[it.kind]?.[it.status] ?? { label: it.status, cls: "bg-slate-500/10 text-slate-400" };
   const net = NETWORKS[it.network]?.short ?? it.network;
+  const status = TX_STATUS[it.kind]?.[it.status] ?? it.status;
   const clickable = isDep && it.status === "pending";
   const Body = clickable ? "button" : "div";
   return (
-    <li className="border-b border-line/60 last:border-0">
-      <Body
-        {...(clickable ? { type: "button", onClick: () => onOpenInvoice(it) } : {})}
-        className="flex w-full items-start gap-3 py-3 text-left"
-      >
-        <span
-          className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
-            isDep ? "bg-up/10 text-up" : "bg-[var(--ac-soft)] text-[var(--ac)]"
-          }`}
-        >
-          {isDep ? <IconArrowDown size={17} /> : <IconArrowUp size={17} />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline justify-between gap-2">
-            <span className="text-sm font-semibold text-white">
-              {isDep ? "Пополнение" : `Вывод #${it.id}`}
-            </span>
-            <span className={`shrink-0 text-sm font-semibold ${isDep ? "text-up" : "text-slate-100"}`}>
-              {isDep ? "+" : "−"}
-              {usdt(it.amount)}
-            </span>
-          </span>
-          <span className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-            <span className="truncate">
-              {when(it.ts)} · {net}
-              {it.source === "manual" ? " · вручную" : it.source === "gateway" ? " → XMR" : ""}
-            </span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${st.cls}`}>{st.label}</span>
-          </span>
-          {!isDep && (
-            <span className="mt-1 block truncate text-[11px] text-slate-500">
-              на <span className="font-mono">{shortHash(it.address)}</span>
-              {Number(it.fee) > 0 ? ` · комиссия ${usdt(it.fee)}` : ""}
-            </span>
-          )}
-          {it.tx_hash && <span className="mt-0.5 block font-mono text-[11px] text-slate-600">tx {shortHash(it.tx_hash, 8)}</span>}
-          {it.reason && <span className="mt-0.5 block text-[11px] text-red-300/80">Причина: {it.reason}</span>}
-          {clickable && <span className="mt-1 block text-[11px]" style={{ color: "var(--ac)" }}>Открыть реквизиты →</span>}
-        </span>
+    <div>
+      <Body {...(clickable ? { type: "button", onClick: () => onOpenInvoice(it) } : {})} className="tx-row plain" style={{ width: "100%", textAlign: "left" }}>
+        <TxIcon name={isDep ? "in" : "out"} />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="b t15">{isDep ? "Пополнение" : "Вывод"}</div>
+          <div className="lbl t13 ellipsis">
+            {net} · {when(it.ts)}
+            {it.source === "manual" ? " · вручную" : it.source === "gateway" ? " → XMR" : ""}
+          </div>
+          {clickable ? (
+            <div className="t12 b" style={{ color: "var(--ac)", marginTop: 2 }}>
+              Открыть реквизиты →
+            </div>
+          ) : null}
+          {it.reason ? (
+            <div className="t12 dn" style={{ marginTop: 2 }}>
+              Причина: {it.reason}
+            </div>
+          ) : null}
+        </div>
+        <div className="r num">
+          <div className={`b t15 ${isDep && it.status === "credited" ? "up" : ""}`}>
+            {isDep ? "+" : "−"}
+            {usdt(it.amount)}
+          </div>
+          <div className={`t12 ${it.status === "rejected" ? "dn" : "lbl"}`}>{status}</div>
+        </div>
       </Body>
       {!isDep && it.status === "pending" && (
-        <div className="-mt-1 pb-3 pl-12">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onCancel(it)}
-            className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 transition hover:border-down/50 hover:text-red-200 disabled:opacity-50"
-          >
+        <div style={{ padding: "0 0 12px 58px" }}>
+          <button type="button" disabled={busy} onClick={() => onCancel(it)} className="btn btn-sec sm">
             Отменить вывод
           </button>
         </div>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -823,7 +994,25 @@ export default function UsdtWalletScreen({ notify }) {
   const b = w.data?.balance;
   const accountUsdt = Number(paper.holdings?.USDT ?? 0);
   const withdrawAvailable = Number(b?.available ?? accountUsdt ?? 0);
-  const items = w.items.filter((it) => filter === "all" || it.kind === filter);
+  const accruals = useMemo(() => accrualRows(paper.history), [paper.history]);
+  const items = useMemo(() => {
+    if (filter === "accrual") return accruals;
+    const wallet = w.items.filter((it) => filter === "all" || it.kind === filter);
+    if (filter !== "all") return wallet;
+    return [...wallet.map((it) => ({ ...it, sortTs: new Date(it.ts).getTime() || 0 })), ...accruals.map((a) => ({ ...a, sortTs: a.ts }))].sort(
+      (a, b) => b.sortTs - a.sortTs,
+    );
+  }, [filter, w.items, accruals]);
+  const inPositions =
+    (paper.positions ?? []).reduce((sum, p) => sum + (Number(p.margin) || 0), 0) +
+    (paper.orders ?? []).reduce((sum, o) => sum + (Number(o.margin) || 0), 0);
+  const step = listingStep(accountUsdt);
+  const txRef = useRef(null);
+  const showAllTx = () => {
+    haptic("light");
+    setFilter("all");
+    txRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   async function cancelWithdrawal(it) {
     const ask = window.Telegram?.WebApp?.showConfirm;
@@ -849,18 +1038,12 @@ export default function UsdtWalletScreen({ notify }) {
       <KitScreen>
         <KitPageHeader
           title="Кошелёк USDT"
-          subtitle="Tether USD · единый депозит"
           right={
-            <button
-              type="button"
-              aria-label="Обновить"
-              className="ib"
-              onClick={() => {
-                haptic("light");
-                w.reload();
-              }}
-            >
-              <IconRefresh size={20} />
+            <button type="button" aria-label="История транзакций" className="ib" onClick={showAllTx}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5M12 7v5l3 2" />
+              </svg>
             </button>
           }
         />
@@ -888,15 +1071,15 @@ export default function UsdtWalletScreen({ notify }) {
                   <div className="lbl">Единый депозит для спота, фьючерсов и бота</div>
                 </div>
               </div>
-              <BalanceBig value={accountUsdt} size={36} />
+              <BalanceBig value={accountUsdt} size={38} animate={false} />
               <div className="g3 num" style={{ gap: 8 }}>
                 <div>
                   <div className="lbl t11">Доступно</div>
                   <div className="b t13 num">{usdt(withdrawAvailable)}</div>
                 </div>
                 <div>
-                  <div className="lbl t11">Пополнено</div>
-                  <div className="b t13 num">{usdt(b.deposited)}</div>
+                  <div className="lbl t11">В позициях</div>
+                  <div className="b t13 num">{usdt(inPositions)}</div>
                 </div>
                 <div>
                   <div className="lbl t11">В выводе</div>
@@ -918,7 +1101,10 @@ export default function UsdtWalletScreen({ notify }) {
                     setDepOpen(true);
                   }}
                 >
-                  <IconArrowDown size={18} /> Пополнить
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Пополнить
                 </button>
                 <button
                   type="button"
@@ -932,15 +1118,30 @@ export default function UsdtWalletScreen({ notify }) {
                     setWdOpen(true);
                   }}
                 >
-                  <IconArrowUp size={18} /> Вывести
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5m0 0 6 6m-6-6-6 6" /></svg>
+                  Вывести
                 </button>
               </div>
             </section>
 
-            <section className="col gap10">
+            {step.left > 0 ? (
+              <div className="info-ac">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v5M12 8h.01" />
+                </svg>
+                <p>
+                  Пополните ещё <b>{formatUsd(step.left)}{"\u00a0"}$</b>, чтобы начисление выросло до {String(step.nextRate).replace(".", ",")}% в месяц.
+                </p>
+              </div>
+            ) : null}
+
+            <section className="col gap10" ref={txRef} style={{ scrollMarginTop: 12 }}>
               <div className="sec-title">
                 <h2>Транзакции</h2>
-                <span className="lbl">{w.total} всего</span>
+                <button type="button" className="link-ac t13" onClick={showAllTx}>
+                  Все
+                </button>
               </div>
               <KitSeg
                 value={filter}
@@ -950,17 +1151,18 @@ export default function UsdtWalletScreen({ notify }) {
                   { id: "all", label: "Все" },
                   { id: "deposit", label: "Пополнения" },
                   { id: "withdrawal", label: "Выводы" },
+                  { id: "accrual", label: "Начисления" },
                 ]}
               />
               {items.length === 0 ? (
                 <p className="lbl" style={{ textAlign: "center", padding: 32 }}>
-                  {w.total === 0 ? "Операций пока нет. Пополните кошелёк — они появятся здесь." : "В этой категории пока пусто."}
+                  {w.total === 0 && !accruals.length ? "Операций пока нет. Пополните кошелёк — они появятся здесь." : "В этой категории пока пусто."}
                 </p>
               ) : (
                 <div className="card flush divide">
                   {items.map((it) => (
-                    <HistoryItem
-                      key={`${it.kind}-${it.id}`}
+                    <TxRow
+                      key={it.key || `${it.kind}-${it.id}`}
                       it={it}
                       busy={busy}
                       onCancel={cancelWithdrawal}
@@ -972,7 +1174,7 @@ export default function UsdtWalletScreen({ notify }) {
                   ))}
                 </div>
               )}
-              {w.items.length < w.total && (
+              {filter !== "accrual" && w.items.length < w.total && (
                 <button
                   type="button"
                   className="btn btn-ghost plain"
@@ -993,9 +1195,6 @@ export default function UsdtWalletScreen({ notify }) {
               )}
             </section>
 
-            <div className="card tight t13 mu" style={{ lineHeight: 1.5 }}>
-              Здесь USDT, которые вы перевели на платформу. Вывод отправляется автоматически.
-            </div>
           </>
         )}
       </KitScreen>

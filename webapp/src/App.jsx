@@ -50,6 +50,7 @@ import ProfileScreen from "./screens/ProfileScreen";
 import ConsentScreen from "./screens/ConsentScreen";
 import GuideScreen from "./screens/GuideScreen";
 import LegalScreen from "./screens/LegalScreen";
+import NotificationsScreen from "./screens/NotificationsScreen";
 import TermsScreen from "./screens/TermsScreen";
 import ShareScreen from "./screens/ShareScreen";
 import BotV2Screen from "./screens/BotV2Screen";
@@ -279,7 +280,8 @@ function Shell() {
       />
     );
   else if (screen === "legal") content = <LegalScreen onBack={closeScreen} />;
-  else if (screen === "terms") content = <TermsScreen onBack={closeScreen} />;
+  else if (screen === "notifications") content = <NotificationsScreen onBack={closeScreen} notify={notify} />;
+  else if (screen === "terms") content = <TermsScreen onBack={closeScreen} openScreen={openScreen} />;
   else if (screen === "share") content = <ShareScreen onBack={closeScreen} notify={notify} />;
   else if (screen === "bot") content = <BotV2Screen {...nav} onBack={closeScreen} />;
   else if (screen === "exchange") content = <ConnectExchangeScreen {...nav} />;

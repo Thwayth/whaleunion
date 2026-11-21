@@ -11,31 +11,12 @@
     return document.getElementById(id);
   }
 
-  function readTheme() {
-    try {
-      var raw = localStorage.getItem("wu-theme-record");
-      if (raw) {
-        var o = JSON.parse(raw);
-        if (o.theme === "mono" || o.theme === "ocean") return o.theme;
-      }
-      var t = localStorage.getItem("wu-theme");
-      if (t === "mono" || t === "ocean") return t;
-    } catch (e) {
-      /* */
-    }
-    return "ocean";
-  }
-
   function applyThemeBg() {
-    var theme = readTheme();
-    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.setAttribute("data-theme", "ocean");
     var boot = el("wu-boot");
-    var bg = theme === "mono" ? "#000000" : "#060A12";
-    if (boot) boot.style.background = bg;
+    if (boot) boot.style.background = "#060A12";
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", bg);
-    var tail = el("wu-boot-tail");
-    if (tail) tail.setAttribute("fill", theme === "mono" ? "#E8EDF5" : "#2F7CF6");
+    if (meta) meta.setAttribute("content", "#060A12");
   }
 
   function pctNode() {

@@ -111,6 +111,10 @@ export default function ReferralScreen({ notify, onBack }) {
             Пригласить
           </button>
           <button type="button" className="btn btn-sec" onClick={copy}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="8" y="8" width="12" height="12" rx="2.5" />
+              <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+            </svg>
             Копировать
           </button>
         </div>
@@ -141,6 +145,11 @@ export default function ReferralScreen({ notify, onBack }) {
           <i style={{ width: `${pct}%` }} />
         </div>
         <div className="lbl">Осталось {formatUsdt(remaining)} до лимита.</div>
+        <div className="between num t12 b mu">
+          <span>0</span>
+          <span>{Math.round(Number(cap) / 5 / 20)} друзей · {Math.round(Number(cap) / 5)}</span>
+          <span>{Math.round(Number(cap) / 20)} друзей · {Math.round(Number(cap))}</span>
+        </div>
       </div>
 
       <section className="card col gap12">

@@ -12,8 +12,18 @@ export default function OrderSheet({ open, side, onClose, pair, notify, bookPick
       onClose={onClose}
       zIndex={70}
       kitUi={kitUi}
+      showClose={!kitUi}
       header={
         kitUi ? (
+          <div className="col gap12 w-full">
+          <div className="between">
+            <span className="h t20">{pair?.contractBase}/USDT</span>
+            <button type="button" className="ib" aria-label="Закрыть" onClick={onClose}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
           <div className="side w-full">
             {[
               { id: "long", label: t("long") },
@@ -31,6 +41,7 @@ export default function OrderSheet({ open, side, onClose, pair, notify, bookPick
                 {opt.label}
               </button>
             ))}
+          </div>
           </div>
         ) : (
           <Segmented

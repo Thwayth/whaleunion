@@ -1,8 +1,12 @@
+import { useState } from "react";
 import { KitScreen, KitTopBar } from "../components/kit/layout";
+import { haptic } from "../lib/telegram";
 
 const STRATEGIES = [
   {
-    title: "По тренду",
+    title: "Торговля по тренду",
+    tags: ["trend"],
+    icon: "trend",
     when: "Есть понятное направление: выше и выше, или ниже и ниже.",
     steps: [
       "Смотри старший таймфрейм, 1ч или 4ч. Если цена выше средней — ищешь только лонг, если ниже — только шорт.",
@@ -15,6 +19,8 @@ const STRATEGIES = [
   },
   {
     title: "Пробой уровня",
+    tags: ["range"],
+    icon: "target",
     when: "Цена долго ходит в диапазоне и потом выходит из него.",
     steps: [
       "Отметь уровень, который цена уже несколько раз не смогла пройти.",
@@ -27,6 +33,8 @@ const STRATEGIES = [
   },
   {
     title: "Возврат к средней",
+    tags: ["range"],
+    icon: "pulse",
     when: "Рынок боковой, без сильного тренда.",
     steps: [
       "Найди середину диапазона: где цена чаще всего возвращается.",
@@ -39,6 +47,8 @@ const STRATEGIES = [
   },
   {
     title: "Риск и размер",
+    tags: ["newbie"],
+    icon: "shield",
     when: "Перед любой сделкой, независимо от сетапа.",
     steps: [
       "Один стоп — не больше 1–2% счёта. Сначала стоп, потом размер позиции.",
@@ -51,21 +61,71 @@ const STRATEGIES = [
   },
 ];
 
+const FILTERS = [
+  { id: "all", label: "Все" },
+  { id: "trend", label: "Тренд" },
+  { id: "range", label: "Диапазон" },
+  { id: "newbie", label: "Для новичков" },
+];
+
+const ICONS = {
+  trend: (
+    <>
+      <path d="M3 17l5-5 4 3 8-8" />
+      <path d="M15 7h5v5" />
+    </>
+  ),
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="3.5" />
+    </>
+  ),
+  pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />,
+  shield: (
+    <>
+      <path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+};
+
 export default function StrategiesScreen({ closeScreen, goTab }) {
+  const [filter, setFilter] = useState("all");
+  const list = filter === "all" ? STRATEGIES : STRATEGIES.filter((s) => s.tags.includes(filter));
   return (
     <KitScreen noNav className="overflow-x-hidden" style={{ maxWidth: "100%" }}>
       <KitTopBar title="Стратегии" onBack={closeScreen} />
       <div className="lbl t13" style={{ marginTop: -6 }}>
         Короткие инструкции: когда входить, где стоп и где тейк.
       </div>
-      <p className="lbl t13" style={{ lineHeight: 1.5 }}>
-        Это учебные схемы, а не сигнал. Сначала прочитай шаги, потом открой график и найди сетап сам.
-      </p>
-      {STRATEGIES.map((s) => (
+      <div className="hist-chips">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={filter === f.id ? "on" : ""}
+            onClick={() => {
+              haptic("light");
+              setFilter(f.id);
+            }}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      {list.map((s) => (
         <article key={s.title} className="card col gap12">
-          <div className="grow">
-            <h2 className="h t18">{s.title}</h2>
-            <div className="lbl">Когда: {s.when}</div>
+          <div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
+            <span className="tile-ic" style={{ width: 44, height: 44 }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {ICONS[s.icon]}
+              </svg>
+            </span>
+            <div className="grow">
+              <h2 className="h t18">{s.title}</h2>
+              <div className="lbl t13">Когда использовать: {s.when.charAt(0).toLowerCase() + s.when.slice(1)}</div>
+            </div>
           </div>
           <ol className="col gap10" style={{ margin: 0, padding: 0, listStyle: "none" }}>
             {s.steps.map((step, i) => (
@@ -97,11 +157,14 @@ export default function StrategiesScreen({ closeScreen, goTab }) {
               <b style={{ color: "var(--gold)" }}>Риск:</b> {s.risk}
             </span>
           </div>
+          <button type="button" className="btn btn-sec btn-block" onClick={() => goTab("trade")}>
+            Открыть терминал
+          </button>
         </article>
       ))}
-      <button type="button" className="btn btn-sec btn-block plain" style={{ fontWeight: 800 }} onClick={() => goTab("trade")}>
-        Открыть терминал
-      </button>
+      <p className="lbl t12" style={{ textAlign: "center", lineHeight: 1.5 }}>
+        Это учебные схемы, а не сигнал. Сначала прочитай шаги, потом открой график и найди сетап сам.
+      </p>
     </KitScreen>
   );
 }

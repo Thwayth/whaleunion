@@ -116,5 +116,7 @@ export function shortHash(s, keep = 6) {
 export function when(ts) {
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const date = d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }).replace(".", "");
+  const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  return `${date}, ${time}`;
 }
