@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { APP_THEME } from "../lib/theme";
+import { dismissBootWhenPainted } from "../lib/bootProgress";
 
 /** Всегда видимый экран загрузки / ошибки (никогда не null). */
 export function BootSplash({ label = "Загрузка WhaleUnion…" }) {
@@ -23,6 +25,9 @@ export function BootSplash({ label = "Загрузка WhaleUnion…" }) {
 }
 
 export function BootError({ onRetry, detail }) {
+  useEffect(() => {
+    dismissBootWhenPainted(0);
+  }, []);
   return (
     <div
       className="app"

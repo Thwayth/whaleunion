@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { LogoMark } from "../components/kit/layout";
 import { loginWithTelegram } from "../lib/webAuth";
 import { APP_THEME } from "../lib/theme";
+import { dismissBootWhenPainted } from "../lib/bootProgress";
+import "../styles/wu/index.css";
 
 const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME || "WhaleUniobot").replace(/^@/, "");
 
@@ -11,6 +13,11 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [domainBad, setDomainBad] = useState(false);
   const host = typeof window !== "undefined" ? window.location.hostname : "";
+
+  // основное приложение не монтируется до входа — заставку убираем отсюда
+  useEffect(() => {
+    dismissBootWhenPainted(600);
+  }, []);
 
   useEffect(() => {
     const box = hostRef.current;
