@@ -6,6 +6,8 @@
   var raf = 0;
   var reduced = false;
   var dismissed = false;
+  var lastError = "";
+  var STUCK_MS = 15000;
 
   function el(id) {
     return document.getElementById(id);
@@ -83,6 +85,8 @@
     boot.classList.add("wu-boot--err");
     var msg = el("wu-boot-err");
     if (msg) msg.hidden = false;
+    var detail = el("wu-boot-err-detail");
+    if (detail) detail.textContent = lastError;
   }
 
   function finish() {
@@ -121,6 +125,18 @@
 
   applyThemeBg();
   tick();
+
+  // ошибки после старта React не должны оставлять человека на вечной заставке
+  window.addEventListener("error", function (e) {
+    if (e && e.message) lastError = e.message;
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e && e.reason;
+    if (r) lastError = r.message || String(r);
+  });
+  window.setTimeout(function () {
+    if (!dismissed) showError();
+  }, STUCK_MS);
 
   window.addEventListener("DOMContentLoaded", function () {
     var btn = el("wu-boot-retry");
